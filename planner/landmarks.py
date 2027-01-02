@@ -189,10 +189,9 @@ def resolve(goals, marks):
             # что нужно раньше — с названиями: страница называет их, даже когда этих записей в плане нет
             goal['needs'] = [{'id': n, 'title': named(marks[n]['title'])} for n in ref['needs'] if n in marks]
         goal.update({k: v for k, v in g.items() if k not in ('opt', 'ref')})
-        opts = ref.get('options')
+        opts, as_list = ref.get('options'), lambda v: [v] if isinstance(v, str) else list(v) if isinstance(v, list) else []
         if opts:
             # награду выдаёт строка лога любого варианта: она взята, даже если в игре выбрали не то, что в плане
-            as_list = lambda v: [v] if isinstance(v, str) else list(v) if isinstance(v, list) else []
             words = as_list(ref.get('reward')) + [k for o in opts for k in as_list(o.get('reward'))]
             if words:
                 goal['reward'] = list(dict.fromkeys(words))
@@ -206,7 +205,13 @@ def resolve(goals, marks):
                 goal['title'] = named('%s: %s' % (ref['title'], chosen['title']))
                 if chosen.get('gives'):
                     goal['gives'] = dict(chosen['gives'])
+                elif chosen.get('reward'):
+                    # у «+1 ячейка для оберегов, 30% увеличение …» первое — награда самой записи, она общая у вариантов: своё — после неё
+                    goal['gift'] = {'keys': as_list(chosen['reward']), 'text': chosen['title'].split(', ', 1)[-1] if ref.get('reward') else chosen['title']}
         else:
+            if ref.get('reward') and not ref.get('gives'):
+                # награда строкой игры («5% максимума здоровья»): что она даёт герою, скажут её свойство и число — как у награды из лога
+                goal['gift'] = {'keys': as_list(ref['reward']), 'text': ref['title'].rsplit(': ', 1)[-1]}
             goal['title'] = named(goal['title'])
         out.append(goal)
     return out, problems

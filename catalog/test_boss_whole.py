@@ -115,6 +115,17 @@ class RuleTest(unittest.TestCase):
         self.assertEqual((calc.grown(47, [2, 2, 2]), calc.grown(35, [1, 2, 2])), ([47, 49, 51, 53], [35, 36, 37, 38, 39, 40]))
         self.assertEqual(calc.grown(18, []), [18])
 
+    def test_levels_of_a_pinnacle_arena(self):
+        """Вершинного босса по заданию бьют на уровне зоны, а потом — на уровне повторного боя из ручного слоя (repeat): оба и только
+        они. Уровень арене даёт карта со входом (each) — возможен каждый. Не сказано ничего — один, из таблицы. Поднимет игра уровень
+        зоны до повторного — расчёт останавливается: молча остался бы старый."""
+        self.assertEqual(calc.arena_levels('X', 74, {'repeat': 82, 'why': '…'}), {'kind': 'repeat', 'list': [74, 82]})
+        self.assertEqual(calc.arena_levels('X', 78, {'each': [78, 82]}), {'kind': 'range', 'list': [78, 79, 80, 81, 82]})
+        self.assertEqual(calc.arena_levels('X', 80, {}), {'kind': 'fixed', 'list': [80]})
+        for level in (82, 83, None):
+            with self.assertRaisesRegex(SystemExit, 'zones: у X повторный бой'):
+                calc.arena_levels('X', level, {'repeat': 82})
+
     def test_words_the_monster_id_does_not_have(self):
         """Имя босса в id умения, которого в id монстра нет (ручной слой, words): без него — чужой стебель."""
         own = ('Incursion', 'Commander')
@@ -328,15 +339,16 @@ class ProgramTest(unittest.TestCase):
 
     @unittest.skipUnless(VERSION == '1.0.1.2.2', 'числа — для 1.0.1.2.2')
     def test_sevira(self):
-        """Севира: вершинный босс, своя арена, 80 уровень; самые большие числа — как на странице сайта."""
+        """Севира: вершинный босс, своя арена, 80 уровень, после первой победы — 81 (поправка GGG 30.12.2026); самые большие числа — как
+        на странице сайта."""
         b, ru = self.body['bosses']['sevira'], self.body['langs'].index('ru')
-        self.assertEqual((b['section'], b['levels'], [p['zone'] for p in b['places']], b['name'][ru]),
-                         ('pinnacle', [80], ['Conquerors_Castle_Vampire_Arena'], 'Севира, суверен Сайласа'))
+        self.assertEqual((b['section'], b['kind'], b['levels'], [p['zone'] for p in b['places']], b['name'][ru]),
+                         ('pinnacle', 'repeat', [80, 81], ['Conquerors_Castle_Vampire_Arena'], 'Севира, суверен Сайласа'))
         top = {self.body['names'][a['n']][ru]: (a['lv']['80'][0], round(sum(a['lv']['80'][1].values()))) for a in b['attacks']}
         self.assertEqual(len(top), 9)
         self.assertEqual({n: top[n] for n in ('Луч, пьющий кровь', 'Кровоточащая земля', 'Отложенный укус')},
                          {'Луч, пьющий кровь': ('beam', 4105), 'Кровоточащая земля': ('hit', 2184), 'Отложенный укус': ('hit', 5047)})
-        self.assertEqual(len(self.body['bosses']), 291)
+        self.assertEqual(len(self.body['bosses']), 289)      # граф Жеонор и порочный волк — один босс (test_boss_phases)
 
     @unittest.skipUnless(VERSION == '1.0.1.2.2', 'числа — для 1.0.1.2.2')
     def test_kaho(self):

@@ -12,12 +12,14 @@ import json
 import os
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import craftcore  # noqa: E402
 import craftdesk  # noqa: E402
 import craftpath  # noqa: E402
 import gctune  # noqa: E402
+import heromodel  # noqa: E402
 import i18n  # noqa: E402
 import test_craftcore  # noqa: E402
 import test_craftdesk  # noqa: E402
@@ -51,7 +53,7 @@ class TrimTest(GcCase):
         before = [self.window(t, 100.0 + i) for i, t in enumerate(texts)]
         grown = gctune.size(self.app)
         self.assertGreater(grown, 100)
-        gctune.trim(self.app)
+        gctune.shed(self.app, 0)
         self.assertLess(gctune.size(self.app), grown / 10.0)
         for m in (craftdesk._CHEAP, craftdesk._DEAR, craftdesk._KEEP_FIRST):
             m.clear()                       # и памяти модулей: ответ считается заново целиком
@@ -59,13 +61,97 @@ class TrimTest(GcCase):
         self.assertEqual(after, before)
 
     def test_after_copy_by_limit(self):
-        """after_copy чистит, только когда растущих записей больше предела; иначе ничего не трогает."""
+        """after_copy говорит, больше ли предела растущих записей: лишнее уберёт поток пути, а под нажатием — только когда их вдвое больше."""
         self.window(self.copies()[0], 100.0)
         n = gctune.size(self.app)
-        self.assertFalse(gctune.after_copy(self.app, limit=n + 1))
+        self.assertFalse(gctune.after_copy(self.app, limit=n))
+        self.assertTrue(gctune.after_copy(self.app, limit=n - 1))
         self.assertEqual(gctune.size(self.app), n)
-        self.assertTrue(gctune.after_copy(self.app, limit=0))
+        self.assertTrue(gctune.after_copy(self.app, limit=n // 2 - 1))
         self.assertLess(gctune.size(self.app), n)
+
+    def test_the_middle_goes_first(self):
+        """shed: из каждой памяти уходит середина — вещи, которые уже посмотрели; первые записи, о надетом, и последние, о вещи, на которую смотрят
+        сейчас, остаются, пока всех вместе не станет вдвое меньше предела; частями, между ними pause; времени дали мало — убрано не всё. Ответ
+        окна тот же."""
+        texts = self.copies()
+        before = [self.window(t, 100.0 + i) for i, t in enumerate(texts)]
+        memories = [m for m in gctune._growing(self.app) if m]
+        ends, n = [(m, list(m), len(m)) for m in memories if len(m) > 20], gctune.size(self.app)
+        self.assertGreater(len(ends), 5)
+        calls = []
+        with mock.patch.object(gctune, 'PART', 0.0):
+            self.assertTrue(gctune.shed(self.app, n, pause=lambda: calls.append(gctune.size(self.app))))
+        self.assertLessEqual(gctune.size(self.app), n / 2.0)
+        self.assertEqual(calls, sorted(calls, reverse=True))
+        self.assertGreater(len(calls), 2)
+        for m, keys, was in ends:
+            late = int(was // 2 * gctune.LATE)
+            self.assertEqual(list(m), keys[:was // 2 - late] + keys[was - late:])
+        self.assertFalse(gctune.shed(self.app, 2, seconds=0.0))
+        self.assertGreater(gctune.size(self.app), 1)
+        for m in (craftdesk._CHEAP, craftdesk._DEAR, craftdesk._KEEP_FIRST):
+            m.clear()
+        self.assertEqual([self.window(t, 200.0 + i) for i, t in enumerate(texts)], before)
+
+
+class FamilyTest(GcCase):
+    def test_the_limit_sees_every_copy(self):
+        """Копии Desk — с мерой окна, против пары, другого уровня героя, зоны впереди — и короткий счёт ядра (Core._twin) держат свои памяти. Все они в
+        пределе: выросла любая — вырос счёт, очистка снимает и её. Копии копий — тоже (до 01.01.2027 предел видел только сам Desk и копию руки)."""
+        with self.app.cond:
+            self.app.view('ru')
+            d = self.app.desk_for('ru')
+        key = d.keys['helmet']
+        gauge = lambda sig: dict({k: d.window[k] for k in ('plan', 'worn', 'extra', 'limits')}, slot='helmet', key=key, base=None, sig=sig)     # noqa: E731
+        zone = d.for_zone((d.ilvl or 1) + 5)
+        copies = {'сам': d, 'мера': d.as_found(gauge('мера')), 'пара': d.for_gone((key,)), 'уровень': d.for_level(99), 'зона': zone,
+                  'мера в зоне': zone.as_found(gauge('там'))}
+        twin = craftcore.Core(d, memo=d.core._memo.setdefault('swift', {}).setdefault(0, {}))
+        d.core._twin = twin
+        gctune.shed(self.app, 0)
+        for what, core in [(k, x.core) for k, x in copies.items()] + [('короткий', twin)]:
+            with self.subTest(what):
+                was = gctune.size(self.app)
+                core._names.update((('проба', n), n) for n in range(300))
+                self.assertEqual(gctune.size(self.app), was + 300)
+                self.assertTrue(gctune.after_copy(self.app, limit=was + 299))
+                gctune.shed(self.app, 0)
+                self.assertEqual(len(core._names), 0)
+
+
+    def test_what_an_item_costs_is_under_the_limit_too(self):
+        """Перестанет ли с вещью работать надетое (Desk._costs), помнится о каждой вещи и каждом исходе её пути: до 01.01.2027 этой памяти не было ни
+        в одном списке. Счёт пути делит её с Desk, от которого взят, и за собой не убирает: второму счёту той же вещи она готова."""
+        with self.app.cond:
+            self.app.view('ru')
+            d = self.app.desk_for('ru')
+        was, count = gctune.size(self.app), craftpath._Count(d.core)
+        d._costs.update((('проба', n), True) for n in range(300))
+        self.assertEqual(gctune.size(self.app), was + 300)
+        self.assertIs(count.desk._costs, d._costs)
+        count.dispose()
+        self.assertEqual(gctune.size(self.app), was + 300)
+        craftpath.release(d)
+        self.assertEqual(len(d._costs), 0)
+
+    def test_the_last_sets_are_few(self):
+        """Итоги героя пересчитывают от последнего набора с тем же остальным надетым (Desk._hlast). Меняется первая вещь — остальное каждый раз другое, и
+        наборы копились по одному на сравнение, по 30 КБ: помнится не больше LAST, и уходит тот, к которому дольше всех не обращались. Итоги —
+        те же, что полным счётом."""
+        with self.app.cond:
+            self.app.view('ru')
+            d = self.app.desk_for('ru')
+        pairs = d.pairs()
+        self.assertGreater(len(pairs), 1)
+        with mock.patch.object(craftdesk, 'LAST', 3):
+            for _ in range(12):
+                mine = [(dict(pairs[0][0]), pairs[0][1]), *pairs[1:]]       # паспорт тот же, а вещь другая
+                self.assertEqual(d.hero_totals(mine), heromodel.totals(d.cat, d.hero, mine, detail=False))
+                d.hero_totals([*pairs[:-1], (dict(pairs[-1][0]), pairs[-1][1])])        # остальное — как надето: о нём спрашивают всё время
+                self.assertLessEqual(len(d._hlast), 3)
+        self.assertIn(tuple((id(p), c, getattr(c, 'place', None)) for p, c in pairs[:-1]), d._hlast)
+        self.assertEqual(d.hero_totals(mine), heromodel.totals(d.cat, d.hero, mine, detail=False))
 
 
 class SideTest(unittest.TestCase):
@@ -116,7 +202,7 @@ class SideTest(unittest.TestCase):
             self.assertEqual(gctune.size(app), grown - n)      # решения шагов — в счёте предела
             craftpath._STEP.update(steps)
             kept = dict(craftpath._PATH)
-            gctune.trim(app)
+            gctune.shed(app, 0)
             self.assertEqual((craftpath._PATH, len(craftpath._STEP)), (kept, 0))
             craftpath._PATH.clear()         # как при своём пределе _PATH: путь считается заново, решения — холодные
             r2 = craftpath.chance(core, 'body', key, white, bar)

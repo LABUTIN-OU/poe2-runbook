@@ -135,6 +135,16 @@ def main(argv):
                 bad('1 pages', '%s: %s — the clips page is taken away, the file is still there' % (code, gone.relative_to(out)))
         if sec.maps:
             expect += ['maps/index.html'] + ['maps/%s/index.html' % bm['slug'] for bm in sec.maps['biomes']]
+        # адрес босса, который стал фазой другого, ведёт на страницу того, к этой фазе
+        for old, (to, n) in sec.moved().items():
+            path = base / old / 'index.html'
+            page = path.read_text(encoding='utf-8') if path.is_file() else ''
+            url = '../%s/%s' % (to, '#phase-%d' % (n + 1) if n is not None else '')
+            target = (base / to / 'index.html').read_text(encoding='utf-8') if (base / to / 'index.html').is_file() else ''
+            if '<meta http-equiv="refresh" content="0; url=%s">' % url not in page or '<a href="%s">' % url not in page:
+                bad('1 pages', '%s: the former address %s/ does not lead to %s' % (code, old, url))
+            elif n is not None and ' id="phase-%d"' % (n + 1) not in target:
+                bad('1 pages', '%s: the former address %s/ leads to a phase the page %s/ does not have' % (code, old, to))
         own_words = (sec.words.get(code) or {}).get('words') or {}
         for rel in expect:
             path = base / rel
@@ -384,7 +394,8 @@ def check_cards(project, sec, code, base, told, bad):
             want = [sec.w(code, 'list_sep').join(places)] if b['section'] == 'maps' else places
             if [text(x) for x in re.findall(r'<span class="bc-line">(.*?</span>)</span>', c['where'])] != want:
                 bad('7 cards', '%s: %s — «%s», the places are %s' % (code, where, text(c['where']), want))
-            if [c['at'].get(k) for k in ('data-name', 'data-en', 'data-place')] != [name, en, ' '.join(places)]:
+            if [c['at'].get(k) for k in ('data-name', 'data-en', 'data-place')] != [name, en, ' '.join(places)] or \
+                    (c['at'].get('data-also') or '') != '|'.join(sec.other_names(code, b)):
                 bad('7 cards', '%s: %s — the search words are %s' % (code, where, c['at']))
             blows(where, c, [slug])
             r = b.get('resist') or {}
@@ -400,7 +411,7 @@ def check_cards(project, sec, code, base, told, bad):
                 r'<span class="res-chip t-(\w+)"[^>]*><svg.*?</svg><span class="vh">[^<]*</span>([^<]*)</span>', low[0][1])] or text(low[0][1])
             if got != (res or sec.w(code, 'res_none')):
                 bad('7 cards', '%s: %s — resistances %s, the calculation %s' % (code, where, got, res))
-            if text(low[1][1]) != '–'.join(dict.fromkeys(ends)):
+            if text(low[1][1]) != (sec.w(code, 'and') if b['levels']['kind'] == 'repeat' else '–').join(dict.fromkeys(ends)):
                 bad('7 cards', '%s: %s — level «%s», the calculation %s' % (code, where, text(low[1][1]), ends))
             if c['at'].get('data-res') != str(res_of(b, sec.variants(code, slug, b)[-1][0])):
                 bad('7 cards', '%s: %s — found for a hero with %s%%, its numbers are not' % (code, where, c['at'].get('data-res')))
@@ -609,6 +620,16 @@ def check_maps(project, sec, code, base, blows, names, bad):
 PIC_SIZES = {}
 
 
+PHASES = r'<div class="row"><dt class="k">%s</dt><dd class="v">(.*?)</dd></div>'
+
+
+def phase_rows(sec, code, html):
+    """[(класс, внутренность)] строк «Фазы» страницы босса по порядку."""
+    m = re.search(PHASES % re.escape(htmllib.escape(sec.w(code, 'phases'))), html, re.S)
+    return [(x.group(2), x.group(3)) for x in re.finditer(r'<(a|span) class="(map-boss[^"]*)"[^>]*>(.*?)</\1>(?=<(?:a|span) class="map-boss|$)',
+                                                         m.group(1), re.S)] if m else []
+
+
 def check_pics(sec, code, base, out, bad):
     """8. Картинки боссов: где у босса картинка есть — она на всех своих местах, где нет — слово или пустая рамка. Рисунки
     биомов: файл каждого на месте."""
@@ -663,7 +684,15 @@ def check_pics(sec, code, base, out, bad):
             same('page ' + slug, [slug], imgs(shot.group(2)), '360', path.parent)
         elif shot.group(1) or 'class="clip-none"' not in shot.group(2) or '<a ' in shot.group(2):
             bad('8 pictures', '%s: %s — no picture, and the frame is not «%s» alone' % (code, slug, sec.w(code, 'shot_none')))
-        for cls, href, inner in re.findall(r'<(?:a|span) class="map-boss([^"]*)"(?: href="\.\./([^/"]+)/")?[^>]*>(.*?</span>)</(?:a|span)>', html):
+        for n, ((cls, inner), name) in enumerate(zip(phase_rows(sec, code, html), sec.phase_pics(slug))):
+            who = sec.who_name(code, b, n)
+            got = [(re.sub(r'^.*assets/boss/', '', src), htmllib.unescape(alt)) for _, src, _, _, alt in imgs(inner)]
+            if got != ([('112/%s.webp' % name, who)] if name else []):
+                bad('8 pictures', '%s: phases of %s — «%s» has %s, the set %s' % (code, slug, who, got, name))
+            for _, src, _, _, _ in imgs(inner):
+                size_of('phases of ' + slug, src, 112, path.parent)
+        for cls, href, inner in re.findall(r'<(?:a|span) class="map-boss([^"]*)"(?: href="\.\./([^/"]+)/")?(?! href="#)[^>]*>(.*?</span>)</(?:a|span)>',
+                                           re.sub(PHASES % re.escape(htmllib.escape(sec.w(code, 'phases'))), '', html, flags=re.S)):
             s = href or slug
             if s not in sec.bosses:
                 continue                                      # ссылку без страницы проверяет пункт 9
@@ -714,7 +743,7 @@ def attack_cards(html):
 def pain(e, res, hits=1):
     """Сколько снимает число e герою с сопротивлениями res ко всему, кроме физического: земля — за 3 с, луч — за 6
     попаданий, серия — вся."""
-    n = {'dot': 3, 'beam': 6}.get(e['how']) or (1 if e.get('parts') or e.get('edge') else hits)
+    n = {'dot': 3, 'beam': 6}.get(e['how']) or (1 if e.get('parts') else hits)
     return n * sum(hi if t == 'physical' else hi * (100 - res) / 100.0 for t, (lo, hi) in e['types'].items())
 
 
@@ -737,8 +766,8 @@ def hides(held, others, hits):
 
 def expected(a, e, label, res, crit):
     """Число под подписью label на уровне e — заново по правилам страницы: урон во времени — в секунду, луч — за
-    попадание, части — каждая своя, центр и край, серия из N ударов — один и все N, серия ударов — удар серии и крит,
-    обычный удар — удар и крит. Подписи этого уровня нет (на худшем уровне она была) — наибольшее число уровня."""
+    попадание, части — каждая своя, центр и край одного попадания, серия из N ударов — один и все N, серия ударов — удар серии
+    и крит, обычный удар — удар и крит. Подписи этого уровня нет (на худшем уровне она была) — наибольшее число уровня."""
     def taken(types, k=1.0):
         return sum(hi * k * (1 if t == 'physical' else 1 - res / 100.0) for t, (lo, hi) in types.items())
     one, hits = taken(e['types']), a.get('hits') or 1
@@ -750,7 +779,7 @@ def expected(a, e, label, res, crit):
     elif e.get('parts'):
         rows = {'part_' + p['label']: taken(p['types']) for p in e['parts']}
     elif e.get('edge'):
-        rows = {'r_centre': one, 'r_edge': taken(e['edge'])}
+        rows, top = {'r_centre': one, 'r_edge': taken(e['edge'])}, one * hits
     elif hits > 1:
         rows, top = {'r_one': one, ('r_two' if hits == 2 else 'u_hits_%d' % hits): one * hits}, one * hits
     elif a.get('per') == 'combo':
@@ -872,6 +901,15 @@ def check_page(sec, code, slug, html, bad):
     names = sorted(htmllib.unescape(n) for r in rooms for n in re.findall(r'<p class="boss-h" data-t="([^"]+)"></p>', r))
     if names != sorted(sec.boss_name(code, sec.bosses[s]) for s in want if s != slug):
         bad('9 page', '%s: %s — the room of the head is kept for %s, the versions %s' % (code, slug, names, sorted(want)))
+    # «Фазы»: у босса, что меняет тело в бою, — все по порядку боя, каждая — ссылкой на свои удары; у прочих строки нет
+    stages, got = b.get('phases') or [], row('phases')
+    links = re.findall(r'<a class="map-boss[^"]*" href="#phase-(\d+)">', got or '')
+    if [text(x) for _, x in phase_rows(sec, code, html)] != [sec.who_name(code, b, n) for n in range(len(stages))] or (got is None) != (not stages):
+        bad('9 page', '%s: %s — «Фазы» %s, the calculation %s' % (code, slug, got and text(got), [p['name'] for p in stages]))
+    if [int(x) - 1 for x in links] != sorted({a['phase'] for a in b['attacks'] + b['others'] if 'phase' in a}) or \
+            any(html.count(' id="phase-%s"' % x) != 1 for x in links):
+        bad('9 page', '%s: %s — «Фазы» lead to %s, the hits are of the phases %s' % (code, slug, links, sorted(
+            {a['phase'] + 1 for a in b['attacks'] + b['others'] if 'phase' in a})))
     # «Сопротивления»: словами программы, по порядку огонь, холод, молния, хаос
     r = b.get('resist') or {}
     want = ' · '.join('%s %s' % (sec.w(code, 't_' + e), sec.w(code, 'pct', n=('−' if r[e] < 0 else '') + P.fmt_int(abs(r[e]), code)))
@@ -888,9 +926,10 @@ def check_page(sec, code, slug, html, bad):
         bad('9 page', '%s: %s — cards %d, the calculation %d' % (code, slug, len(cards), len(want_ids)))
     # под чьим именем карточка: бьют двое — удар стоит под именем того, чей он; без числа — под именем только приём напарника
     whose = {'atk-' + a['key']: sec.owner(a) if len(sec.whos(b)) > 1 else '' for a in b['attacks'] if a not in held}
-    whose.update({('atk-' if 'levels' in x or x.get('held') else 'move-') + x['key']: x.get('mate') or '' for x in held + b['others']})
+    whose.update({('atk-' if 'levels' in x or x.get('held') else 'move-') + x['key']: '' if sec.apart(x) is None else sec.apart(x)
+                  for x in held + b['others']})
     under = ''
-    for section, head, cid in re.findall(r'<(section) |<h3 class="hc-who">(.*?)</h3>|<article class="hc" id="([^"]+)">', html):
+    for section, head, cid in re.findall(r'<(section) |<h3 class="hc-who"(?: id="phase-\d+")?>(.*?)</h3>|<article class="hc" id="([^"]+)">', html):
         if not cid:
             under = '' if section else htmllib.unescape(head)
         elif cid in whose:

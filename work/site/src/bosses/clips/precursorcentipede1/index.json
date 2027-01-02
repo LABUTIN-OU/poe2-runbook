@@ -1,0 +1,226 @@
+{
+ "format": 1,
+ "game": "1.0.1.2.2",
+ "bundle": "precursorcentipede1",
+ "pages": [
+  "precursor-separator"
+ ],
+ "accepted": {
+  "date": "2026-12-31",
+  "game": "1.0.1.2.2"
+ },
+ "frame": {
+  "side": 480,
+  "bg": "#1b1e21",
+  "glow": {
+   "rgb": [
+    127,
+    178,
+    255
+   ],
+   "alpha": 0.07,
+   "to": 0.8
+  }
+ },
+ "files": {
+  "av1": "{file}.av1.mp4",
+  "h264": "{file}.h264.mp4"
+ },
+ "stances": [
+  {
+   "key": "main",
+   "names": {
+    "ru": "",
+    "en": "",
+    "de": "",
+    "es": "",
+    "fr": "",
+    "pt": "",
+    "ja": "",
+    "ko": "",
+    "th": "",
+    "tr": ""
+   }
+  }
+ ],
+ "hits": {
+  "burning-ground": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-boss_run_start_01-run_01-run_end_02",
+     "len": 3.167,
+     "hits": [
+      0.892,
+      1.142,
+      1.392,
+      1.642,
+      1.892
+     ]
+    }
+   ]
+  },
+  "cyclone-explosion": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-idle_relaxed_01",
+     "len": 5.667,
+     "hits": [
+      3.9
+     ]
+    }
+   ]
+  },
+  "cyclone-proj": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-idle_relaxed_01",
+     "len": 5.667,
+     "hits": [
+      1.6,
+      1.75,
+      1.9,
+      2.05,
+      2.2,
+      2.35,
+      2.5,
+      2.65,
+      2.8,
+      2.95,
+      3.1,
+      3.25,
+      3.4
+     ]
+    }
+   ]
+  },
+  "fire-combo": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-idle_relaxed_02",
+     "len": 4.067,
+     "hits": [
+      3.313
+     ]
+    },
+    {
+     "stance": "main",
+     "file": "main-idle_relaxed_03",
+     "len": 4.067,
+     "hits": [
+      3.313
+     ]
+    }
+   ]
+  },
+  "fire-cyclone": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-idle_relaxed_01",
+     "len": 5.667,
+     "hits": [
+      1.556,
+      2.266,
+      2.77,
+      3.112
+     ]
+    }
+   ]
+  },
+  "fire-melee-explosion": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-attack_01",
+     "len": 1.333,
+     "hits": [
+      0.665
+     ]
+    },
+    {
+     "stance": "main",
+     "file": "main-attack_02",
+     "len": 1.433,
+     "hits": [
+      0.726
+     ]
+    }
+   ]
+  },
+  "fire-melee-flame-wave": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-idle_relaxed_02",
+     "len": 4.067,
+     "hits": [
+      1.165,
+      1.909
+     ]
+    },
+    {
+     "stance": "main",
+     "file": "main-idle_relaxed_03",
+     "len": 4.067,
+     "hits": [
+      1.188,
+      1.953
+     ]
+    }
+   ]
+  },
+  "fire-proj": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-storm_ball_01",
+     "len": 2.467,
+     "hits": [
+      0.9
+     ]
+    },
+    {
+     "stance": "main",
+     "file": "main-storm_ball_02",
+     "len": 2.467,
+     "hits": [
+      0.9
+     ]
+    },
+    {
+     "stance": "main",
+     "file": "main-storm_ball_03",
+     "len": 2.467,
+     "hits": [
+      0.9,
+      1.1
+     ]
+    }
+   ]
+  },
+  "melee-at-animation-speed-fire": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-attack_01",
+     "len": 1.333,
+     "hits": [
+      0.665
+     ]
+    },
+    {
+     "stance": "main",
+     "file": "main-attack_02",
+     "len": 1.433,
+     "hits": [
+      0.726
+     ]
+    }
+   ]
+  }
+ }
+}

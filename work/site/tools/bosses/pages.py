@@ -285,12 +285,19 @@ class Section:
             cls, size, n, show, show, esc(p[code]), ' loading="lazy"' if lazy else '')
             for n, p in zip(names, b['name']['parts']))
 
+    def phase_pics(self, slug):
+        """Имя картинки 112 каждой фазы босса (pics.py) или None — картинки у неё нет."""
+        stages = self.bosses[slug].get('phases') or []
+        names = ((self.pics or {}).get('phases') or {}).get(slug) or []
+        names = names if len(names) == len(stages) else [None] * len(stages)
+        return [n if n and (self.pics_dir / '112' / (n + '.webp')).is_file() else None for n in names]
+
     def pic_files(self):
-        """{путь в assets: байты}: картинки боссов обоих размеров и рисунки биомов."""
+        """{путь в assets: байты}: картинки боссов обоих размеров, их фаз и рисунки биомов."""
         out = {}
         for slug, b in self.bosses.items():
             for size in ('360', '112'):
-                for n in self.pics_of(slug, size):
+                for n in self.pics_of(slug, size) + ([x for x in self.phase_pics(slug) if x] if size == '112' else []):
                     out['assets/boss/%s/%s.webp' % (size, n)] = (self.pics_dir / size / (n + '.webp')).read_bytes()
         if self.maps:
             for p in sorted((self.src / 'biomes').glob('*.webp')):
@@ -314,6 +321,7 @@ class Section:
             for k in ('cond', 'lead', 'eyebrow'):
                 if b.get(k):
                     manual.add(b[k])
+            manual.update(p['name'] for p in b.get('phases') or ())
         manual |= {k for k in (self.words.get('ru') or {}).get('manual', {})}
         return words, manual, stems
 
@@ -424,8 +432,9 @@ class Section:
             return {'rows': [('part_' + p['label'], self.taken(p['types'], res)) for p in parts], 'score': one,
                     'top': one, 'unit': None}
         if e.get('edge'):
-            return {'rows': [('r_centre', one), ('r_edge', self.taken(e['edge'], res))], 'score': one, 'top': one,
-                    'unit': None}
+            # строки — об одном попадании; попаданий несколько (две лозы-молота разом) — сильнейший удар босса считает все
+            return {'rows': [('r_centre', one), ('r_edge', self.taken(e['edge'], res))], 'score': one * hits, 'top': one * hits,
+                    'unit': 'u_hits_%d' % hits if hits > 1 else None}
         if hits > 1:
             # «Два подряд» — только у двух ударов; у серии длиннее подпись — сама единица («За три удара»)
             return {'rows': [('r_one', one), ('r_two' if hits == 2 else 'u_hits_%d' % hits, one * hits)],
@@ -487,6 +496,8 @@ class Section:
             return [(L, '<b>T%d</b>' % t) for L, t in zip(levels, lv['tiers'])]
         if kind == 'range' and len(levels) > 1:
             return [(L, '<b>%d</b>' % L) for L in levels]
+        if kind == 'repeat':
+            return [(L, '<b>%d</b> — %s' % (L, esc(self.w(code, k)))) for L, k in zip(levels, ('fight_quest', 'fight_repeat'))]
         if len(b['places']) > 1:
             return [(L, '<b>%d</b> — %s' % (L, esc(p['name'][code]))) for p in b['places'] for L in p['levels']]
         if kind == 'pair':
@@ -517,7 +528,7 @@ class Section:
         out = []
         for p in b['places']:
             lv = p.get('levels') or []
-            level = '%d–%d' % (min(lv), max(lv)) if len(set(lv)) > 1 else (str(lv[0]) if lv else '')
+            level = (self.w(code, 'and') if b['levels']['kind'] == 'repeat' else '–').join(str(n) for n in sorted({min(lv), max(lv)})) if lv else ''
             name = p['name'][code]
             if b['section'] == 'pinnacle':
                 out.append(self.w(code, 'meta_arena', place=self.q(code, name), level=level))
@@ -575,7 +586,7 @@ class Section:
             slug = x.get('slug') or self.pageless().get(x['name']['en'])
             ob = self.bosses.get(slug)
             bn = self.boss_name(code, ob) if ob else x['name'][code]
-            search += [bn, self.en_name(ob) if ob else x['name']['en']]
+            search += [bn, self.en_name(ob) if ob else x['name']['en'], *(self.other_names(code, ob) if ob else ())]
             href = '%s%s/' % (up, slug) if 'slug' in x else ''
             pics = self.pic(code, slug, ob, '360', 180, 'bt') if ob else ''
             for img in re.findall('<img [^>]*>', pics):
@@ -766,6 +777,9 @@ class Section:
         inner += self.stats(code, first + [self.cell_resist(code, b), self.cell_level(code, b)])
         data = 'data-name="%s" data-en="%s" data-place="%s" data-res="%d"' % (esc(name), esc(en), esc(' '.join(
             dict.fromkeys(p['name'][code] for p in b['places']))), self.res(b, self.variants(code, slug, b)[-1][0]))
+        also = self.other_names(code, b)
+        if also:
+            data += ' data-also="%s"' % esc('|'.join(also))
         cls = 'bc el-%s' % el
         if b['page']:
             return '<a class="%s" href="%s/" %s>%s</a>' % (cls, slug, data, inner)
@@ -851,13 +865,15 @@ class Section:
         return self.cell(code, 'resist_h', chips or '<span class="bc-no">%s</span>' % esc(self.w(code, 'res_none')), ' low')
 
     def cell_level(self, code, b):
-        """Уровень босса; уровней несколько — от и до: до — ярче, удар в карточке — на нём."""
+        """Уровень босса; уровней несколько — от и до («65–80»), у вершинного босса — оба боя («74 и 82»): старший — ярче, удар в
+        карточке — на нём."""
         lv = b['levels']
         if lv['kind'] == 'tier':
             low, high = 'T%d' % min(lv['tiers']), 'T%d' % max(lv['tiers'])
         else:
             low, high = str(min(lv['list'])), str(max(lv['list']))
-        text = high if low == high else '<span class="bc-lo">%s–</span>%s' % (low, high)
+        joint = esc(self.w(code, 'and')) if lv['kind'] == 'repeat' else '–'
+        text = high if low == high else '<span class="bc-lo">%s%s</span>%s' % (low, joint, high)
         return self.cell(code, 'level', '<b class="num">%s</b>' % text, ' low')
 
     def card_frame(self, code, slug, b):
@@ -909,7 +925,7 @@ class Section:
         head = ['<section class="boss-head">', '<div class="boss-id">', self.top(code, slug)]
         # сведения о боссе строками «подпись — значение» (форма строк «Карт»): другие страницы его связки, биомы его
         # карт, его сопротивления — отдельного блока сопротивлений над ударами больше нет
-        rows = [self.versions_row(code, slug)]
+        rows = [self.versions_row(code, slug), self.phases_row(code, slug, b)]
         if on_maps:
             rows.append(self.biome_row(code, slug))
         rows.append(self.resist_row(code, b))
@@ -936,9 +952,9 @@ class Section:
             lv.append('<div class="level-switch" id="level-switch" role="group" aria-label="%s" hidden>'
                       '<span class="ls-label">%s</span><span class="ls-btns">%s</span></div>' % (
                           esc(self.w(code, 'level_aria')), esc(self.w(code, 'level')), buttons))
-        elif b.get('cond'):
-            # ручное условие боя («бой 1 из 4») — на месте уровня: числа страницы — для этого боя
-            lv.append(self.lv_row(code, 'level', esc(self.m(code, b['cond']))))
+        if b.get('cond'):
+            # ручное условие боя («бой 1 из 4»): числа страницы — для этого боя. На месте уровня, а стоят там кнопки — под ними
+            lv.append(self.lv_row(code, 'c_damage' if len(variants) > 1 else 'level', esc(self.m(code, b['cond']))))
         # герой расчёта (не босс): без брони, сопротивления 0% в кампании и 75% в конце игры; у босса на оба случая
         # (испытание с 45 до 80 уровня) строка меняется вместе с числами
         heroes = [esc('%s · %s' % (self.w(code, 'cond_armour'), self.w(code, 'cond_res', n=self.res(b, L)))) for L, _ in variants]
@@ -964,14 +980,20 @@ class Section:
         grouped = len(whos) > 1
         h = 4 if grouped else 3
         cards, cur_who = [], ''
+        placed = set()                      # фазы, у которых заголовок уже есть: на него ведёт строка «Фазы»
+
+        def headed(who):
+            mark = ' id="phase-%d"' % (who + 1) if isinstance(who, int) and who not in placed else ''
+            placed.add(who)
+            return '<h3 class="hc-who"%s>%s</h3>' % (mark, esc(self.who_name(code, b, who)))
         for a, lines, _score in ranked:
             if grouped and self.owner(a) != cur_who:
                 if cards:
                     sec.append(self.grid(cards, loops))
                     cards = []
                 cur_who = self.owner(a)
-                # бой двух боссов или босса с напарником: удары каждого — сеткой под его именем
-                sec.append('<h3 class="hc-who">%s</h3>' % esc(self.who_name(code, b, cur_who)))
+                # бой двух боссов или босса с напарником: удары каждого — сеткой под его именем; фазы — каждая под своим
+                sec.append(headed(cur_who))
             e = a['levels'][str(worst)]
             second, avoid = None, a['avoid']
             if len(lines) > 1:
@@ -991,20 +1013,20 @@ class Section:
         # другие приёмы: число под сомнением или урона в данных нет — та же карточка, без чисел
         other = {}
         for a in held:
-            other.setdefault(a.get('mate'), []).append(self.card(
-                code, b, a, 'atk-' + a['key'], a['levels'][str(worst)]['types'], [], a['avoid'], loops, 4 if a.get('mate') else 3))
+            other.setdefault(self.apart(a), []).append(self.card(
+                code, b, a, 'atk-' + a['key'], a['levels'][str(worst)]['types'], [], a['avoid'], loops, 4 if self.apart(a) is not None else 3))
         for o in b['others']:
             # удар без числа (под сомнением или числа в данных нет): тип урона, если он известен, и что спасает;
             # приём ручного слоя без урона: «Урон: в данных игры не найден»
-            other.setdefault(o.get('mate'), []).append(self.card(
+            other.setdefault(self.apart(o), []).append(self.card(
                 code, b, o, ('atk-' if o.get('held') else 'move-') + o['key'], o.get('types'), None,
-                (o.get('avoid') or 'unknown') if o.get('held') else None, loops, 4 if o.get('mate') else 3))
+                (o.get('avoid') or 'unknown') if o.get('held') else None, loops, 4 if self.apart(o) is not None else 3))
         if other:
-            # приёмы напарника — и здесь под его именем, после приёмов босса
+            # приёмы напарника — и здесь под его именем, после приёмов босса; приёмы фаз — под именем фазы
             rows = [self.grid(other[None], loops)] if None in other else []
-            for m in b.get('mates') or ():
-                if m['id'] in other:
-                    rows += ['<h3 class="hc-who">%s</h3>' % esc(self.who_name(code, b, m['id'])), self.grid(other[m['id']], loops)]
+            for who in [*range(len(b.get('phases') or ())), *(m['id'] for m in b.get('mates') or ())]:
+                if who in other:
+                    rows += [headed(who), self.grid(other[who], loops)]
             parts.append('<section class="blk" id="others" aria-labelledby="others-h">\n<h2 id="others-h">%s</h2>\n%s\n'
                          '</section>' % (esc(self.w(code, 'others_h')), '\n'.join(rows)))
         parts += self.manual_blocks(code, slug, b)
@@ -1050,12 +1072,18 @@ class Section:
         return [s for s in self._names_by_lang[key].get(name, ()) if s != slug]
 
     def owner(self, a):
-        """Чей это удар: монстр пары или напарник (id монстра), None — самого босса страницы."""
-        return a['monster'] if a.get('mate') or a.get('who') is not None else None
+        """Чей это удар: монстр пары или напарник (id монстра), фаза босса (её номер, phases расчёта), None — самого босса страницы."""
+        return a['monster'] if a.get('mate') or a.get('who') is not None else a.get('phase')
+
+    @staticmethod
+    def apart(a):
+        """Под чьим именем стоит приём без числа: напарника (id), фазы (номер) или ничьим (None) — у пары имени над ним нет."""
+        return a['mate'] if a.get('mate') else a.get('phase')
 
     def whos(self, b):
-        """Чьи удары на странице (owner) — в порядке имени босса («Золин и Зелина»: сначала Золин), напарники — после него."""
-        order = [None] + [p.get('id') for p in b['name']['parts']] + [m['id'] for m in b.get('mates') or ()]
+        """Чьи удары на странице (owner) — в порядке имени босса («Золин и Зелина»: сначала Золин), фазы — по порядку боя, напарники — после."""
+        order = [None] + [p.get('id') for p in b['name']['parts']] + list(range(len(b.get('phases') or ()))) + [
+            m['id'] for m in b.get('mates') or ()]
         ids = dict.fromkeys(self.owner(a) for a in b['attacks'])
         return sorted(ids, key=lambda i: order.index(i) if i in order else len(order))
 
@@ -1064,9 +1092,15 @@ class Section:
         n = next(m for m in b['mates'] if m['id'] == mid)['short' if short else 'name']
         return n[code] if isinstance(n, dict) else self.m(code, n)
 
+    def other_names(self, code, b):
+        """Как ещё игра зовёт этого босса: имена тел других его фаз на языке страницы и по-английски («Жеонор, порочный волк») — для поиска."""
+        return list(dict.fromkeys(p['called'][c] for p in b.get('phases') or () if p.get('called') for c in (code, 'en')))
+
     def who_name(self, code, b, mid):
         if mid is None:
             return self.boss_name(code, b)
+        if isinstance(mid, int):
+            return self.m(code, b['phases'][mid]['name'])
         if any(m['id'] == mid for m in b.get('mates') or ()):
             return self.mate_name(code, b, mid)
         same = len({p[code] for p in b['name']['parts']}) < len(b['name']['parts'])
@@ -1162,6 +1196,25 @@ class Section:
             links.append('<span class="%s on" aria-current="page">%s</span>' % (kind, inner) if s == slug else
                          '<a class="%s" href="../%s/">%s</a>' % (kind, s, inner))
         return self.row(code, 'versions', ''.join(links))
+
+    def phases_row(self, code, slug, b):
+        """Строка «Фазы»: босс меняет тело в бою (граф Жеонор — волк — порочный волк) — картинка 40 и имя каждой фазы по порядку боя,
+        ссылкой на её удары на этой же странице. Форма — строк «Версии». Фаз нет — строки нет."""
+        stages = b.get('phases') or []
+        if not stages:
+            return ''
+        met = {self.owner(a) for a in b['attacks']} | {self.apart(a) for a in b['others']}
+        pics = self.phase_pics(slug)
+        links = []
+        for n, _stage in enumerate(stages):
+            name = esc(self.who_name(code, b, n))
+            pic = '<img class="bp" src="{{root}}assets/boss/112/%s.webp" width="40" height="40" alt="%s" loading="lazy">' % (
+                pics[n], name) if pics[n] else '<span class="bp none" aria-hidden="true"></span>' if self.has_pics() else ''
+            inner = '%s<span class="bp-name">%s</span>' % (pic, name) if pic else name
+            kind = 'map-boss' + (' pic' if pic else '')
+            links.append('<a class="%s" href="#phase-%d">%s</a>' % (kind, n + 1, inner) if n in met else
+                         '<span class="%s">%s</span>' % (kind, inner))
+        return self.row(code, 'phases', ''.join(links))
 
     def resist_row(self, code, b):
         """«Сопротивления» босса словами программы: «огонь 90% · холод −30% · молния 45%» — стихии цветом и значком,
@@ -1345,6 +1398,29 @@ class Section:
             out.update(pics)
         return out
 
+    def moved(self):
+        """{прежний адрес: (адрес страницы, номер фазы на ней или None)} — боссы, чья страница стала частью другой: порочный волк — фаза
+        графа Жеонора. Адрес, раз выданный боссу (slugs.json), живёт: его помнят прежние сборки программы, поисковики и закладки."""
+        if not hasattr(self, '_moved'):
+            self._moved = {}
+            for key, old in json.loads((self.src / 'slugs.json').read_text(encoding='utf-8')).items():
+                to = self.by_monster.get(key)
+                if old in self.bosses or not to or not self.bosses[to]['page']:
+                    continue
+                self._moved[old] = to, next((n for n, p in enumerate(self.bosses[to].get('phases') or ()) if p['id'] == key), None)
+        return self._moved
+
+    def moved_pages(self, langs, origin):
+        """Страницы прежних адресов (moved) на каждом языке: только переход на новую — в карту сайта они не идут."""
+        out = {}
+        for lang in langs:
+            for old, (to, n) in sorted(self.moved().items()):
+                page = '%sbosses/%s/' % (lang['dir'], to)
+                out['%sbosses/%s/index.html' % (lang['dir'], old)] = MOVED.format(
+                    lang=lang['tag'], name=esc(self.boss_name(lang['code'], self.bosses[to])), page=esc(origin + page),
+                    url=esc('../%s/%s' % (to, '#phase-%d' % (n + 1) if n is not None else '')))
+        return out
+
     def retired(self, langs):
         """Файлы, которые раздел больше не собирает, — сборка убирает их из site/, чтобы хостинг не отдавал старое:
         страница «Ролики» на каждом языке, её скрипт и имена боссов для её письма (слово автора 2026-12-20 «Убрать»)."""
@@ -1352,6 +1428,21 @@ class Section:
         for lang in langs:
             out += [lang['dir'] + 'bosses/clips/index.html', 'assets/bosses-%s.js' % lang['code']]
         return out
+
+
+MOVED = """<!doctype html>
+<html lang="{lang}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="refresh" content="0; url={url}">
+<title>{name} — PoE2 Runbook</title>
+<link rel="canonical" href="{page}">
+</head>
+<body><a href="{url}">{name}</a></body>
+</html>
+"""
 
 
 def plural(n, rule):
@@ -1387,9 +1478,10 @@ def versions(bundles, slug):
 
 
 def unnamed(ix):
-    """Стойка у связки одна, и имени у неё нет (договор: пусто на всех языках) — строки стоек карточкам не нужно."""
+    """Строки стоек карточкам не нужно: стойка у связки одна, и имени у неё нет (договор: пусто на всех языках), или все её стойки —
+    фазы босса (phase): имя фазы уже стоит над её карточками."""
     st = ix.get('stances') or []
-    return len(st) == 1 and not any((st[0].get('names') or {}).values())
+    return bool(st) and all('phase' in s for s in st) or len(st) == 1 and not any((st[0].get('names') or {}).values())
 
 
 def check_set(folder, version, calc, codes):

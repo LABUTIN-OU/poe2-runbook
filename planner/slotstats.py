@@ -72,7 +72,22 @@ def _own(stat, ids, more=False):
     return None
 
 
-def carriers(cat, specs, ilvl=None):
+def given(stat, own, ids, vals):
+    """Сколько стата даёт свойство игры (ids — его коды, vals — их числа): число или [от, до] его ступени. У строки
+    «Добавляет от 3 до 9 урона» кодов два, и в стат идёт их середина (scale: itemstats.passport), — иначе мера «лучший
+    аффикс» была бы её низом, а число предмета — серединой: у «от 4 до 71 урона от молнии» — 4 против 37,5."""
+    mine = [j for j, i in enumerate(ids) if i in stat['ids']] if own in (stat.get('ids') or ()) else [ids.index(own)]
+    k = stat.get('scale', 1) if len(mine) > 1 or own in (stat.get('ids') or ()) else 1
+    if len(mine) == 1 and k == 1:
+        return vals[mine[0]]
+    even = lambda x: int(x) if x == int(x) else x       # noqa: E731
+    if isinstance(vals[mine[0]], (list, tuple)):
+        return [None if any(vals[j][n] is None for j in mine) else even(sum(vals[j][n] for j in mine) * k)
+                for n in range(len(vals[mine[0]]))]
+    return even(sum(vals[j] or 0 for j in mine) * k)
+
+
+def carriers(cat, specs, ilvl=None, only=None):
     """Где какой стат можно получить: стат -> слот -> {affix, prop, implicit, rune, base}.
 
     affix — семейства аффиксов, что бывают на базе слота: gen, hybrid (в аффиксе есть и другое
@@ -84,9 +99,11 @@ def carriers(cat, specs, ilvl=None):
     Род базы в описании слота не назван — считается любой род.
     every — у слота несколько описаний базы (в период носят предметы нескольких классов), и стат слот несёт сам
     на любом из них: такой слот несёт стат наверняка; иначе — только если наденут предмет подходящего класса.
-    on — классы предметов слота, на которых он несёт стат сам.
+    on — классы предметов слота, на которых он несёт стат сам. only — считать одни эти статы.
     """
     table = (cat.get('stats') or {}).get('stats') or {}
+    if only is not None:
+        table = {sid: st for sid, st in table.items() if sid in only}
     out = {sid: {} for sid in table}
     described, carried = {}, {}      # слот -> сколько у него описаний базы; (стат, слот) -> классы, где стат несут сами
     for slot_id, _, spec in specs:
@@ -106,14 +123,15 @@ def carriers(cat, specs, ilvl=None):
                 # свойство самой базы, которого на вещи не написано: штраф скорости доспеха и щита
                 found['base'] = sorted({b[stat['base']] for b in mine if b.get(stat['base'])})
             if stat.get('granted'):
-                # уровень умения, которое дарует база (Раздирающий посох — «Разрыв души»): по уровню предмета (правило
-                # игры itemSkillLevel) — [младший уровень предмета, уровень умения], с уровня самой младшей такой базы
-                givers = [b for b in mine if b.get('grants')]
+                # уровень умения, которое дарует база (Раздирающий посох — «Разрыв души»): с какого уровня предмета он бывает (правило
+                # игры itemSkillFrom) — [младший уровень предмета, уровень умения], с уровня самой младшей такой базы
+                givers = [b for b in mine if any(gamedata.leveled(cat, key) for key in b.get('grants') or ())]
                 if givers:
                     low = min(b.get('level') or 0 for b in givers)
-                    rule = (cat.get('rules') or {}).get('itemSkillLevel') or []
+                    rules = cat.get('rules') or {}
+                    rule = rules.get('itemSkillFrom') or rules.get('itemSkillLevel') or []
                     pairs = [[lo, n] for n, lo in enumerate(rule, 1) if isinstance(lo, int) and lo > low]
-                    first = gamedata.item_skill_level(cat.get('rules'), low)
+                    first = gamedata.item_skill_level({'itemSkillLevel': rule}, low)
                     found['prop'] = ([[low, first]] if first else []) + pairs
             if stat.get('prop'):
                 # стат, который база несёт своим свойством (броня силовых перчаток): [уровень базы, число]
@@ -139,9 +157,8 @@ def carriers(cat, specs, ilvl=None):
                 tiers = max((gamedata.tiers(fam, ts) for ts in sets), key=len)
                 if not tiers:
                     continue
-                j = fam['stats'].index(own[0])
                 aff = {'gen': fam['gen'], 'type': fam['type'], 'hybrid': len(fam['lines']) > 1, 'local': own[1],
-                       'steps': [[m['level'] or 0] + list(m['vals'][j]) for m in tiers],
+                       'steps': [[m['level'] or 0] + list(given(stat, own[0], fam['stats'], m['vals'])) for m in tiers],
                        'now': sum(1 for m in tiers if ilvl is None or (m['level'] or 0) <= ilvl)}
                 if own[0] in (stat.get('more') or ()):
                     aff['more'] = True          # «больше»: мера в числах героя — своя (herostats.more_unit)
@@ -152,7 +169,7 @@ def carriers(cat, specs, ilvl=None):
                     own = _own(stat, imp['stats']) if imp else None
                     if own and not own[1]:
                         found['implicit'].append({'base': base['name'], 'level': base.get('level') or 0,
-                                                  'vals': imp['vals'][imp['stats'].index(own[0])]})
+                                                  'vals': given(stat, own[0], imp['stats'], imp['vals'])})
             # неявное свойство, которое несёт каждая база класса, а таблица баз игры его не называет (ячейки оберегов
             # пояса 1.0: flaskplaces.prime — implicitOn), — свойство части flasks каталога
             mid = (stat.get('implicitOn') or {}).get(cls)
@@ -169,7 +186,7 @@ def carriers(cat, specs, ilvl=None):
                         found['rune'].append({'id': aid, 'name': a.get('name'), 'type': a.get('type'),
                                               'level': a.get('level') or 0, 'local': own[1],
                                               'plain': a.get('type') == 'Rune' and category in gamedata.AUGMENT_BROAD,
-                                              'val': body['vals'][body['stats'].index(own[0])]})
+                                              'val': given(stat, own[0], body['stats'], body['vals'])})
             if is_source(found):
                 carried.setdefault((sid, slot_id), []).append(cls)
             if any(found.values()):

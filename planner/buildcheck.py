@@ -14,7 +14,8 @@ detail?, tab?, goal?, step?, what?, where?}:
            route — шаг маршрута, который не наступит сам (зона повторяется в соседних шагах);
            hero — класс и вознесение; tree — дерево; attr — не хватает атрибута камню или вещи (attrneed);
            game — шаг цели раньше, чем игра вообще может это дать (камень нужного уровня, база ещё не падают;
-           порог стата на предмете, которого к сроку не бывает — stat_findings; ступень восхождения), и
+           порог стата на предмете, которого к сроку не бывает — stat_findings; свойство «Ищем», которого на месте не
+           бывает вовсе — seek_findings; ступень восхождения), и
            восхождение сверх четырёх или не на испытании. Как часто что-то выпадает к сроку, проверка не судит:
            норму выпадения игра не открывает и меняет без обновления — срок на совести автора (2026-12-02);
            data — в данных игры нет того, что нужно для проверки, и камень поддержки, чьего названия игра не знает
@@ -47,13 +48,16 @@ import core
 import craftplan
 import flaskplaces
 import gamedata
+import granted
 import hands
 import herostats
 import i18n
 import itemstats
+import jewels
 import ladders
 import limits
 import places
+import seek
 import slotwear
 import treeplan
 from i18n import tr
@@ -234,8 +238,8 @@ def tree_findings(plan, tree_lines, geo, atlas=None, cat=None, heroes=None):
 def stage_findings(plan):
     """Этапы нового вида — с чистого листа (buildstage): чего этап не назвал, того на нём нет, и за автора этого никто
     не выбирает — это несделанный выбор: версия дерева (если у билда версии есть), версия атласа у этапа, который доходит
-    до карт (если версии есть; buildstage.on_maps), защита, пустой список статов. У прежнего вида (с наследованием)
-    таких замечаний нет."""
+    до карт (если версии есть; buildstage.on_maps), защита. У прежнего вида (с наследованием) таких замечаний нет. Списков статов
+    редактор не показывает: пустой список — не замечание."""
     stages = plan.get('stages') or []
     if not stages or not buildstage.clean(stages):
         return []
@@ -255,9 +259,6 @@ def stage_findings(plan):
         if miss:
             out.append({'kind': 'choice', 'level': 'bad', 'tab': 'stages',
                         'text': tr('Этап «%s»: не выбрано — %s') % (name, i18n.join(', ', miss))})
-        if not buildstage.ids(st.get('stats')):
-            out.append({'kind': 'choice', 'level': 'bad', 'tab': 'stages',
-                        'text': tr('Этап «%s»: список статов пуст — предметы на этом этапе не сравниваются') % name})
     return out
 
 
@@ -500,6 +501,43 @@ def stat_findings(cat, plan, lang='ru', zones=None):
     return out
 
 
+def seek_findings(cat, plan, lang='ru'):
+    """«Ищем» (seek.py): свойство, которого предметы этого места в этот период не несут, — ловить его негде, и вещи по нему не различаются. У
+    «Героя» — которого не несёт ни одно место. Период с шага, которого в маршруте нет, и свойство, которого не знает игра, — не сюда: о
+    них говорит сборка плана."""
+    rows, table = seek.rows(plan), ((cat or {}).get('stats') or {}).get('stats') or {}
+    if not rows or not table or not cat.get('bases'):
+        return []
+    steps = [s for s in plan.get('steps') or () if isinstance(s, dict) and s.get('id')]
+    idx, names, ats, out = slotwear.step_index(steps), herostats._names(cat, lang), {}, []
+    title = dict({s['id']: s.get('name') or s['id'] for s in plan.get('slots') or () if isinstance(s, dict) and s.get('id')},
+                 **{seek.HERO: tr('Герой'), jewels.ID: tr('Самоцветы')})
+
+    def bears(pos, slot, sid):          # то же знание, по которому поле «Ищем» предлагает свойства (herostats.stage_view)
+        if slot == jewels.ID:
+            return sid in jewels.carry(cat)
+        if pos not in ats:
+            ats[pos] = herostats.at_step(cat, plan, pos)
+        return seek.best(cat, ats[pos], slot, sid)
+    # что на месте бывает, меняют его предметы (периоды) и этап (род защиты): смотрим каждый такой шаг внутри периода записи
+    lines = {s['id']: sorted({0} | {idx[p['from']] for p in s.get('wear') or () if isinstance(p, dict) and p.get('from') in idx})
+             for s in plan.get('slots') or () if isinstance(s, dict) and s.get('id')}
+    turns = sorted({0} | {idx[st['from']] for st in plan.get('stages') or () if isinstance(st, dict) and st.get('from') in idx}.union(*lines.values()))
+    for r in rows:
+        if r['slot'] not in title or r.get('from') and r['from'] not in idx:
+            continue
+        pos = idx.get(r.get('from'), 0)
+        end = next((n for n in lines.get(r['slot'], ()) if n > pos), len(steps) + 1)
+        when = [pos] + [n for n in turns if pos < n < end]
+        where = [x for x in title if x != seek.HERO] if r['slot'] == seek.HERO else [r['slot']]
+        for sid in r['stats']:
+            if sid in table and not any(bears(n, slot, sid) for n in when for slot in where):
+                out.append(dict({'kind': 'game', 'level': 'bad', 'tab': 'items', 'slot': r['slot'],
+                                 'text': tr('Не получить: %s на месте «%s» не бывает') % ((names.get(sid) or (sid,))[0], title[r['slot']])},
+                                **({'where': tr('с шага «%s»') % (steps[pos].get('name') or steps[pos]['id'])} if r.get('from') else {})))
+    return out
+
+
 def spirit_findings(cat, plan):
     """Умения, которые по данным игры занимают дух, а сколько — не знают ни данные игры (умение узла восхождения героя
     дух не занимает — limits.Prep.game; призрак —
@@ -525,6 +563,9 @@ def item_skill_findings(cat, plan):
     goals = [g for g in plan.get('goals') or [] if isinstance(g, dict) and g.get('id')]
     skills = [g for g in goals if g.get('kind') == 'skill' and g.get('fromItem') and (g.get('grantBases') or g.get('grantUniques'))
               and not (g.get('given') or {}).get('by')]
+    # умение, которое предмет плана даёт, но он сам или другой выключает, — о нём скажет ban_findings
+    lent = granted.item_windows(cat, plan, free=True) if skills and cat else {}
+    skills = [g for g in skills if core.english_name(g.get('title')) not in lent]
     if not skills or not cat:
         return []
     idx = slotwear.step_index(steps)
@@ -560,6 +601,27 @@ def item_skill_findings(cat, plan):
             detail = tr('даёт: %s') % givers
         out.append({'kind': 'item', 'level': 'bad', 'tab': 'gems', 'goal': sk['id'],
                     'what': str(sk.get('title') or sk['id']), 'text': text, 'detail': detail})
+    return out
+
+
+def ban_findings(cat, plan):
+    """Умение, которое выключает предмет плана (places.silent: «Хватка тирании (Tyranny's Grip)» — «Не может использовать атаки снарядами»),
+    пока план держит в ходу и то, и другое: умение, шаги, предмет, причина — строкой игры. Умение, которое даёт предмет, программа в план
+    сама не ставит (granted.item_windows), но записанное автором — с камнями поддержки — остаётся: его шаги — пока предмет его дал бы."""
+    steps = [s for s in plan.get('steps') or () if isinstance(s, dict) and s.get('id')]
+    if not cat or not steps or not hands.saying(cat, 'bans'):
+        return []
+    lent, out = granted.item_windows(cat, plan, free=True), []
+    goals = []
+    for g in plan.get('goals') or ():
+        w = lent.get(core.english_name(g.get('title'))) if isinstance(g, dict) and g.get('fromItem') and not (g.get('given') or {}).get('by') else None
+        goals.append(dict(g, need=steps[w['need']]['id'], until=steps[w['until']]['id'] if w['until'] is not None else None) if w else g)
+    by_id = {g['id']: g for g in goals if isinstance(g, dict) and g.get('id')}
+    for gid, at in places.silent(cat, dict(plan, goals=goals)).items():
+        (item, e), on = at[min(at)], sorted(at)
+        out.append({'kind': 'item', 'level': 'bad', 'tab': 'gems', 'goal': gid, 'what': str(by_id[gid].get('title') or gid),
+                    'where': _steps_words(steps, on[0], on[-1]), 'text': tr('Умение не работает: его выключает «%s»') % str(item.get('title') or item['id']),
+                    'detail': hands.ban_line(e)})
     return out
 
 
@@ -1200,6 +1262,52 @@ def coin_findings(cat, plan, zones=None):
     return out
 
 
+def jewel_findings(cat, plan, atlas=None):
+    """Самоцветы, которые план назвал в гнёздах (jewels.is_goal), — только то, чего в игре не сделать:
+      - гнезда нет в дереве: ни одна версия плана его не берёт, или берёт позже, чем самоцвет ждут;
+      - уникальный самоцвет в «зловещем» гнезде: игра его туда не пускает (jewels.fits);
+      - самоцвет, какой у героя бывает один («Максимум: 1»), назван и в другом гнезде;
+      - самоцвета с таким названием в игре нет;
+      - эмоция, которой его намазывают, на такой самоцвет не ложится или падает только с узлом атласа, которого план не берёт (atlas — данные атласа:
+        названия узлов)."""
+    steps = [s for s in plan.get('steps') or () if isinstance(s, dict) and s.get('id')]
+    goals = [g for g in plan.get('goals') or () if jewels.is_goal(g)]
+    if not cat or not goals:
+        return []
+    idx, nums = slotwear.step_index(steps), jewels.numbers(plan)
+    since = {}                          # гнездо -> (номер шага, этап), с которых дерево плана его берёт
+    for st, version in jewels.stage_versions(plan):
+        for nid in jewels.version_sockets(version):
+            since.setdefault(nid, (idx.get(st.get('from'), 0), st))
+    out, held = [], {}
+    mine = {n.get('id') if isinstance(n, dict) else n for ph in (plan.get('atlas') or {}).get('phases') or () for n in ph.get('nodes') or ()}
+    for g in goals:
+        node, at = g['place'], idx.get(g.get('need'))
+        place = tr('Гнездо %d') % nums[node] if node in nums else jewels.class_word(cat)
+        rec = {'kind': 'jewels', 'level': 'bad', 'tab': 'items', 'goal': g['id'], 'what': i18n.join(': ', [place, str(g.get('title') or g['id'])])}
+        if node not in since:
+            out.append(dict(rec, text=tr('Гнезда этого самоцвета дерево плана не берёт — вставить его некуда')))
+        elif at is not None and at < since[node][0]:
+            out.append(dict(rec, text=tr('К этому шагу гнезда ещё нет: дерево плана берёт его с этапа «%s»') % (since[node][1].get('name') or since[node][1]['id']),
+                            where=tr('цель к шагу «%s»') % (steps[at].get('name') or steps[at]['id'])))
+        if g.get('unique') and not jewels.fits({'rarity': 'unique'}, node):
+            out.append(dict(rec, text=tr('Уникальный самоцвет в это гнездо не вставить')))
+        if g.get('lone'):
+            first = held.setdefault(g['unique'], g)
+            if first is not g and first['place'] != node:
+                out.append(dict(rec, text=tr('Такой самоцвет у героя может быть только один')))
+        if not (g.get('any') or g.get('unique') or g.get('baseNames') or g.get('family') or g.get('spec')):
+            out.append(dict(rec, text=tr('Самоцвета с таким названием в данных игры нет — выберите его из списка')))
+        if g.get('emotion') and not g.get('oil'):
+            out.append(dict(rec, text=tr('Такой эмоцией этот самоцвет не намазать — выберите её из списка')))
+        lacks = [n for n, names in ((((cat.get('craft') or {}).get('rules') or {}).get('dropAtlas')) or {}).items() if g.get('oil') and g['emotion'] in names and n not in mine]
+        if lacks:
+            names = [i18n.NodeName((atlas.get('name') or {}).get(n) or (atlas.get('en') or {}).get(n) or n, n, (atlas.get('en') or {}).get(n) or n) for n in lacks] if atlas else []
+            out.append(dict(rec, text=(tr('Эмоция падает только с узлом атласа «%s» — план его не берёт') if len(lacks) == 1
+                                       else tr('Эмоция падает только с узлами атласа: %s — план их не берёт')) % i18n.join(', ', names or lacks)))
+    return out
+
+
 def run(cat, plan, tree_lines, geo, problems=(), lang='ru', zones=None, atlas=None, values=None, asc=None):
     """Все замечания к плану списком — в порядке: план, выбор, герой, дерево, атрибуты, игра, данные. problems — то,
     что сказала сборка плана (core.norm_plan и остальные): строки. zones — уровни зон, какими их видели забеги
@@ -1216,6 +1324,7 @@ def run(cat, plan, tree_lines, geo, problems=(), lang='ru', zones=None, atlas=No
                         'what': str(g.get('title') or g['id']).rsplit(': ', 1)[0], 'text': tr('У награды с выбором не назван вариант'),
                         'where': tr('шаг «%s»') % steps.get(g.get('need'), g.get('need'))})
     out += stage_findings(plan)
+    out += seek_findings(cat, plan, lang)
     out += spirit_findings(cat, plan)
     out += route_findings(plan)
     out += hero_findings(plan, geo, names)
@@ -1231,7 +1340,9 @@ def run(cat, plan, tree_lines, geo, problems=(), lang='ru', zones=None, atlas=No
     out += closed_findings(cat, plan, lang, tree_lines, geo, zones)
     out += flask_findings(cat, plan)
     out += coin_findings(cat, plan, zones)
+    out += jewel_findings(cat, plan, atlas)
     out += item_skill_findings(cat, plan)
+    out += ban_findings(cat, plan)
     out += ascendancy_findings(cat, plan, asc)
     out += game_findings(cat, plan, zones)
     out += ascension_findings(cat, plan, zones)

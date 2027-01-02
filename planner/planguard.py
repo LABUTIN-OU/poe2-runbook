@@ -284,6 +284,8 @@ STAGE = record({'id': pattern(SHORT_ID), 'from': step_ref, 'name': text(60), 'tr
                 'atlas': pattern(SHORT_ID), 'ascendancy': pattern(SHORT_ID), 'kind': pattern(WORD), 'attrs': items(pattern(WORD), 6),
                 'stats': either(items(STAGE_STAT, 60), STAT_GROUPS),
                 'slotStats': mapping(pattern(SHORT_ID), STAT_GROUPS, 40)}, need=('id',))
+# «Ищем» (seek.py): свойства, ради которых существует место, — до seek.MAX у записи
+SEEK = record({'slot': pattern(SHORT_ID), 'from': step_ref, 'stats': items(pattern(STAT), 12)}, need=('slot', 'stats'))
 NODE_REC = record({'id': pattern(NODE), 'name': text(120), 'kind': pattern(WORD), 'attr': text(20),
                    'opt': integer(1, 50)}, need=('id',))
 NODE_ITEM = record({'id': pattern(NODE), 'name': text(120), 'slot': pattern(SHORT_ID)}, need=('id',))
@@ -304,10 +306,12 @@ BUILD_GOAL = record({
     'grantedBy': goal_ref, 'probe': PROBE, 'heard': HEARD, 'node': pattern(NODE), 'doneOn': one_of('find', 'equip'),
     # цель-монета Просперо (место «Монеты»): семейство суффикса каталога — «род|suffix|свойства игры|раздел» (coins.fam_of)
     'fam': pattern(FAM),
+    # цель-самоцвет: гнездо дерева, в котором его носят (jewels.is_goal), и эмоция, которой его намазывают, — английским именем
+    'place': pattern(NODE), 'emotion': pattern(r"[A-Za-z][A-Za-z' ]{0,59}"),
 }, need=('id',))
 BUILD = record({
     'version': integer(1, 99), 'title': text(80), 'routeId': pattern(ROUTE_ID), 'hero': HERO,
-    'statDefs': items(STAT_DEF, 60, unique='id'), 'slots': items(SLOT, 40, unique='id'),
+    'statDefs': items(STAT_DEF, 60, unique='id'), 'slots': items(SLOT, 40, unique='id'), 'seek': items(SEEK, 200),
     'stages': items(STAGE, 40, unique='id'), 'goals': items(BUILD_GOAL, 600, unique='id'),
     'tree': TREE, 'atlas': TREE, 'ascendancy': TREE, 'gemLevels': items(integer(1, 100), 40),
 })

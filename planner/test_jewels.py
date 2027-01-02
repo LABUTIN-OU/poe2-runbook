@@ -11,6 +11,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -253,23 +254,23 @@ class KindsTest(unittest.TestCase):
 
     @unittest.skipUnless(pinned.new_world(), pinned.NEW_WORLD)
     def test_where_nodes_without_a_path_come_from(self):
-        """Узлы дерева без пути дают два уникальных самоцвета и узел Восхождения Оракула — с размерами игры. Узел узнаётся по своей строке:
+        """Узлы дерева без пути дают два уникальных самоцвета и узел Восхождения Оракула — с размерами игры в единицах дерева. Узел узнаётся по своей строке:
         нет строк узлов — остаются самоцветы; в каталоге без этого правила источников нет. Странице — названия и строка кольца на её языке."""
         static = Path(HERE) / 'static'
         asc = treeplan.load_geo(static / 'ascendancy.json')
         lines = json.loads((static / 'treestats.json').read_text(encoding='utf-8'))
         rules = jewels.loose(self.cat, lines, asc)
         self.assertEqual([(r['by'], r.get('unique'), r.get('node'), r.get('asc'), r.get('radius')) for r in rules], [
-            ('keystone', 'From Nothing', None, None, 1000), ('socket', 'Controlled Metamorphosis', None, None, None),
-            ('taken', None, 'AscendancyDruid1Notable1', 'Oracle', 1500)])
-        self.assertEqual(rules[1]['rings'], [[1, 650, 950], [2, 800, 1100], [3, 950, 1250], [4, 1100, 1400], [5, 1250, 1550], [6, 1400, 1700],
-                                             [7, 1650, 1950], [8, 1800, 2100]])
+            ('keystone', 'From Nothing', None, None, 840), ('socket', 'Controlled Metamorphosis', None, None, None),
+            ('taken', None, 'AscendancyDruid1Notable1', 'Oracle', 1260)])
+        self.assertEqual(rules[1]['rings'], [[1, 546, 798], [2, 672, 924], [3, 798, 1050], [4, 924, 1176], [5, 1050, 1302], [6, 1176, 1428],
+                                             [7, 1386, 1638], [8, 1512, 1764]])
         self.assertEqual(jewels.loose(self.cat), rules[:2])
         view = jewels.loose_view(self.cat, rules, asc, 'de')
         self.assertEqual([r['name'] for r in view], ['Из ничего (From Nothing)', 'Управляемый метаморфоз (Controlled Metamorphosis)',
                                                      'Переплетённые реальности (Entwined Realities)'])
         self.assertEqual((view[1]['rings'][4], view[2]['asc'], view[2]['node']),
-                         ([5, 1250, 1550, 'Beeinflusst nur Passive in mittlerem-großem Ring'], 'Oracle', 'AscendancyDruid1Notable1'))
+                         ([5, 1050, 1302, 'Beeinflusst nur Passive in mittlerem-großem Ring'], 'Oracle', 'AscendancyDruid1Notable1'))
         bare = dict(self.cat['jewels']['rules'])
         bare.pop('loose')
         self.assertEqual(jewels.loose(dict(self.cat, jewels=dict(self.cat['jewels'], rules=bare)), lines, asc), [])
@@ -333,7 +334,7 @@ class KindsTest(unittest.TestCase):
 
 
 class AppJewelTest(unittest.TestCase):
-    """Путь пробы на программе: гнездо взято → копия самоцвета → «Вставить» → самоцвет в счёте; второй слабее — «НЕ ЛУЧШЕ»;
+    """Путь пробы на программе: гнездо взято → копия самоцвета → «Вставить» → самоцвет в счёте; второй слабее — «НЕ НУЖНО»;
     гнездо снято — самоцвет ушёл из счёта."""
 
     def setUp(self):
@@ -372,7 +373,7 @@ class AppJewelTest(unittest.TestCase):
 
     def test_no_sockets_yet_says_later(self):
         """Гнёзд у героя ещё нет: окно не молчит и не врёт — «ПОЗЖЕ», первое гнездо по плану — шаг «Клирфелл», кнопки нет;
-        самоцвет без ничего из списка — «НЕ ЛУЧШЕ»."""
+        самоцвет без ничего из списка — «НЕ НУЖНО»."""
         app = self.start()
         self.assertTrue(app.take_copy(SAPPHIRE_ES, ts=100.0))
         cp = app.view()['copy']
@@ -384,7 +385,7 @@ class AppJewelTest(unittest.TestCase):
         self.assertFalse(cp['rows'][0]['keep'])                 # вставлять некуда — «Вставить» нет
         self.assertFalse(app.wear({'row': 'jewel:'}))
         self.assertTrue(app.take_copy(SAPPHIRE_JUNK, ts=200.0))
-        self.assertEqual(app.view()['copy']['answer']['kind'], 'notbetter')
+        self.assertEqual(app.view()['copy']['answer']['kind'], 'sell')
         # уникальному — то же: гнёзд нет никаких
         self.assertTrue(app.take_copy(SAPPHIRE_ES.replace('Редкость: Редкий', 'Редкость: Уникальный'), ts=300.0))
         self.assertEqual(app.view()['copy']['answer']['why'], cp['answer']['why'])
@@ -407,6 +408,26 @@ class AppJewelTest(unittest.TestCase):
         self.assertEqual((cp['pick'], cp['answer']['kind'], cp['answer']['why']), ('jewel:jewel_slot1969', 'insert', 'в пустое гнездо 1'))
         row = next(r for r in cp['rows'] if r['row'] == cp['pick'])
         self.assertNotIn('нет ничего из списка', str((row.get('craftLine') or {}).get('why') or ''))
+
+    def test_less_damage_does_not_fill_the_socket(self):
+        """Пустое гнездо и «Урон героя»: число урона в строке есть и без самоцвета, поэтому «лучше пустого» — это прибавка урона, а
+        не само число. Убавил — «так же»."""
+        app = self.start()
+        self.add('2026/11/11 20:12:00 1 a [INFO Client 1] Successfully allocated passive skill id: jewel_slot1969, name: Гнездо для самоцвета')
+        with app.cond:
+            app.poll_log()
+        real = herostats.compare
+        for delta, want in ((-1, 'same'), (1, 'better')):
+            def damage(*a, **k):
+                got = real(*a, **k)
+                if a[2] == jewels.ID and 'raw' not in k:
+                    got['lines'] = [{'id': herostats.DAMAGE, 'now': 100, 'new': 100 + 10 * delta, 'rel': 10 * delta, 'delta': delta, 'd': delta,
+                                     'cls': 'grow', 'arm': True, 'minor': False, 'name': 'Урон героя', 'short': 'Урон героя', 'unit': '', 'cap': None}]
+                return got
+            with mock.patch.object(herostats, 'compare', damage):
+                self.assertTrue(app.take_copy(SAPPHIRE_JUNK, ts=300.0 + delta))
+                row = next(r for r in app.view()['copy']['rows'] if r['row'] == 'jewel:jewel_slot1969')
+            self.assertEqual(row['verdict'], want)
 
     @pinned.world
     def test_insert_count_weaker_and_drop(self):
@@ -443,7 +464,7 @@ class AppJewelTest(unittest.TestCase):
         # самоцвет в счёте героя: его место — среди мест героя (как у надетого)
         at = herostats.at_step(app.catalog, app.plan, v['pos'], app.tree_lines(), taken=['jewel_slot1969'])
         self.assertIn('jewels/jewel_slot1969', herostats.hero_keys(at).values())
-        # второй слабее — слово крафта, как у вещи (кусок 3, фаза Б): «ПРОДАТЬ · не лучше вставленного» (эмоции герою
+        # второй слабее, но почти так же — слово, как у вещи (кусок 3, фаза Б): «ОСТАВИТЬ · почти так же» (эмоции герою
         # кампании не падают — пол «с карт»), «вместо [картинка] имя · гнездо 1»; ответ ждёт счёта пути — копия «СЧИТАЮ»
         self.assertTrue(app.take_copy(SAPPHIRE_JUNK, ts=400.0))
         cp = app.view()['copy']
@@ -452,8 +473,8 @@ class AppJewelTest(unittest.TestCase):
             time.sleep(0.05)
             cp = app.view()['copy']
         row = next(r for r in cp['rows'] if r['row'] == cp['pick'])
-        self.assertEqual((cp['answer']['kind'], cp['answer']['why']), ('sell', 'не лучше вставленного'))
-        self.assertEqual((row['craftLine']['answer'], row['craftLine']['why']), ('Продать', 'не лучше вставленного'))
+        self.assertEqual((cp['answer']['kind'], cp['answer']['why']), ('sell', 'почти так же'))
+        self.assertEqual((row['craftLine']['answer'], row['craftLine']['why']), ('Не нужно', 'почти так же'))
         self.assertEqual(row['answer']['vs'][0]['name'], 'Проклятый хрусталь')
         self.assertEqual(row['answer']['vs'][0]['place'], 'гнездо 1')
         self.assertTrue(app.wear({'drop': True}))
@@ -517,11 +538,11 @@ class AppJewelTest(unittest.TestCase):
         bar = v['jewels']['tiles'][0]['item']['bar']
         self.assertEqual([(c['stat'], c['q']) for c in bar], [('es', 0.94), (None, 0), (None, 0), (None, 0)])
         self.assertIn('jewels/jewel_slot1969', app._worn_counted())
-        # второй слабее: «Продать · не лучше вставленного», вместо него — вставленный в гнезде 1
+        # второй слабее, но меньше чем на 3%: «Не нужно · почти так же», вместо него — вставленный в гнезде 1
         cp = answer(SAPPHIRE_JUNK, 400.0)
         row = next(r for r in cp['rows'] if r['row'] == cp['pick'])
-        self.assertEqual((cp['answer']['kind'], cp['answer']['why']), ('sell', 'не лучше вставленного'))
-        self.assertEqual((row['craftLine']['answer'], row['craftLine']['why']), ('Продать', 'не лучше вставленного'))
+        self.assertEqual((cp['answer']['kind'], cp['answer']['why']), ('sell', 'почти так же'))
+        self.assertEqual((row['craftLine']['answer'], row['craftLine']['why']), ('Не нужно', 'почти так же'))
         self.assertEqual((row['answer']['vs'][0]['name'], row['answer']['vs'][0]['place']), ('Проклятый хрусталь', 'гнездо 1'))
 
 if __name__ == '__main__':

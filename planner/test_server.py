@@ -360,6 +360,22 @@ class AppTest(unittest.TestCase):
         self.assertTrue(app.view()['zone']['town'])
         self.assertFalse(app.poll_log())
 
+    def test_a_line_without_an_event_changes_nothing(self):
+        """Строка чата и смена окна — не перемена: «Игра» и «Крафт» заново не собираются. Событие той же секунды — перемена."""
+        app = self.start()
+        app.tick()
+        seen = app.version, app.state_version
+        with open(self.log, 'a', encoding='utf-8') as f:
+            f.write('2026/11/11 20:15:53 1 a [INFO Client 1] #Кто-то: достигает 3 уровня\n'
+                    '2026/11/11 20:15:54 1 a [INFO Client 1] [WINDOW] Lost focus\n')
+        app.tick()
+        self.assertEqual((app.version, app.state_version), seen)
+        with open(self.log, 'a', encoding='utf-8') as f:
+            f.write('2026/11/11 20:15:54 1 a [INFO Client 1] : Герой (Чародейка) достигает 3 уровня\n')
+        app.tick()
+        self.assertEqual((app.version, app.state_version), (seen[0] + 1, seen[1] + 1))
+        self.assertEqual(app.view()['hero']['level'], 3)
+
     def test_reading_that_fails_is_not_shown_as_reading(self):
         """Проход цикла чтения упал — страница видит это, а не «лог читается»; удался — снова чисто."""
         app = self.start()
@@ -1174,12 +1190,14 @@ class AppTest(unittest.TestCase):
         # та же вещь — «надето»
         self.assertTrue(app.take_copy(ITEM, ts=200.0))
         self.assertEqual(app.view()['copy']['rows'][0]['verdict'], 'worn')
-        # другая вещь: огня и холода больше, молнии меньше — строки идут статами билда
+        # другая вещь: огня и холода больше, молнии меньше — решает их сумма, «Выживаемость героя», а статы билда — под ней
         self.assertTrue(app.take_copy(WINTER, ts=300.0))
         c = app.view()['copy']
         row = c['rows'][0]
-        self.assertEqual((row['verdict'], row['up'], row['down'], c['pick'], row['empty']), ('better', 2, 1, 'slot:body:', False))
-        self.assertEqual([(ln['id'], ln['now'], ln['new']) for ln in row['st']['lines']],
+        self.assertEqual((row['verdict'], row['up'], row['down'], c['pick'], row['empty']), ('better', 1, 0, 'slot:body:', False))
+        whole, *parts = row['st']['lines']
+        self.assertEqual((whole['id'], whole['new'] > whole['now']), (herostats.SURVIVAL, True))
+        self.assertEqual([(ln['id'], ln['now'], ln['new']) for ln in parts],
                          [('res_fire', 6, 35), ('res_cold', 0, 33), ('res_lightning', 25, 20)])
         # холод героя: 10 — награда маршрута, с новой вещью 33 + 10
         cold = next(ln for ln in row['st']['lines'] if ln['id'] == 'res_cold')
@@ -1310,6 +1328,32 @@ class AppTest(unittest.TestCase):
         self.assertTrue(app.take_copy(WINTER, ts=5000.0))
         self.assertEqual(app.view()['copy']['until'], 5060.0)
         self.assertTrue(app.expire_copy(now=5060.0))
+
+    def test_the_window_stays_until_its_answer(self):
+        """Счёт урона новому герою бывает долог (pobcount.WAIT): пока ответа нет, сравнение само не уходит, а готов он — прочесть его успевают. Счёт, что
+        не кончится вовсе, окна навсегда не оставит."""
+        from unittest import mock
+        app = self.copy_app()
+        waits, clock = [True], [1000.0]
+        with mock.patch.object(app, '_count_hold', lambda _cp: waits[0]), mock.patch.object(server.time, 'time', lambda: clock[0]):
+            self.assertTrue(app.take_copy(ITEM, ts=1000.0))
+            app.view()
+            self.assertEqual([app.expire_copy(now=x) for x in (1059.0, 1061.0, 1119.0)], [False] * 3)
+            waits[0], clock[0] = False, 1070.0
+            app._bump()
+            self.assertEqual(app.view()['copy']['until'], 1070.0 + server.READ_SECONDS)
+            self.assertEqual([app.expire_copy(now=x) for x in (1089.0, 1090.0)], [False, True])
+            # ответ пришёл быстро — минута прежняя
+            self.assertTrue(app.take_copy(WINTER, ts=2000.0))
+            waits[0], clock[0] = True, 2001.0
+            app.view()
+            waits[0], clock[0] = False, 2009.0
+            app._bump()
+            self.assertEqual(app.view()['copy']['until'], 2060.0)
+            waits[0] = True
+            self.assertTrue(app.take_copy(ITEM, ts=3000.0))
+            app.view()
+            self.assertEqual([app.expire_copy(now=x) for x in (3119.0, 3120.0)], [False, True])
 
     def test_clipboard_gives_only_items(self):
         """Из буфера дальше уходит только текст вещи; то, что лежало в нём до запуска, не читается."""
@@ -1960,6 +2004,161 @@ class HandsTest(unittest.TestCase):
             self.assertEqual((rules.active, rules.roles), (want, {'main': 'weapon', 'off': 'offhand'}))
             self.assertEqual((rules.valid('Bow', 'Wand'), rules.valid('Two Hand Sword', 'Two Hand Sword')), (bool(want), bool(want)))
 
+    def test_the_sceptre_moves_to_the_other_hand(self):
+        """План ждёт жезл в основной руке и скипетр во второй, а у героя скипетр ещё в основной: жезл меряют не против него — он остаётся на
+        герое, — а против фокуса, что уходит из второй руки. «Надеть» перекладывает скипетр, а о нём самом окно говорит как о надетом."""
+        lists, old = ({s: {g: [{'id': x} for x in ids if g == where] for g in ('order', 'sum', 'tie')} for s, where, ids in rows} for rows in (
+            (('weapon', 'sum', ['mana']), ('offhand', 'order', ['spirit'])), (('weapon', 'sum', ['spirit']), ('offhand', 'sum', ['es', 'int']))))
+        wand = HAND_WAND.replace('+32(31-33) к интеллекту', '+70(65-74) к максимуму маны')
+        plan = {'steps': HAND_PLAN['steps'],
+                'slots': [{'id': 'weapon', 'name': 'Оружие', 'wear': [{'classes': ['Sceptre']}, {'from': 'clearfell', 'classes': ['Wand']}]},
+                          {'id': 'offhand', 'name': 'Вторая рука', 'wear': [{'classes': ['Focus']}, {'from': 'clearfell', 'classes': ['Sceptre']}]}],
+                'stages': [{'id': 'start', 'name': 'Старт', 'stats': old['weapon'], 'slotStats': old},
+                           {'id': 'wand', 'name': 'Жезл', 'from': 'clearfell', 'stats': lists['weapon'], 'slotStats': lists}],
+                'goals': [{'id': 'w', 'slot': 'weapon', 'title': 'Жезлы (Wand)', 'use': 'clearfell'}, {'id': 'f', 'slot': 'offhand', 'title': 'Фокусы (Focus)'},
+                          {'id': 's', 'slot': 'offhand', 'title': 'Скипетры (Sceptre)', 'use': 'clearfell'}]}
+        self.plan.write_text(json.dumps(plan, ensure_ascii=False), encoding='utf-8')
+        app = self.start()
+        for slot, text, at in (('weapon', HAND_SCEPTRE, 10.0), ('offhand', HAND_FOCUS, 20.0)):
+            self.assertTrue(app.take_copy(text, ts=at))
+            app.run.worn[slot + '/'] = {'at': at, 'item': app.copied}
+        self.assertTrue(app.take_copy(wand, ts=30.0))
+        row = app.view()['copy']['rows'][0]
+        # мана вверх, а с фокусом уходит щит — восьмая часть живучести (аура скипетра остаётся с героем): решать игроку
+        self.assertEqual((row['slot'], row['verdict'], row['hand']), ('weapon', 'same', {
+            'state': 'ok', 'why': 'во вторую руку: Скипетр стоика', 'line': 'во вторую руку: Скипетр стоика', 'shift': 'offhand'}))
+        self.assertEqual((row['answer']['kind'], str(row['answer']['why']), row['answer'].get('by')),
+                         ('keep', 'ждёт выживаемость на другой вещи: мана 34 → 104, выживаемость \u221213%', None))
+        got = {x['id']: x['new'] - x['now'] for x in row['st']['lines']}
+        self.assertEqual((got.get('mana'), got.get('es'), 'spirit' in got), (70, -12, False))       # дух на месте, а фокус ушёл
+        self.assertEqual([(x['name'], x.get('place')) for x in row['answer']['vs']], [('Фокус из веток', 'Вторая рука')])
+        self.assertIn('во вторую руку: Скипетр стоика', row['wear']['lines'])
+        self.assertTrue(app.wear({'row': row['row']}))
+        self.assertEqual({k: e['item']['base'] for k, e in app.run.worn.items()}, {'weapon/': 'Промёрзший жезл', 'offhand/': 'Скипетр стоика'})
+        self.assertEqual({g: app._status(g) for g in 'wsf'}, {'w': 2, 's': 2, 'f': 0})
+        # тот же скипетр ещё раз: он во второй руке, а в основной сменил бы жезл — и там его дух не двоится
+        self.assertTrue(app.take_copy(HAND_SCEPTRE, ts=40.0))
+        rows = {r['slot']: r for r in app.view()['copy']['rows']}
+        self.assertEqual((rows['offhand']['verdict'], rows['weapon']['hand'].get('gone')), ('worn', 'offhand'))
+        self.assertEqual({x['id']: x['new'] - x['now'] for x in rows['weapon']['st']['lines']}, {'mana': -70})
+
+    def wand_beside_an_empty_hand(self, **stages):
+        """Скипетр в основной руке, вторая пуста, а план ждёт в ней его, в основной — жезл; скопирован жезл. Программа и строка его окна."""
+        plan = {'steps': HAND_PLAN['steps'],
+                'slots': [{'id': 'weapon', 'name': 'Оружие', 'wear': [{'classes': ['Sceptre']}, {'from': 'clearfell', 'classes': ['Wand']}]},
+                          {'id': 'offhand', 'name': 'Вторая рука', 'wear': [{'classes': ['Focus']}, {'from': 'clearfell', 'classes': ['Sceptre']}]}],
+                'goals': [{'id': 'w', 'slot': 'weapon', 'title': 'Жезлы (Wand)', 'use': 'clearfell'},
+                          {'id': 's', 'slot': 'offhand', 'title': 'Скипетры (Sceptre)', 'use': 'clearfell'}], **stages}
+        self.plan.write_text(json.dumps(plan, ensure_ascii=False), encoding='utf-8')
+        app = self.start()
+        self.assertTrue(app.take_copy(HAND_SCEPTRE, ts=10.0))
+        app.run.worn['weapon/'] = {'at': 10.0, 'item': app.copied}
+        self.assertTrue(app.take_copy(HAND_WAND, ts=30.0))
+        row = app.view()['copy']['rows'][0]
+        self.assertEqual((row['slot'], row['hand']), ('weapon', {'state': 'ok', 'why': 'во вторую руку: Скипетр стоика',
+                                                                 'line': 'во вторую руку: Скипетр стоика', 'shift': 'offhand'}))
+        return app, row
+
+    def test_the_sceptre_moves_to_an_empty_hand(self):
+        """«Надеть» жезл кладёт скипетр во вторую руку и тогда, когда она пуста, а не теряет его."""
+        one = {g: [{'id': x} for x in ids] for g, ids in (('order', ()), ('sum', ('mana', 'spirit')), ('tie', ()))}
+        app, row = self.wand_beside_an_empty_hand(stages=[{'id': 'start', 'name': 'Старт', 'stats': one, 'slotStats': {'weapon': one, 'offhand': one}}])
+        self.assertTrue(app.wear({'row': row['row']}))
+        self.assertEqual({k: e['item']['base'] for k, e in app.run.worn.items()}, {'weapon/': 'Промёрзший жезл', 'offhand/': 'Скипетр стоика'})
+        self.assertEqual({g: app._status(g) for g in 'ws'}, {'w': 2, 's': 2})
+
+    def test_the_sceptre_moves_in_a_plan_without_stats(self):
+        """Плану без показателей сравнивать нечем, но окно отвечает и ему."""
+        self.assertEqual(self.wand_beside_an_empty_hand()[1]['verdict'], 'unknown')
+
+    def test_a_broken_answer_about_one_item(self):
+        """Ответ о скопированном предмете сорвался, в каком бы месте счёта это ни случилось: о предмете сказано, что он не посчитан, и
+        почему — словами программы, «Надеть» нет, причина целиком — в журнале, раз на копию, а остальная «Игра» — та же, что без него.
+        Следующая копия отвечает как обычно."""
+        from unittest import mock
+        app = self.start()
+        self.worn(app, 'weapon', HAND_SCEPTRE, 10.0)
+        self.worn(app, 'offhand', HAND_FOCUS, 20.0)
+        still = lambda v: json.dumps({k: x for k, x in v.items() if k != 'copy'}, ensure_ascii=False, sort_keys=True, default=str)     # noqa: E731
+        answer = lambda v: json.dumps({k: x for k, x in v['copy'].items() if k not in ('at', 'until', 'took')}, ensure_ascii=False, default=str)     # noqa: E731
+
+        def breaks(real):
+            def f(*args, **more):
+                if any(x is app.copied for x in (*args, *more.values())):
+                    raise KeyError('probe-17')
+                return real(*args, **more)
+            return f
+        with mock.patch.object(time, 'time', return_value=1.0e9):
+            rest = still(app.view())
+            self.assertTrue(app.take_copy(HAND_OTHER, ts=30.0))
+            usual = answer(app.view())
+            for n, (owner, name) in enumerate(((server.handrow.Rows, 'own'), (herostats, 'compare'), (itemcopy, 'compare'), (server.itemstats, 'view'),
+                                               (server.App, 'hand_fit'), (gamedata, 'item_icon'), (gamedata, 'item_words'))):
+                said = io.StringIO()
+                with self.subTest(name), mock.patch.object(owner, name, breaks(getattr(owner, name))), contextlib.redirect_stdout(said):
+                    self.assertTrue(app.take_copy(HAND_OTHER, ts=40.0 + n))
+                    v, _again = app.view(), app.view('en')
+                    cp = v['copy']
+                    self.assertEqual((cp['at'], str(cp['name']), cp['rows'], cp['pick']), (40.0 + n, 'Гремящий скипетр', [], None))
+                    self.assertEqual({lang: server.i18n.to(cp['note'], lang) for lang in ('ru', 'en')}, {
+                        'ru': 'не посчитано · ошибка программы — подробности в журнале программы',
+                        'en': 'not calculated · program error — details in the program log'})
+                    self.assertNotIn('probe-17', json.dumps(v, default=str))
+                    self.assertEqual(still(v), rest)
+                    self.assertFalse(app.wear({'row': 'slot:weapon:'}) or app.hotkey_wear())
+                    self.assertEqual({k: x['item']['name'] for k, x in app.run.worn.items()}, {'weapon/': 'Скипетр стоика', 'offhand/': 'Фокус из веток'})
+                told = [x for x in said.getvalue().splitlines() if 'probe-17' in x]
+                self.assertEqual(len(told), 1, said.getvalue())
+                self.assertRegex(told[0], r"^copied item: not counted: KeyError: 'probe-17' \(test_server\.py:\d+ f < \w+\.py:\d+ ")
+                self.assertTrue(app.take_copy(HAND_OTHER, ts=60.0 + n))
+                self.assertEqual(answer(app.view()), usual)
+
+    def test_a_broken_answer_about_a_waystone(self):
+        """То же о путевом камне: он держится до следующего камня, и «Игра» с ним. У ответа те же поля, что у обычного, — их читает
+        страница; о предмете рядом ответ прежний, причина — в журнале, раз на камень."""
+        from unittest import mock
+        app = self.start()
+        if not app.catalog.get('waystones'):
+            self.skipTest('каталог данных игры без путевых камней')
+        self.worn(app, 'weapon', HAND_SCEPTRE, 10.0)
+        self.assertTrue(app.take_copy(HAND_OTHER, ts=30.0) and app.take_copy(WAYSTONE, ts=40.0))
+        said = io.StringIO()
+        with mock.patch.object(time, 'time', return_value=1.0e9):
+            usual = app.view()
+            with mock.patch.object(server.waystone, 'judge', side_effect=KeyError('probe-17')), contextlib.redirect_stdout(said):
+                v, _again = app.view(), app.view('en')
+            self.assertEqual(app.view()['way'], usual['way'])
+        w = v.pop('way')
+        self.assertEqual((w['at'], w['tier'], w['area'], w['verdict'], w['rows'], server.i18n.to(w['note'], 'ru')),
+                         (40.0, 4, 68, 'unknown', [], 'не посчитано · ошибка программы — подробности в журнале программы'))
+        self.assertEqual(sorted(w), sorted(usual.pop('way')))
+        for x in (v, usual):
+            x['copy'].pop('took', None)
+        self.assertEqual(json.dumps(v, ensure_ascii=False, default=str), json.dumps(usual, ensure_ascii=False, default=str))
+        self.assertEqual([x.partition(' (')[0] for x in said.getvalue().splitlines() if 'probe-17' in x], ["waystone: not counted: KeyError: 'probe-17'"])
+
+    def test_what_is_not_the_item_s_fault(self):
+        """Сбой есть и без скопированного предмета — о предмете ничего не сказано, сбой уходит дальше, как и без копии. Счёт урона пропал
+        посреди ответа о нём — это не сбой предмета: состояние собирается заново, и ответ есть."""
+        from unittest import mock
+        app = self.start()
+        said = io.StringIO()
+        with mock.patch.object(server.App, '_damage_view', side_effect=KeyError('probe-17')), contextlib.redirect_stdout(said):
+            for copy in (None, HAND_SCEPTRE):
+                self.assertTrue(copy is None or app.take_copy(copy, ts=30.0))
+                with self.assertRaises(KeyError):
+                    app.view()
+        self.assertNotIn('copied item', said.getvalue())
+        real, lost = server.App._copy_rows, [server.pobcount.Gone('fell')]
+
+        def falls(*args, **more):
+            if lost:
+                raise lost.pop()
+            return real(*args, **more)
+        with mock.patch.object(server.App, '_copy_rows', falls), mock.patch.object(server.App, '_count_gone') as again:
+            self.assertEqual([r['slot'] for r in app.view()['copy']['rows']], ['weapon', 'offhand'])
+        self.assertEqual((again.call_count, lost), (1, []))
+
     def test_two_handed_against_the_pair(self):
         app = self.start()
         self.worn(app, 'weapon', HAND_SCEPTRE, 10.0)
@@ -1980,8 +2179,8 @@ class HandsTest(unittest.TestCase):
 
     def test_craft_on_a_hand_that_cannot_hold(self):
         """Задание 16, поправка 4: фокус при самостреле — строка руки «нельзя»; «Верстак» — как окно: сравнения нет,
-        «НЕ НАДЕТЬ» и почему. Задание 23: «Оставить / Продать» меряет улучшение против улучшения (keep_word), а во второй
-        руке при самостреле ничего не надето — мерить не с чем: окно говорит «НЕ НАДЕТЬ» (правило рук строкой под словом),
+        «НЕ НУЖНО» и почему. Задание 23: «Оставить / Продать» меряет улучшение против улучшения (keep_word), а во второй
+        руке при самостреле ничего не надето — мерить не с чем: окно говорит «НЕ НУЖНО» (правило рук строкой под словом),
         блок о крафте и «Верстак» — ни «Оставить», ни «Продать» (прежде, задание 16, дополнение 1, — прежней меркой)."""
         app = self.start()
         self.worn(app, 'weapon', HAND_CROSSBOW, 10.0)
@@ -2058,7 +2257,7 @@ RING_MANA = ring_item('Кольцо Д', FIRE, ('Префикс "Перламу�
 
 
 class CompareWordTest(unittest.TestCase):
-    """Задание 23: окно сравнения отвечает одним словом. Найденный предмет — wear / keep / sell / notbetter (row.answer,
+    """Задание 23: окно сравнения отвечает одним словом. Найденный предмет — wear / keep / try / sell / uncounted (row.answer,
     cp.answer; мерка «оставить» — Desk.keep_word), надетый — слово ответа о крафте надетого; кнопки слота — слово вердикта;
     «не в счёт» — всё, что есть на предмете и на надетом, но не вошло в строки о герое. «Надеть» предмета, записанного в
     другом слоте того же вида, не стирает ни одной записи: слот занят — ничего не меняется; пуст — второй такой же
@@ -2106,37 +2305,90 @@ class CompareWordTest(unittest.TestCase):
                          ('Суффикс "грома" (Уровень: 1) — Стихийный, Молния, Сопротивление', '+35(31-35)% к сопротивлению молнии'))
 
     def test_a_mixed_exchange_names_what_decided(self):
-        """Задание 24, часть Б: строки обоих цветов (против кольца 2: огонь и молния вверх, холод вниз) — в причине «решает X:
-        a → b» (стат, что решил, и числа героя), строка обведена (dec); строки одного цвета (против кольца 1) — причина
-        прежняя; у слова окна — «решает» строки по умолчанию."""
+        """Против кольца 2 живучесть вверх, а мана, какую ищет план, вниз (урона героя программа не посчитала — мана в счёт идёт):
+        сама причина и говорит, что помешало, — «лучше на 10%, но мана a → b», строка обведена (dec). Против кольца 1 —
+        только живучесть: число и есть причина. У слова окна — «решает» строки по умолчанию."""
+        doc = json.loads(self.plan.read_text(encoding='utf-8'))
+        doc['stages'][0]['stats'].append('mana')
+        self.plan.write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
         app = self.rings()
+        self.worn(app, 'ring2', ring_item('Кольцо Ю', ('Префикс "Перламутровый" (Уровень: 1) — Мана', '+8(5-9) к максимуму маны')), 25.0)
         cp, rows = self.copy(app, self.RING_MIX, 30.0)
-        self.assertEqual((cp['answer']['kind'], str(cp['answer']['why'])), ('wear', 'лучше обоих надетых'))
         two, one = rows['ring2']['answer'], rows['ring1']['answer']
-        self.assertRegex(str(two['by']), r'^решает (огонь|молния): \d+ → \d+%$')
-        self.assertIn(two['dec'], ('res_fire', 'res_lightning'))
+        self.assertEqual((cp['answer']['kind'], str(one['why'])), ('wear', 'лучше на 7%'))
+        self.assertRegex(str(two['why']), r'^лучше на 10%, но мана \d+ → \d+( · .+)?$')
+        self.assertEqual((two.get('by'), two['dec']), (None, 'mana'))
         self.assertEqual((one.get('by'), one.get('dec')), (None, None))
         self.assertEqual(cp['answer'].get('by'), rows[cp['pick'].split(':')[1]]['answer'].get('by') if ':' in str(cp.get('pick')) else cp['answer'].get('by'))
         cp, rows = self.copy(app, RING_GOOD, 40.0)
-        self.assertEqual((cp['answer']['kind'], cp['answer'].get('by')), ('wear', None))
-        self.assertEqual([rows[s]['answer'].get('dec') for s in ('ring1', 'ring2')], [None, None])
+        self.assertEqual([(rows[s]['verdict'], rows[s]['answer'].get('dec')) for s in ('ring1', 'ring2')],
+                         [('better', None), ('worse', 'mana')])
 
-    def test_the_mixed_exchange_number_touches_only_the_sum(self):
-        """Задание 24, часть В (herostats.MIXED): ответ, который решила строка по порядку (здесь — сопротивление, редкий стат
-        колец учебного плана), правило смешанного обмена не трогает — даже с числом много выше отношения выигрыша к потере."""
-        app = self.rings()
-        cp, rows = self.copy(app, self.RING_MIX, 30.0)
-        self.assertEqual(rows['ring2']['verdict'], 'better')
-        self.assertTrue(any(ln.get('decides') for ln in rows['ring2']['st']['lines']))
-        saved = herostats.MIXED
-        try:
-            herostats.MIXED = 100
-            with app.cond:
-                app._bump()
-            cp, rows = self.copy(app, self.RING_MIX, 31.0)
-            self.assertEqual(rows['ring2']['verdict'], 'better')
-        finally:
-            herostats.MIXED = saved
+    def test_the_kind_of_the_base_is_only_a_row(self):
+        """Род базы план хочет («AR → ES»), хаос на новом шлеме красный, а решает итог героя: род базы — только строка."""
+        def helmet(name, base, prop, chaos):
+            return '\n'.join(['Класс предмета: Шлемы', 'Редкость: Редкий', name, base, '--------', prop, '--------', 'Уровень предмета: 30', '--------',
+                              '{ Суффикс "потерянных" (Уровень: 5) — Хаос, Сопротивление }', '+%d(8-23)%% к сопротивлению хаосу' % chaos]) + '\n'
+        doc = json.loads(self.plan.read_text(encoding='utf-8'))
+        doc['slots'] = [s for s in doc['slots'] if s['id'] != 'helmet'] + [{'id': 'helmet', 'name': 'Шлем', 'classes': ['Helmet'], 'gear': 'Helmet int_armour'}]
+        doc['stages'][0]['slotStats'] = {'helmet': {'order': [], 'sum': ['res_chaos'], 'tie': []}}
+        self.plan.write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
+        app = self.start()
+        self.worn(app, 'helmet', helmet('Шлем А', 'Ржавый большой шлем', 'Броня: 29', 15), 10.0)
+        _cp, rows = self.copy(app, helmet('Шлем Б', 'Венок из ветвей', 'Энергетический щит: 19', 14), 20.0)
+        st, ans = rows['helmet']['st'], rows['helmet']['answer']
+        base = next(ln for ln in st['lines'] if ln['cls'] == 'kind')
+        self.assertEqual((st['verdict'], st['by']['id'], base['now'], base['nowName'], base['newName']),
+                         ('better', herostats.SURVIVAL, 'str_armour', 'AR', 'ES'))
+        self.assertFalse(base.get('decides'))
+        self.assertEqual((ans['kind'], ans.get('dec')), ('wear', None))
+
+    def test_a_unique_goal_against_the_hero(self):
+        """Цель слота — уникальный предмет. Надет он, найден редкий: с ним живучесть заметно больше — «НАДЕТЬ», немного больше — цель держит
+        место. Надет сильный редкий, найден уникальный: «НЕ СЧИТАЮ», и окно говорит, что это цель плана и что решило. Слабый редкий он
+        сменит, как прежде."""
+        def vest(es, name='Доспех А', base='Плащ подпольщика', rarity='Редкий'):
+            return '\n'.join(['Класс предмета: Нательные доспехи', 'Редкость: ' + rarity, name, base, '--------', 'Энергетический щит: %d' % es,
+                              '--------', 'Уровень предмета: 30']) + '\n'
+        self.log.write_text(LOG + ''.join(ln('20:20:%02d' % n, ': Проба (Волшебница) достигает %d уровня' % n) for n in range(2, 41)), encoding='utf-8')
+        doc = json.loads(self.plan.read_text(encoding='utf-8'))
+        doc['slots'] = [s for s in doc['slots'] if s['id'] != 'body'] + [{'id': 'body', 'name': 'Доспех', 'classes': ['Body Armour']}]
+        doc['goals'] = doc['goals'] + [{'id': 'b-any', 'slot': 'body', 'title': 'любой', 'any': True},
+                                       {'id': 'b-ship', 'slot': 'body', 'title': 'Затонувшее судно (The Sunken Vessel)'}]
+        doc['stages'][0]['slotStats'] = {'body': {'order': [], 'sum': ['es', 'evasion', 'life'], 'tie': []}}
+        self.plan.write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
+        ship = vest(100, 'Затонувшее судно', 'Рыцарский доспех', 'Уникальный')
+        app, ts = self.start(), 10.0
+        self.assertEqual(app.view()['hero']['level'], 40)
+        for worn, new, want in ((ship, vest(400), ('wear', 'better', herostats.SURVIVAL)), (ship, vest(103), ('sell', 'worse', 'base')),
+                                (vest(400), ship, ('uncounted', 'worse', herostats.SURVIVAL)), (vest(60), ship, ('wear', 'better', 'base'))):
+            with self.subTest(worn=worn[40:80], new=new[40:80]):
+                self.worn(app, 'body', worn, ts)
+                cp, rows = self.copy(app, new, ts + 1)
+                row, ts = rows['body'], ts + 10
+                self.assertEqual((cp['answer']['kind'], row['verdict'], row['st']['by']['id']), want)
+                self.assertEqual((row['base']['wish'], row['base']['delta']), (True, 1 if new is ship else -1))
+                why, by = str(cp['answer']['why']), cp['answer'].get('by')
+                if want[0] == 'uncounted':
+                    self.assertEqual(why, 'цель плана · без уникальных свойств — хуже на 33%')
+                    self.assertRegex(str(by), r'^решает выживаемость героя: \d+ → \d+$')
+                    self.assertEqual(row['answer']['dec'], herostats.SURVIVAL)
+                else:
+                    self.assertNotIn('цель плана', why)
+
+    def test_the_mixed_exchange_number_does_not_touch_the_word(self):
+        """Число смешанного обмена (herostats.MIXED) — у прежнего счёта строк: флаконы, обереги, монеты, «Крафт» о надетом. Слово о находке
+        даёт итог героя, и с любым числом оно то же."""
+        from unittest import mock
+        app, got = self.rings(), []
+        for ts, number in ((30.0, herostats.MIXED), (31.0, 100)):
+            with mock.patch.object(herostats, 'MIXED', number):
+                with app.cond:
+                    app._bump()
+                _cp, rows = self.copy(app, self.RING_MIX, ts)
+                got.append([(rows[s]['verdict'], str(rows[s]['answer']['why'])) for s in ('ring1', 'ring2')])
+        self.assertEqual(got[0], got[1])
+        self.assertEqual([v for v, _why in got[0]], ['better', 'better'])
 
     def test_a_white_ring_tries_the_blue_orbs(self):
         """Задание 24, часть А: белое кольцо — верного пути нет, а синие сферы могут положить сопротивление. Задание 25: в
@@ -2153,7 +2405,7 @@ class CompareWordTest(unittest.TestCase):
         white = 'Класс предмета: Кольца\nРедкость: Обычный\nЖелезное кольцо\n--------\nУровень предмета: 20\n'
         cp, rows = self.copy(app, white, 30.0)
         self.assertEqual(cp['answer']['kind'], 'sell', cp['answer'])
-        self.assertRegex(str(rows['ring2']['answer']['why']), r'^не лучше надетого · шанс синими сферами \d+%$')
+        self.assertRegex(str(rows['ring2']['answer']['why']), r'^хуже на \d+% · шанс синими сферами \d+%$')
         saved = craftdesk.DEAR_FLOOR
         craftdesk.DEAR_FLOOR = 0.05
         try:
@@ -2177,15 +2429,15 @@ class CompareWordTest(unittest.TestCase):
         Слово строк подменено (Desk.hold_word): путь окна — настоящий."""
         from unittest import mock
         import craftdesk
-        TRY = 'сейчас не лучше надетого · костью может стать лучше'
+        TRY = 'сейчас хуже надетого · костью может стать лучше'
         names = lambda app: {k.split('/')[0]: v['item']['name'] for k, v in app.run.worn.items()}     # noqa: E731
         for try_slot, other in (('ring1', 'ring2'), ('ring2', 'ring1')):
-            def hold_word(desk, slot, key, item, try_slot=try_slot):
+            def hold_word(desk, slot, key, item, try_slot=try_slot, **_kw):
                 got = {'keep': False, 'weak': None, 'steps': [], 'room': None}
                 if slot == try_slot:
-                    return {'kind': 'try', 'why': TRY, 'part': None, 'p': 0.21, 'cheap': None, 'white': False, 'slot': slot,
+                    return {'kind': 'try', 'why': TRY, 'p': 0.21, 'cheap': None, 'white': False, 'slot': slot,
                             'key': key, 'by': None, 'dear': {'p': 0.21}, 'got': got}
-                return {'kind': 'sell', 'why': 'не лучше надетого', 'part': None, 'p': None, 'cheap': None, 'white': False,
+                return {'kind': 'sell', 'why': 'хуже надетого', 'p': None, 'cheap': None, 'white': False,
                         'slot': slot, 'key': key, 'by': None, 'got': got}
             step = lambda desk, item, h: {'tools': [], 'out': None, 'lines': []}       # noqa: E731
             want, mine = 'slot:%s:' % try_slot, 'slot:%s:' % other
@@ -2205,14 +2457,14 @@ class CompareWordTest(unittest.TestCase):
                 self.assertTrue(app.wear({'choose': mine}))
                 cp = app.view()['copy']
                 self.assertEqual((cp['answer']['kind'], str(cp['answer']['why']), cp['pick']),
-                                 ('sell', 'не лучше надетого', mine), try_slot)
+                                 ('sell', 'хуже надетого', mine), try_slot)
                 self.assertTrue(app.wear({'choose': want}))
                 cp = app.view()['copy']
                 self.assertEqual((cp['answer']['kind'], cp['answer']['row'], cp['pick']), ('try', want, want), try_slot)
 
     def test_the_bench_repeats_the_window_word(self):
         """Задание 31, поправка ведущей к договору данных: у «Верстака» найденного предмета слово, шанс, причина и «решает»
-        — ответа окна (у двух колец причина своя: «…ни одного из надетых»), шаги и прочее — строки окна; t.wear — проверка
+        — ответа окна, шаги и прочее — строки окна; t.wear — проверка
         надевания той же строки (row.wear). Слово строк подменено (Desk.hold_word): путь окна — настоящий."""
         from unittest import mock
         import craftdesk
@@ -2220,8 +2472,8 @@ class CompareWordTest(unittest.TestCase):
         if not (app.catalog or {}).get('craft'):
             self.skipTest('каталог без части о крафте')
 
-        def hold_word(desk, slot, key, item):
-            return {'kind': 'sell', 'why': 'не лучше надетого', 'part': None, 'p': None, 'cheap': None, 'white': False,
+        def hold_word(desk, slot, key, item, **_kw):
+            return {'kind': 'sell', 'why': 'хуже надетого', 'p': None, 'cheap': None, 'white': False,
                     'slot': slot, 'key': key, 'by': None, 'got': {'keep': False, 'weak': None, 'steps': [], 'room': None}}
         with mock.patch.object(craftdesk.Desk, 'hold_word', hold_word):
             self.assertTrue(app.take_copy(RING_BAD, ts=30.0))
@@ -2230,9 +2482,9 @@ class CompareWordTest(unittest.TestCase):
                 t = app.craft_view('ru', v)['table']
         cp = v['copy']
         row = next(r for r in cp['rows'] if r['row'] == cp['pick'])
-        self.assertEqual((cp['answer']['kind'], str(cp['answer']['why'])), ('sell', 'не лучше ни одного из надетых'))
-        self.assertEqual(str(row['answer']['why']), 'не лучше надетого')
-        self.assertEqual((t['found']['kind'], str(t['found']['why'])), ('sell', 'не лучше ни одного из надетых'))
+        self.assertEqual((cp['answer']['kind'], str(cp['answer']['why'])), ('sell', 'хуже надетого'))
+        self.assertEqual(str(row['answer']['why']), 'хуже надетого')
+        self.assertEqual((t['found']['kind'], str(t['found']['why'])), ('sell', 'хуже надетого'))
         self.assertEqual(t['slot'], row['slot'])
         self.assertEqual(t.get('wear'), row.get('wear'))
 
@@ -2596,104 +2848,69 @@ class CompareWordTest(unittest.TestCase):
                 c.close()
             httpd.shutdown()
 
-    def test_two_tries_name_the_blue_orbs_only_for_blue_orbs(self):
-        """Задание 29, К2 ведущей: у двух колец «попробовать» — общая причина «…ни одного из надетых · синими сферами и
-        сущностью…» только когда у обеих строк синие сферы; редкий шаг хоть у одной строки (кость, Сфера возвышения) —
-        причина выбранной строки (новых фраз нет), шанс — её же. Слово строк подменено (Desk.hold_word): путь окна — настоящий."""
+    def test_the_reason_is_of_the_row_that_gave_the_word(self):
+        """У двух колец причина и шанс окна — строки, что дала слово: у «попробовать» — выбранной программой, у «продать» — той, где предмет
+        ближе всего к надетому; общих фраз о двух местах нет. Слово строк подменено (Desk.hold_word): путь окна — настоящий."""
         from unittest import mock
         import craftdesk
         app = self.rings()
         if not (app.catalog or {}).get('craft'):
             self.skipTest('каталог без части о крафте')
-        BLUE = 'сейчас не лучше надетого · синими сферами и сущностью может стать лучше'
-        BONE = 'сейчас не лучше надетого · сущностью и костью может стать лучше'
-        EXALT = 'сейчас не лучше надетого · Сферой возвышения может стать лучше'
+        BLUE = 'сейчас хуже на 4% · синими сферами и сущностью может стать лучше'
+        BONE = 'сейчас хуже на 7% · сущностью и костью может стать лучше'
+        SIDE = 'хуже на 4% · суффикс занят — сопротивление огню здесь не появится'
         plan = {}
 
-        def hold_word(desk, slot, key, item):
+        def hold_word(desk, slot, key, item, **_kw):
             p, why = plan[slot]
-            out = {'kind': 'try', 'got': {'keep': False, 'weak': None, 'steps': [], 'room': None}, 'why': why, 'part': None,
+            out = {'kind': 'try' if p else 'sell', 'got': {'keep': False, 'weak': None, 'steps': [], 'room': None}, 'why': why,
                    'p': p, 'cheap': None, 'white': False, 'slot': slot, 'key': key, 'by': None}
-            if why != BLUE:
+            if why == BONE:
                 out['dear'] = {'p': p}
             return out
 
         step = lambda desk, item, h: {'tools': [], 'out': None, 'lines': []}       # noqa: E731
         ts = 50.0
-        for ring1, ring2, common in (((0.30, BLUE), (0.20, BLUE), True), ((0.30, BLUE), (0.40, BONE), False),
-                                     ((0.25, EXALT), (0.40, BONE), False)):
+        for ring1, ring2, kind in (((0.30, BLUE), (0.20, BLUE), 'try'), ((0.30, BLUE), (0.40, BONE), 'try'), ((None, SIDE), (0.40, BONE), 'try'),
+                                   ((None, SIDE), (None, 'хуже на 9%'), 'sell')):
             plan.update(ring1=ring1, ring2=ring2)
             ts += 10
             with mock.patch.object(craftdesk.Desk, 'hold_word', hold_word), mock.patch.object(craftdesk.Desk, 'hold_step', step):
                 cp, rows = self.copy(app, RING_BAD, ts)
             a = cp['answer']
-            self.assertEqual([rows[s]['answer']['kind'] for s in ('ring1', 'ring2')], ['try', 'try'])
-            self.assertEqual([bool(rows[s]['answer'].get('dear')) for s in ('ring1', 'ring2')], [ring1[1] != BLUE, ring2[1] != BLUE])
-            chosen = next(r for r in cp['rows'] if r['row'] == a['row'])['answer']
-            self.assertEqual(a['kind'], 'try')
-            self.assertEqual(str(a['oddsText']), str(chosen['oddsText']))
-            self.assertEqual(str(a['why']), 'сейчас не лучше ни одного из надетых · синими сферами и сущностью может стать лучше'
-                             if common else str(chosen['why']))
-
-    def test_two_sells_say_a_reason_only_when_both_rows_share_it(self):
-        """Задание 33, Б: у двух колец «продать» — вторая часть причины (part) и слова о слабой базе (weak) — только когда
-        они одни у обеих строк; разные — причина общая «не лучше ни одного из надетых»; «— ни сейчас, ни с сущностью» —
-        когда верная сущность есть у обеих строк. Слово строк подменено (Desk.hold_word, weak_words): путь окна — настоящий."""
-        from unittest import mock
-        import craftdesk
-        app = self.rings()
-        if not (app.catalog or {}).get('craft'):
-            self.skipTest('каталог без части о крафте')
-        SIDE = 'суффикс занят — сопротивления встанут только префиксом'
-        BLUE = 'синими сферами лучше не станет'
-        NONE = 'не лучше ни одного из надетых'
-        plan = {}
-
-        def hold_word(desk, slot, key, item):
-            part, weak, ess = plan[slot]
-            return {'kind': 'sell', 'why': 'не лучше надетого', 'part': part, 'p': None, 'cheap': None, 'white': False,
-                    'slot': slot, 'key': key, 'by': None,
-                    'got': {'keep': False, 'weak': weak, 'steps': [{'act': 'essence'}] if ess else [], 'room': None}}
-
-        ts = 50.0
-        for ring1, ring2, why in (((SIDE, None, False), (SIDE, None, False), NONE + ' · ' + SIDE),
-                                  ((SIDE, None, False), (BLUE, None, False), NONE),
-                                  ((SIDE, None, True), (BLUE, None, True), NONE + ' — ни сейчас, ни с сущностью'),
-                                  ((SIDE, None, True), (BLUE, None, False), NONE),
-                                  ((None, 'база слабее: А', False), (None, 'база слабее: А', False), NONE + ' · база слабее: А'),
-                                  ((None, 'база слабее: А', False), (None, 'база слабее: Б', False), NONE)):
-            plan.update(ring1=ring1, ring2=ring2)
-            ts += 10
-            with mock.patch.object(craftdesk.Desk, 'hold_word', hold_word), \
-                    mock.patch.object(craftdesk.Desk, 'weak_words', lambda desk, slot, item, weak: weak):
-                cp, rows = self.copy(app, RING_BAD, ts)
-            self.assertEqual([rows[s]['answer']['kind'] for s in ('ring1', 'ring2')], ['sell', 'sell'])
-            self.assertEqual((cp['answer']['kind'], str(cp['answer']['why'])), ('sell', why), (ring1, ring2))
+            self.assertEqual([rows[s]['answer']['kind'] for s in ('ring1', 'ring2')], ['try' if x[0] else 'sell' for x in (ring1, ring2)])
+            chosen = next(r for r in cp['rows'] if r['row'] == (a['row'] or cp['pick']))
+            self.assertEqual((a['kind'], str(a['why'])), (kind, plan[chosen['slot']][1]))
+            if kind == 'try':
+                self.assertEqual(str(a['oddsText']), str(chosen['answer']['oddsText']))
 
     def test_found_ring_gets_one_word(self):
         app = self.rings()
         cp, rows = self.copy(app, RING_GOOD, 30.0)
-        self.assertEqual((cp['answer']['mode'], cp['answer']['kind'], str(cp['answer']['why'])), ('found', 'wear', 'лучше обоих надетых'))
+        self.assertEqual((cp['answer']['mode'], cp['answer']['kind']), ('found', 'wear'))
+        self.assertRegex(str(cp['answer']['why']), r'^лучше на \d+%$')
         self.assertEqual([(rows[s]['answer']['kind'], rows[s]['answer']['word']) for s in ('ring1', 'ring2')],
                          [('wear', 'better'), ('wear', 'better')])
         # «вместо» — надетое строки; строки о герое — строки сравнения
         self.assertEqual([x['name'] for x in rows['ring1']['answer']['vs']], ['Кольцо А'])
         cp, rows = self.copy(app, RING_BAD, 40.0)
-        self.assertEqual([rows[s]['verdict'] for s in ('ring1', 'ring2')], ['worse', 'worse'])
-        # жёлтое — верного шага нет: «Продать», у двух слотов — «ни одного из надетых»
-        self.assertEqual((cp['answer']['kind'], str(cp['answer']['why'])), ('sell', 'не лучше ни одного из надетых'))
-        self.assertEqual([(rows[s]['answer']['kind'], str(rows[s]['answer']['why'])) for s in ('ring1', 'ring2')],
-                         [('sell', 'не лучше надетого')] * 2)
+        self.assertEqual([rows[s]['verdict'] for s in ('ring1', 'ring2')], ['same', 'same'])
+        # почти такое же, как надетое, ничего не ждёт — «НЕ НУЖНО», у каждого слота своё число; окно говорит о строке, что выбрана
+        for s in ('ring1', 'ring2'):
+            self.assertEqual((rows[s]['answer']['kind'], str(rows[s]['answer']['why'])),
+                             ('sell', 'почти так же: \u22122%'))
+        pick = next(r for r in cp['rows'] if r['row'] == cp['pick'])
+        self.assertEqual((cp['answer']['kind'], str(cp['answer']['why'])), ('sell', str(pick['answer']['why'])))
         if (app.catalog or {}).get('craft'):
             # тот же ответ — у блока о крафте карточки слота (одна мера)
-            self.assertEqual([str(rows[s]['craftLine']['answer']) for s in ('ring1', 'ring2')], ['Продать'] * 2)
-        # кольцо 1 пусто, а кольцо 99-го уровня надеть пока нельзя — «ОСТАВИТЬ», причина — «слот пуст · надеть пока нельзя»
+            self.assertEqual([str(rows[s]['craftLine']['answer']) for s in ('ring1', 'ring2')], ['Не нужно'] * 2)
+        # кольцо 1 пусто, а кольцо 99-го уровня надеть пока нельзя — «ПОЗЖЕ», причина — «с 99 уровня героя: слот пуст»
         self.assertTrue(app.wear({'forget': 'ring1/'}))
         high = RING_GOOD.replace('--------\nУровень предмета: 20', '--------\nТребуется: Уровень 99\n--------\nУровень предмета: 20')
         cp, rows = self.copy(app, high, 50.0)
         self.assertEqual((rows['ring1']['wear']['state'], rows['ring1']['answer']['kind'], rows['ring1']['answer']['word'],
                           str(rows['ring1']['answer']['why']), cp['answer']['kind']),
-                         ('no', 'keep', 'empty', 'слот пуст · надеть пока нельзя', 'keep'))
+                         ('no', 'keep', 'empty', 'с 99 уровня героя: слот пуст', 'keep'))
 
     def test_everything_on_the_item_is_named(self):
         """«не в счёт»: стат модели — с разницей со знаком (мана), строка, которой модель не читает, — текстом игры без
@@ -2733,11 +2950,18 @@ class CompareWordTest(unittest.TestCase):
     def test_unique_and_corrupted_words(self):
         app = self.rings()
         cp, _ = self.copy(app, ring_item('Петля', ('Уникальное свойство', '+6(6-10)% к сопротивлению молнии'), rarity='Уникальный'), 30.0)
-        self.assertEqual((cp['answer']['kind'], str(cp['answer']['why'])), ('notbetter', 'уникальные свойства программа не оценивает'))
+        self.assertEqual((cp['answer']['kind'], str(cp['answer']['why'])),
+                         ('sell', 'почти так же: \u22122%'))      # все его строки посчитаны
         bad = RING_BAD.replace('Уровень предмета: 20\n--------\n', 'Уровень предмета: 20\n--------\nОсквернено\n--------\n')
         cp, rows = self.copy(app, bad, 40.0)
-        self.assertEqual(str(rows['ring1']['answer']['why']), 'не лучше надетого · осквернён — изменить нельзя')
-        self.assertEqual(str(cp['answer']['why']), 'не лучше ни одного из надетых · осквернён — изменить нельзя')
+        self.assertEqual((rows['ring1']['answer']['kind'], str(rows['ring1']['answer']['why'])),
+                         ('sell', 'почти так же: \u22122% · осквернён — изменить нельзя'))
+        self.assertEqual(str(cp['answer']['why']), str(rows[cp['pick'].split(':')[1]]['answer']['why']))
+        worse = ring_item('Кольцо З', ('Суффикс "мастерства" (Уровень: 1)', '+5(5-8) к меткости'), extra=['Осквернено', '--------'])
+        cp, rows = self.copy(app, worse, 50.0)
+        self.assertEqual(rows['ring1']['answer']['kind'], 'sell')
+        self.assertRegex(str(rows['ring1']['answer']['why']), r'^хуже на \d+% · осквернён — изменить нельзя$')
+        self.assertEqual(str(cp['answer']['why']), str(rows[cp['pick'].split(':')[1]]['answer']['why']))
 
 
 class PathHookServerTest(unittest.TestCase):
@@ -2746,8 +2970,8 @@ class PathHookServerTest(unittest.TestCase):
     и не ждёт его; упавший счёт — слово без ступени, строка в журнал, поток живёт. Условия ступени (Desk.path_rung) и модуль
     пути (craftpath.chance) — заглушки: их проверяют test_craftdesk.PathHookTest и тесты модуля."""
 
-    PATH1 = 'сейчас не лучше надетого · полным крафтом может стать лучше'
-    PATH2 = 'сейчас не лучше ни одного из надетых · полным крафтом может стать лучше'
+    RISE = 'полным крафтом может стать лучше на 5% и больше'          # слово пути — вторая половина причины, первую говорит окно (Desk.hold_word)
+    PATH1 = PATH2 = 'сейчас почти так же: \u22122% · ' + RISE
     RING_BAD2 = ring_item('Кольцо Ж', ('Суффикс "грома" (Уровень: 8) — Стихийный, Молния, Сопротивление',
                                        '+7(6-10)% к сопротивлению молнии'))
     # заготовки окна сравнения (герой с двумя кольцами) — без его тестов
@@ -2763,14 +2987,14 @@ class PathHookServerTest(unittest.TestCase):
 
         def rung(desk, slot, key, item, h):
             sig = craftdesk.craftcore.sig(item)
-            fail = (desk.memo_sig(), slot, key, sig)
+            fail = desk.fail_of(slot, key, sig)
             if fail in desk.path_failed:
                 return None
             if (slot, key, sig) not in st['ready']:
                 desk.path_due[(slot, key, sig)] = {'slot': slot, 'key': key, 'item': item, 'bar': None, 'fail': fail}
                 return dict(h, wait=True)
             first = {'act': 'transmute', 'tool': ['Orb of Transmutation'], 'lvl': 0, 'cheap': True}
-            return dict(h, kind='try', p=0.3, dear=None, white=False, why=self.PATH1,
+            return dict(h, kind='try', p=0.3, dear=None, white=False, why=self.RISE,
                         path={'p': 0.3, 'cheap': True, 'luck': 1.0, 'first': first})
 
         def chance(core, slot, key, item, bar, tick=None):
@@ -2809,8 +3033,7 @@ class PathHookServerTest(unittest.TestCase):
 
     def test_the_copy_counts_without_a_word(self):
         """Пока путь считается, копия «СЧИТАЮ» (cp.pending): ни ответа окна, ни слова строк, ни блока о крафте; «Верстак» —
-        t.pending. Готово — слово целиком: у двух колец «…ни одного из надетых · полным крафтом…»; took — со временем
-        пути."""
+        t.pending. Готово — слово целиком: «сейчас хуже надетого · полным крафтом…»; took — со временем пути."""
         from unittest import mock
         import craftdesk
         import craftpath
@@ -2831,6 +3054,114 @@ class PathHookServerTest(unittest.TestCase):
         self.assertTrue(all(r['answer']['kind'] == 'try' and r['answer']['path'] for r in cp['rows']))
         self.assertFalse(t.get('pending'))
         self.assertGreaterEqual(cp['took'], 0)
+
+    def early(self, st, words):
+        """Заглушки пути, чьё слово известно раньше числа: счёт с over кладёт слово (кроме мест не из words — там слово скажет только
+        полный счёт), без over — ответ. go — разрешение считать числа."""
+        import craftdesk
+        go, first = threading.Event(), {'act': 'transmute', 'tool': ['Orb of Transmutation'], 'lvl': 0, 'cheap': True}
+
+        def rung(desk, slot, key, item, h):
+            sig = craftdesk.craftcore.sig(item)
+            tried = dict(h, kind='try', dear=None, white=False, why=self.RISE)
+            if (slot, 'число') in st:
+                p = 0.3 if slot == 'ring1' else 0.4
+                return dict(tried, p=p, path={'p': p, 'cheap': True, 'luck': 1.0, 'first': first})
+            told = (slot, 'слово') in st
+            desk.path_due[(slot, key, sig)] = {'slot': slot, 'key': key, 'item': item, 'bar': None, 'over': None if told else 0.0,
+                                               'fail': desk.fail_of(slot, key, sig)}
+            return dict(tried, p=None, wait=True, path={'p': None, 'cheap': True, 'luck': 1.0, 'first': first}) if told else dict(h, wait=True)
+
+        def chance(core, slot, key, item, bar, tick=None, over=None):
+            if over is None or slot not in words:
+                while not go.is_set():
+                    if tick():
+                        return None
+                    time.sleep(0.005)
+                st.append((slot, 'число'))
+            else:
+                st.append((slot, 'слово'))
+            return {'p': None if st[-1][1] == 'слово' else 0.3}
+        return rung, chance, go
+
+    def test_the_word_comes_first_and_the_number_after_it(self):
+        """Слово известно раньше числа: сначала слова обоих колец, потом числа; окно и строка говорят «ПОПРОБОВАТЬ» со знаком счёта, а число
+        встаёт на его место — слово, причина и строка те же. «Верстак» ждёт целого ответа."""
+        from unittest import mock
+        import craftdesk
+        import craftpath
+        app, st = self.crafted(), []
+        rung, chance, go = self.early(st, ('ring1', 'ring2'))
+        with mock.patch.object(craftdesk.Desk, 'path_rung', rung), mock.patch.object(craftpath, 'chance', chance):
+            self.assertTrue(app.take_copy(RING_BAD, ts=30.0))
+            self.assertTrue(self.look(app)[0]['pending'])
+            self.until(lambda: not self.look(app)[0].get('pending'))
+            cp, t = self.look(app)
+            a = cp['answer']
+            self.assertEqual(sorted(st), [('ring1', 'слово'), ('ring2', 'слово')])
+            self.assertEqual((a['kind'], str(a['why']), a['counting'], a['odds'], a['oddsText']), ('try', self.PATH2, True, None, None))
+            self.assertTrue(all(r['answer']['kind'] == 'try' and r['answer']['counting'] and r['answer']['step']['tools'] for r in cp['rows']))
+            self.assertTrue(t['pending'])
+            go.set()
+            self.until(lambda: not (self.look(app)[0].get('answer') or {}).get('counting') and len(st) == 4)
+            done, t = self.look(app)
+        b = done['answer']
+        self.assertEqual((b['kind'], b['why'], b['row'], b.get('counting'), str(b['oddsText'])), (a['kind'], a['why'], a['row'], None, '30%' if 'ring1' in a['row'] else '40%'))
+        self.assertFalse(t.get('pending'))
+
+    def test_a_failed_number_leaves_the_word(self):
+        """Счёт числа упал уже после слова: окно остаётся при «ПОПРОБОВАТЬ» — без знака счёта и числа, слово на «ПРОДАТЬ» не меняется;
+        счёт второй раз не ставится. Рядом вещь «на потом» — неизвестное число не мешает ответу."""
+        from unittest import mock
+        import craftdesk
+        import craftpath
+        app, said, asked = self.crafted(), set(), []
+
+        def chance(core, slot, key, item, bar, tick=None, over=None):
+            asked.append((slot, over is None))
+            if over is None:
+                raise ValueError('проба')
+            said.add(slot)
+            return {'p': None}
+
+        def early(core, slot, *_a):
+            first = {'act': 'transmute', 'tool': ['Orb of Transmutation'], 'lvl': 0, 'cheap': True}
+            return {'p': None, 'cheap': True, 'luck': 3.0, 'first': first} if slot in said else None
+        with mock.patch.object(craftdesk.Desk, 'path_gate', lambda d, slot, key, item: d.worn[key]['item']), \
+                mock.patch.object(craftpath, 'known', lambda *_a: None), mock.patch.object(craftpath, 'early', early), \
+                mock.patch.object(craftdesk.Desk, 'white_path', lambda *_a: None), mock.patch.object(craftpath, 'chance', chance):
+            self.assertTrue(app.take_copy(RING_BAD, ts=30.0))
+            self.look(app)
+            self.until(lambda: not self.look(app)[0].get('pending') and len(app._path_failed) == 2)
+            for _ in range(3):
+                cp, t = self.look(app)
+        a = cp['answer']
+        self.assertEqual((a['kind'], str(a['why']), a.get('counting'), a['odds'], a['oddsText']), ('try', self.PATH2, None, None, None))
+        self.assertTrue(all(r['answer']['kind'] == 'try' and not r['answer'].get('counting') and r['answer']['step']['tools'] for r in cp['rows']))
+        self.assertFalse(t.get('pending'))
+        # у каждого кольца: слово, потом число (белая база его места здесь не проще)
+        self.assertEqual(sorted(asked), [(s, x) for s in ('ring1', 'ring2') for x in (False, True)])
+        later = {'row': 'b', 'answer': {'kind': 'keep', 'why': 'x', 'by': 'y', 'ripe': 85}}
+        got = [app._answer_window({'rows': [dict(cp['rows'][0], row='a', answer=dict(cp['rows'][0]['answer'], odds=p)), later], 'pick': 'b'}, None, None, item={})['kind']
+               for p in (None, 0.01, 0.5)]
+        self.assertEqual(got, ['try', 'keep', 'try'])
+
+    def test_the_window_waits_while_one_place_has_no_word(self):
+        """У одного кольца слово уже есть, у другого его скажет только полный счёт — окно ждёт обоих: «СЧИТАЮ»."""
+        from unittest import mock
+        import craftdesk
+        import craftpath
+        app, st = self.crafted(), []
+        rung, chance, go = self.early(st, ('ring1',))
+        with mock.patch.object(craftdesk.Desk, 'path_rung', rung), mock.patch.object(craftpath, 'chance', chance):
+            self.assertTrue(app.take_copy(RING_BAD, ts=30.0))
+            self.look(app)
+            self.until(lambda: st)
+            cp = self.look(app)[0]
+            self.assertEqual((st, cp['pending'], cp['answer']), ([('ring1', 'слово')], True, None))
+            go.set()
+            self.until(lambda: not self.look(app)[0].get('pending') and not self.look(app)[0]['answer'].get('counting'))
+        self.assertEqual(sorted(st), [('ring1', 'слово'), ('ring1', 'число'), ('ring2', 'число')])
 
     def test_a_new_copy_stops_the_count_and_does_not_wait(self):
         """Новая копия во время счёта пути: лёгкий шаг — сразу (замок свободен: поток пути берёт его только в tick), прежний
@@ -2933,8 +3264,8 @@ class PathHookServerTest(unittest.TestCase):
             self.assertTrue(self.look(app)[0]['pending'])
             self.until(lambda: not self.look(app)[0].get('pending'))
             cp, _t = self.look(app)
-            self.assertIn(cp['answer']['kind'], ('sell', 'try'))
-            self.assertNotIn(str(cp['answer']['why']), (self.PATH1, self.PATH2))
+            self.assertEqual((cp['answer']['kind'], str(cp['answer']['why'])),
+                             ('sell', 'почти так же: \u22122%'))
             self.assertTrue(any('path: not counted' in s and 'ValueError' in s for s in said), said)
             self.assertFalse(any('Кольцо' in s for s in said), said)
             self.assertTrue(app.take_copy(self.RING_BAD2, ts=40.0))
@@ -3037,10 +3368,10 @@ class WarmTest(unittest.TestCase):
     подпись посреди прогрева — прежний счёт прекращается, строка считается заново; сбой — строки нет, строка в журнал.
     Надетым некуда расти — заглушка room_of; слово без пути белого — «продать»; модуль пути — заглушки known / chance."""
 
-    SELL = {'kind': 'sell', 'why': None, 'part': None, 'p': None, 'cheap': None, 'white': False, 'by': None,
+    SELL = {'kind': 'sell', 'why': None, 'p': None, 'cheap': None, 'white': False, 'by': None,
             'got': {'keep': False, 'weak': None, 'steps': [], 'room': None}}
     FIRST = {'act': 'transmute', 'tool': ['Orb of Transmutation'], 'lvl': 0, 'cheap': True}
-    PATH1, PATH2 = PathHookServerTest.PATH1, PathHookServerTest.PATH2
+    RISE, PATH1, PATH2 = PathHookServerTest.RISE, PathHookServerTest.PATH1, PathHookServerTest.PATH2
     setUp, tearDown = CompareWordTest.setUp, CompareWordTest.tearDown
     start, worn, rings = CompareWordTest.start, CompareWordTest.worn, CompareWordTest.rings
     crafted, until, logged = PathHookServerTest.crafted, PathHookServerTest.until, PathHookServerTest.logged
@@ -3059,7 +3390,7 @@ class WarmTest(unittest.TestCase):
             got = st['ready'].get((slot, key, craftdesk.craftcore.sig(item)))
             return dict(got) if got else None
 
-        def chance(core, slot, key, item, bar, tick=None):
+        def chance(core, slot, key, item, bar, tick=None, over=None):
             sig = craftdesk.craftcore.sig(item)
             st['calls'].append((slot, sig))
             if block is not None and block(slot) and slot not in st['held']:
@@ -3107,6 +3438,8 @@ class WarmTest(unittest.TestCase):
         firstIcons, later — серая строка задания 48} и толчок «Крафту» (craft_version), версия «Игры» та же; слот без
         надетого (оружие) — без строки."""
         app = self.crafted()
+        self.worn(app, 'ring1', ring_item('Кольцо Ё', ('Префикс "Крепкий" (Уровень: 1) — Здоровье', '+90(85-99) к максимуму здоровья'), *[(head, '+45(41-45)% к сопротивлению ' + what) for head, what in (
+            (FIRE[0], 'огню'), (COLD[0], 'холоду'), ('Суффикс "грома" (Уровень: 1) — Стихийный, Молния, Сопротивление', 'молнии'))]), 25.0)
         st, patches = self.stubs()
         self.started(patches)
         self.addCleanup(lambda: [p.stop() for p in patches])
@@ -3132,6 +3465,61 @@ class WarmTest(unittest.TestCase):
         self.idle(app)
         for c in warm:
             self.assertEqual(st['calls'].count(c), 1)          # (предмет на «Верстаке» считается своим заданием)
+
+    def test_the_white_base_of_every_place_is_counted_beforehand(self):
+        """Прогрев считает и белую базу каждого места, где что-то надето, — синими сферами и всем крафтом: с ней окно сравнивает синюю и жёлтую
+        находку, и ответ окна этого счёта уже не ждёт."""
+        import threading
+        from unittest import mock
+        import craftdesk
+        import craftpath
+        app = self.crafted()
+        _st, patches = self.stubs()
+        self.started(patches)
+        self.addCleanup(lambda: [p.stop() for p in patches])
+        asked, real = set(), craftdesk.Desk.white_word
+
+        def white_word(desk, slot, key, sure=False):
+            if threading.current_thread() is app._path_thread:
+                asked.add(slot)
+            return real(desk, slot, key, sure)
+        with mock.patch.object(craftdesk.Desk, 'white_word', white_word):
+            with app.cond:
+                app.warm = True
+                app.view('ru', bosses=False)
+                worn = {slot for slot, key in app.desk_for('ru').keys.items() if (app.desk_for('ru').worn.get(key) or {}).get('item')}
+            self.until(lambda: asked >= worn)
+            self.idle(app)
+        self.assertTrue(worn)
+        with app.cond:
+            d = app.desk_for('ru')
+            for slot in worn:
+                self.assertIsNotNone(craftpath.known(*d.white_ask(slot, d.keys[slot])), slot)
+
+    def test_the_question_about_the_white_base_ends_early(self):
+        """Сначала — больше ли её шанс порога; меньше — числа не считают, больше — считают: окно назовёт его в причине."""
+        from unittest import mock
+        import craftpath
+        app = self.crafted()
+        _st, patches = self.stubs()
+        self.started(patches)
+        self.addCleanup(lambda: [p.stop() for p in patches])
+        self.words(lambda slot: 0.01)
+        over, asked, more = [], [], {'ring1'}
+
+        def chance(core, slot, key, item, bar, tick=None, over=None):
+            asked.append((slot, over))
+            return {'p': None}
+        told = lambda *a: any(s == a[1] for s, _x in asked)         # noqa: E731
+        with mock.patch.object(craftpath, 'chance', chance), mock.patch.object(craftpath, 'known', lambda *_a: None), \
+                mock.patch.object(craftpath, 'low', lambda *a: told(*a) and a[1] not in more), \
+                mock.patch.object(craftpath, 'early', lambda *a: {'p': None} if told(*a) and a[1] in more else None):
+            with app.cond:
+                app.view('ru', bosses=False)
+                desk = app.desk_for('ru')
+                over = desk.enough(0.2)
+            app._warm_white({'at': None, 'lang': 'ru', 'fail': (app._path_sig('ru'), None, None, None), 'state': app.state_version}, desk, True, craftpath)
+        self.assertEqual(sorted(asked, key=str), sorted([('ring1', over), ('ring1', None), ('ring2', over)], key=str))
 
     def words(self, word):
         """Слово без пути — word(слот) -> шанс «попробовать» или None («продать»)."""
@@ -3274,7 +3662,8 @@ class WarmTest(unittest.TestCase):
             app.view('ru', bosses=False)
         self.until(lambda: len(runs) == 2)
         self.idle(app)
-        self.assertEqual([(x['pushes'], x['paths'], x['locked']) for x in runs], [(1, 0, True), (2, 1, True)])
+        # путей два: строке нужен один, у кольца 2 — только белая база для сравнения с находками (_warm_white): толчка у неё нет
+        self.assertEqual([(x['pushes'], x['paths'], x['locked']) for x in runs], [(1, 0, True), (2, 2, True)])
         self.assertEqual(self.craft_row(app, 'ring1')['find']['craft']['p'], 0.25)
 
     def test_the_tidying_waits_until_nobody_asks(self):
@@ -3321,12 +3710,12 @@ class WarmTest(unittest.TestCase):
         self.until(lambda: len(st['calls']) == 2)
         self.idle(app)
         old = [app._path_desk[2], app._desks['ru'][1]]
-        for d in old:
-            d._pp.update((n, n) for n in range(500))
-            d.core._tot.update((n, n) for n in range(500))
+        both = [(d._pp, d.core._tot) for d in old]
+        for m in both[0] + both[1]:
+            m.update((n, n) for n in range(500))
 
         def mem():
-            return [len(d._pp) + len(d.core._tot) for d in old]
+            return [len(pp) + len(tot) for pp, tot in both]
         full, at_word, at_path, free = mem(), [], [], []
         held, go, tick, chance = threading.Event(), threading.Event(), app._warm_tick, craftpath.chance
 
@@ -3341,7 +3730,7 @@ class WarmTest(unittest.TestCase):
             return chance(*a, **kw)
         self.words(lambda slot: at_word.append(mem()) if threading.current_thread().name == 'path' else None)
         with mock.patch.object(app, '_warm_tick', first), mock.patch.object(craftpath, 'DRAIN', 0.0), \
-                mock.patch.object(craftpath, 'chance', path):
+                mock.patch.object(server, 'REST', 0.0), mock.patch.object(craftpath, 'chance', path):
             self.logged(app, ln('20:31:00', ': Proba (Колдунья) достигает 3 уровня'))
             with app.cond:
                 app.view('ru', bosses=False)
@@ -3356,6 +3745,192 @@ class WarmTest(unittest.TestCase):
         self.assertEqual((free, app._spent, mem()), ([True], [], [0, 0]))
         self.assertGreater(at_path[0], 0)                       # путь копии посчитан, пока прежняя память ещё есть
         self.assertEqual(at_word[0], [0, 0])                    # а слова ждали, пока она уйдёт
+
+    def test_a_place_leaves_nothing_for_the_next_one(self):
+        """Прогрев идёт по местам, и каждое спрашивает о своих предметах: память счёта уходит за каждым, а не копится до конца — она и решала, сколько
+        программа займёт за вечер. А нет больше заданий — уходит и то, что оставили пути вещей, когда этого больше HOLD записей."""
+        from unittest import mock
+        app = self.crafted()
+        _st, patches = self.stubs()
+        self.started(patches)
+        self.addCleanup(lambda: [p.stop() for p in patches])
+        seen, slot = [], app._warm_slot
+        kept = lambda d: len(d._pp) + len(d.core._tot)          # noqa: E731
+
+        def place(job, desk, *a):
+            seen.append(kept(desk))
+            got = slot(job, desk, *a)
+            for m in (desk._pp, desk.core._tot):
+                m.update((n, n) for n in range(500))
+            return got
+        with mock.patch.object(app, '_warm_slot', place):
+            with app.cond:
+                app.warm = True
+                app.view('ru', bosses=False)
+            self.until(lambda: len(seen) > 3)
+            self.idle(app)
+        self.assertEqual(set(seen), {0})
+        desk = app._path_desk[2]
+        with mock.patch.object(server, 'HOLD', 450):
+            for many, left in ((400, 400), (500, 0)):
+                desk._pp.update((n, n) for n in range(many))
+                with app._path_cv:
+                    app._full = True                # разбудить
+                    app._path_cv.notify()
+                self.until(lambda: not app._full and kept(desk) == left)
+                time.sleep(0.05)
+                self.assertEqual(kept(desk), left)
+
+    def test_a_desk_that_is_not_needed_goes_at_once(self):
+        """Desk, который уже не нужен, уходит сразу — памяти и он сам с ядрами и копиями: друг друга они держали бы до уборки по всей памяти, а её
+        ждать часами. Не нужны: Desk прежнего состояния, и когда герой тот же (строка лога, прогрева нет); Desk страницы «Крафт», которого она не
+        досчитала — посреди счёта состояние сменилось; Desk, собранный ради подписи памяти (_path_sig)."""
+        import gc
+        import weakref
+        from unittest import mock
+        import craftdesk
+        app = self.crafted()
+        _st, patches = self.stubs()
+        self.started(patches)
+        self.addCleanup(lambda: [p.stop() for p in patches])
+        born, pages, init, needs = [], [], craftdesk.Desk.__init__, craftdesk.Desk.needs
+
+        def birth(self_, *a, **kw):
+            born.append(weakref.ref(self_))
+            init(self_, *a, **kw)
+
+        def late(self_):
+            got = needs(self_)
+            if not pages:
+                pages.append(1)
+                with app.cond:
+                    app._bump()
+            return got
+
+        def extra():
+            """Сколько живо сверх нынешних — окон и счёта пути."""
+            with app.cond:
+                now = [x[1] for x in app._desks.values()] + ([app._path_desk[2]] if app._path_desk else [])
+                return sum(1 for r in born if r() is not None and not any(r() is d for d in now))
+        if gc.isenabled():
+            gc.disable()
+            self.addCleanup(gc.enable)
+        with mock.patch.object(craftdesk.Desk, '__init__', birth):
+            with app.cond:
+                app.warm = True
+                app.view('ru', bosses=False)
+                app.desk_for('ru')
+            self.idle(app)
+            self.until(lambda: not extra())
+            with app.cond:
+                app._bump()
+                app.view('ru', bosses=False)
+                app.desk_for('ru')
+            self.until(lambda: not extra())
+            with mock.patch.object(craftdesk.Desk, 'needs', late):
+                app.craft_json('ru')
+            self.until(lambda: not extra())
+            with app.cond:
+                n = len(born)
+                app._bump()
+                app.view('ru', bosses=False)                # окна не спрашивали, а подпись прогреву нужна
+                self.assertEqual(len(born), n + 1)
+            self.until(lambda: not extra())
+        self.assertGreater(len(born), 4)
+        self.assertEqual(app._spent, [])
+
+    def test_the_excess_of_the_window_goes_between_the_jobs(self):
+        """Память ответов окна больше предела (gctune.LIMIT): нажатие её не убирает — это дело потока пути, перед его заданием. Частями: между
+        ними общий замок свободен."""
+        from unittest import mock
+        import gctune
+        app = self.crafted()
+        _st, patches = self.stubs()
+        self.started(patches)
+        self.addCleanup(lambda: [p.stop() for p in patches])
+        with app.cond:
+            app.warm = True
+            app.view('ru', bosses=False)
+            app.desk_for('ru')
+        self.idle(app)
+        with mock.patch.object(gctune, 'LIMIT', 2000), mock.patch.object(gctune, 'PART', 0.0), mock.patch.object(server, 'PATH_QUIET', 0.05):
+            with app.cond:
+                pp = app._desks['ru'][1]._pp
+                pp.update((n, n) for n in range(2500))
+                was = gctune.size(app)
+                self.assertTrue(app.take_copy(RING_BAD, ts=30.0))
+                self.assertTrue(app._full)
+                self.assertEqual(gctune.size(app), was)             # под нажатием — ничего
+            self.until(lambda: not app._full)
+            self.assertLessEqual(gctune.size(app), 2000)
+            free = []
+
+            def go_on():
+                other = threading.Thread(target=lambda: free.append(app.cond.acquire(timeout=1) and not app.cond.release()))
+                other.start()
+                other.join()
+            with app.cond:
+                pp.update((n, n) for n in range(2500))
+            self.assertTrue(gctune.shed(app, pause=app._between(go_on)))
+        self.assertGreater(len(free), 5)
+        self.assertEqual(set(free), {True})
+
+    def test_a_waiting_job_does_not_stop_the_cleaning(self):
+        """Вопросы подряд пауз не оставляют: Desk прошлых состояний поток пути отпускает и тогда, когда задание уже ждёт, — не дольше REST секунд за
+        раз, остальное — перед следующим. Иначе их очередь переполнялась, и старшие ждали уборки по всей памяти."""
+        from unittest import mock
+        import craftpath
+        app = self.crafted()
+        with app.cond:
+            app.view('ru', bosses=False)
+            old = app.desk_for('ru')
+            app._bump()
+            app.view('ru', bosses=False)
+            self.assertIsNot(app.desk_for('ru'), old)
+        self.assertTrue(any(d is old for d in app._spent))
+        tot = old.core._tot
+        tot.update((n, n) for n in range(5000))
+        many, job = len(tot), object()
+        app._path_jobs[job] = {}
+        with mock.patch.object(craftpath, 'DRAIN', 0.0):
+            with mock.patch.object(server, 'REST', 0.0):
+                app._path_rest()
+            self.assertTrue(0 < len(tot) < many)
+            with mock.patch.object(server, 'REST', 30.0):
+                app._path_rest()
+        self.assertEqual((app._spent, len(tot), list(app._path_jobs)), ([], 0, [job]))
+
+    def test_a_drawn_state_leaves_nothing_behind(self):
+        """Состояние «Игры» собрано и отдано — от самого счёта не остаётся ничего. Функции core.derive зовут друг друга, а счёт окна и строки рук
+        (handrow.Rows) держали друг друга: до 01.01.2027 каждая перерисовка оставляла до полной уборки по мегабайту."""
+        import gc
+        import handrow
+        import weakref
+        from unittest import mock
+        app, made = self.crafted(), []
+
+        class Rows(handrow.Rows):
+            def __init__(self_, *a, **kw):
+                super().__init__(*a, **kw)
+                made.append(weakref.ref(self_))
+        gc.collect()
+        on = gc.isenabled()
+        gc.disable()
+        try:
+            with mock.patch.object(handrow, 'Rows', Rows):
+                for n in range(3):
+                    with app.cond:
+                        app._bump(copy=bool(n))
+                        app.view('ru', bosses=False)
+            app._local_nodes({}, 'en')              # названия узлов языка страницы: её обход звал сам себя
+            inner = {o.__qualname__ for o in gc.get_objects() if isinstance(o, types.FunctionType)
+                     and o.__qualname__.startswith(('derive.<locals>.', 'App._local_nodes.<locals>.'))}
+            rows = [r() is not None for r in made]
+        finally:
+            if on:
+                gc.enable()
+        self.assertEqual(inner, set())
+        self.assertEqual(rows, [False, False, True])            # строки рук — у нынешнего состояния
 
     def test_a_long_word_gives_the_thread_to_a_copy(self):
         """Копия посреди долгого слова прогрева: поток пути он отдаёт сразу, слово потом считает заново; прерванное — не
@@ -3664,6 +4239,45 @@ class WarmTest(unittest.TestCase):
             jobs = list(app._path_jobs.values()) + ([{'at': None, 'table': app.desk}] if app._path_running else [])
         self.assertTrue(jobs)
         self.assertTrue(all(j['at'] is None and j.get('table') is app.desk for j in jobs))
+
+    def test_the_item_on_the_desk_is_told_before_the_rest_of_the_page(self):
+        """Сменилось состояние — «Крафт» получает предмет на столе раньше, чем посчитаны «Нужды» и «Поиск» всех мест: тот же, что в полном ответе;
+        остальное до него — прошлого счёта. Прошлого счёта нет, стол пуст или слово ждёт потока пути — раннего шага нет."""
+        from unittest import mock
+        app, order, real = self.crafted(), [], server.craftdesk.Desk.slots
+
+        def slots(desk, *a, **k):
+            if 'поиск' not in order:
+                order.append('поиск')
+            return real(desk, *a, **k)
+
+        def ask(wait=False):
+            order.clear()
+            with app.cond:
+                app._bump()                         # перемена не копии: новое состояние
+            with mock.patch.object(server.App, '_path_due_of', lambda *_a: [{'slot': 'ring', 'key': 'ring1/'}] if wait else []), \
+                    mock.patch.object(server.App, '_path_want', lambda *_a, **_k: None):
+                return json.loads(app.craft_json('ru', lambda text: order.append(json.loads(text))))
+        with mock.patch.object(server.craftdesk.Desk, 'slots', slots):
+            ask()
+            self.assertEqual(order, ['поиск'])      # стол пуст
+            self.assertTrue(app.take_copy(RING_GOOD, ts=30.0))
+            app._last_craft.clear()
+            before = ask()
+            self.assertEqual(order, ['поиск'])      # прошлого счёта на этом языке нет
+            full = ask()
+            self.assertEqual((len(order), order[1]), (2, 'поиск'))
+            first = order[0]
+            ask(wait=True)
+            self.assertEqual(order[0], 'поиск')
+            with mock.patch.object(server.App, '_table_first', lambda a, *_a: a.take_copy(RING_BAD, ts=31.0) if a.desk['at'] < 31.0 else None):
+                ask()                               # пока считали, пришла новая копия
+            self.assertEqual(order[0], 'поиск')
+            app.craft_json('ru', lambda text: self.fail('состояние то же — ответ готов'))
+        for page in (first, full):
+            (page['table'] or {}).pop('risk', None)
+        self.assertEqual({k: first[k] for k in ('table', 'mods', 'statFill')}, {k: full[k] for k in ('table', 'mods', 'statFill')})
+        self.assertEqual((first['table'].get('pending'), first['needs'], first['slots']), (None, before['needs'], before['slots']))
 
     def test_a_failed_desk_count_pushes_a_word_without_the_step(self):
         """К1(121): сбой счёта «Верстака» без живой копии — толчок «Крафту», слово без ступени (не «СЧИТАЮ»)."""

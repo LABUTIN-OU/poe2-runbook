@@ -5,11 +5,11 @@
 """Раздел «Боссы»: урон, которого в файлах игры нет, — измеренный по записям боёв.
 
 У огненного луча и стены пламени Арбитра пепла (The Arbiter of Ash) числа нет ни в одном файле клиента, а герой гибнет в них за
-секунду. До 26.12.2026 этих карточек не было. Так же — красное кольцо Нерона (Nero) и дым Армандо (Armando). Показывать измеренное —
-слова автора: «С числом» и «Показывать». Проверяется: в расчёт идёт урон до сопротивлений героя с записи и только на измеренном
-уровне боя, а не видно сопротивлений — границы; «≈» и «Измерено по записям боёв» стоят у каждого такого числа и ни у одного другого,
-границы — обе; программа считает его своему герою; прочие удары прежние. Все карточки — в KNOWN: появилась, пропала или изменилась
-одна — тест называет её.
+секунду. До 26.12.2026 этих карточек не было. Так же — красное кольцо Нерона (Nero), дым Армандо (Armando) и торнадо в бою с Орианой
+(Oriana). Показывать измеренное — слова автора: «С числом» и «Показывать». Проверяется: в расчёт идёт урон до сопротивлений героя с
+записи и только на измеренном уровне боя, а не видно сопротивлений — границы; «≈» и «Измерено по записям боёв» стоят у каждого такого
+числа и ни у одного другого, границы — обе; программа считает его своему герою; прочие удары прежние. Все карточки — в KNOWN:
+появилась, пропала или изменилась одна — тест называет её.
 Правила — work/site/tools/bosses/RULES.md, «Урон, измеренный по записям боёв».
 
 Запуск: python -X utf8 -m unittest catalog.test_boss_measured"""
@@ -30,12 +30,13 @@ import test_boss_pieces as pieces  # noqa: E402  (pages.py и check.py разд�
 
 ROOT, SRC, VERSION, calc, there = base.ROOT, base.SRC, base.VERSION, base.calc, base.there
 attack, launch, attacks, BOSS = base.attack, base.launch, base.attacks, base.BOSS
-# страница, удар: уровень боя, сколько в секунду теряет герой страницы (сопротивления 75%, в кампании — 0%), что спасает
-KNOWN = {('arbiter-of-ash', 'flamewall'): ('74', {'fire': 5250}, 'ground'),
-         ('arbiter-of-ash', 'fire-beam'): ('74', {'fire': 2830}, 'beam'),
-         ('nero', 'red-ring'): ('59', {'lightning': (350, 400)}, 'ground'),
-         ('armando', 'thick-smoke'): ('59', {'physical': 675}, 'ground'),
-         ('armando', 'floor-smoke'): ('59', {'physical': 165}, 'ground')}
+# страница, удар: на каком уровне боя сколько в секунду теряет герой страницы (сопротивления 75%, в кампании — 0%), что спасает
+KNOWN = {('arbiter-of-ash', 'flamewall'): ({'74': {'fire': 5250}, '82': {'fire': (7500, 9500)}}, 'ground'),
+         ('arbiter-of-ash', 'fire-beam'): ({'74': {'fire': 2830}, '82': {'fire': 4040}}, 'beam'),
+         ('nero', 'red-ring'): ({'59': {'lightning': (350, 400)}}, 'ground'),
+         ('armando', 'thick-smoke'): ({'59': {'physical': 675}}, 'ground'),
+         ('armando', 'floor-smoke'): ({'59': {'physical': 165}}, 'ground'),
+         ('oriana', 'jamanra-reflection-tornado'): ({'63': {'physical': (330, 660)}}, 'ground')}      # у края — в середине
 
 
 def measured(key, taken, res=75, ids=(BOSS,)):
@@ -153,12 +154,13 @@ class SavedTest(unittest.TestCase):
         """Все измеренные карточки — ровно те, что в KNOWN, числом героя страницы."""
         got = {}
         for (slug, key), a in self.cards.items():
-            (lv, e), = a['levels'].items()
-            res = self.sec.res(self.sec.bosses[slug], int(lv))
-            self.assertEqual((e['how'], a['def'], a['cd']), ('dot', None, 0), key)
-            loses = lambda t, n: n if t == 'physical' else n * (100 - res) / 100
-            got[slug, key] = lv, {t: loses(t, hi) if lo == hi else (loses(t, lo), loses(t, hi))
-                                  for t, (lo, hi) in e['types'].items()}, a['avoid']
+            at = {}
+            for lv, e in a['levels'].items():
+                res = self.sec.res(self.sec.bosses[slug], int(lv))
+                self.assertEqual((e['how'], a['def'], a['cd']), ('dot', None, 0), key)
+                loses = lambda t, n: n if t == 'physical' else n * (100 - res) / 100
+                at[lv] = {t: loses(t, hi) if lo == hi else (loses(t, lo), loses(t, hi)) for t, (lo, hi) in e['types'].items()}
+            got[slug, key] = at, a['avoid']
         self.assertEqual(got, KNOWN)
 
     def told(self, code, slug, page):
@@ -180,13 +182,18 @@ class SavedTest(unittest.TestCase):
                 page = self.sec.boss_page(lang, slug, b)['body']
                 cards = dict(re.findall(r'(?s)<article class="hc" id="atk-([^"]+)">(.*?)</article>', page))
                 mine = {key for s, key in self.cards if s == slug}
-                self.assertEqual({k for k, c in cards.items() if '<b class="num">≈\u00a0' in c}, mine, code)
+                num = re.compile('<b class="num"(?: data-v="|>)')              # уровней у боя два — числа обоих в data-v
+                about = lambda c: [x.startswith('≈\u00a0') for v, one in re.findall('<b class="num"(?: data-v="([^"]+)")?>([^<]+)</b>', c)
+                                   for x in [one] + v.split('|') * bool(v)]
+                self.assertEqual({k for k, c in cards.items() if any(about(c))}, mine, code)
+                self.assertTrue(all(all(about(cards[k])) for k in mine), code)
                 self.assertEqual({k for k, c in cards.items() if said in c}, mine, code)
                 self.assertEqual(self.told(code, slug, page), [], code)
-                plain = next(c for k, c in cards.items() if k not in mine and '<p class="hc-lead">' not in c and '<b class="num">' in c)
+                plain = next(c for k, c in cards.items() if k not in mine and '<p class="hc-lead">' not in c and num.search(c))
+                at = num.search(plain).end()
                 for old, new, tells in (
                         ('≈\u00a0', '', r'level \d+ — page .*, calculation ≈'), (said, '<div class="hc-x"></div>', 'is missing'),
-                        (plain, plain.replace('<b class="num">', '<b class="num">≈\u00a0', 1), r'level \d+ — page \[.≈'),
+                        (plain, plain[:at] + '≈\u00a0' + plain[at:], r'level \d+ — page \[.≈'),
                         (plain, said.join(plain.rsplit('<div class="hc-x"></div>', 1)), 'at a number of the game files')):
                     self.assertIn(old, page)
                     self.assertRegex(' '.join(self.told(code, slug, page.replace(old, new, 1))), tells, code)
@@ -195,12 +202,16 @@ class SavedTest(unittest.TestCase):
         """Записи дали границы — на карточке обе, на каждом языке, а у числа одного — оно одно. Пропала граница или встали они
         наоборот — проверка раздела это видит."""
         ranged = {(slug, key) for (slug, key), a in self.cards.items() for e in a['levels'].values() for lo, hi in e['types'].values() if lo != hi}
-        self.assertEqual(ranged, {('nero', 'red-ring')})
+        self.assertEqual(ranged, {('nero', 'red-ring'), ('arbiter-of-ash', 'flamewall'), ('oriana', 'jamanra-reflection-tornado')})
         for lang in self.langs:
             code = lang['code']
-            page = {slug: self.sec.boss_page(lang, slug, self.sec.bosses[slug])['body'] for slug in ('nero', 'armando')}
+            page = {slug: self.sec.boss_page(lang, slug, self.sec.bosses[slug])['body'] for slug in ('nero', 'armando', 'oriana')}
             seen = {slug: re.findall('<b class="num">≈\u00a0([^<]*)</b>', body) for slug, body in page.items()}
-            self.assertEqual(seen, {'nero': ['350–400'], 'armando': ['675', '165']}, code)
+            self.assertEqual(seen, {'nero': ['350–400'], 'armando': ['675', '165'], 'oriana': ['330–660']}, code)
+            # уровней у боя два: на первом стена измерена, на втором — границы; смена уровня меняет и то и другое
+            ash = self.sec.boss_page(lang, 'arbiter-of-ash', self.sec.bosses['arbiter-of-ash'])['body']
+            fmt = lambda *n: '≈\u00a0' + '–'.join(pieces.pages.fmt_int(x, code) for x in n)
+            self.assertIn('<b class="num" data-v="%s|%s">%s</b>' % (fmt(5250), fmt(7500, 9500), fmt(7500, 9500)), ash, code)
             for one in ('400', '350', '400–350'):
                 self.assertRegex(' '.join(self.told(code, 'nero', page['nero'].replace('≈\u00a0350–400', '≈\u00a0' + one, 1))),
                                  r'level 59 — page .*, calculation ≈\u00a0350–400', code)
@@ -227,7 +238,7 @@ class SavedTest(unittest.TestCase):
     @unittest.skipUnless(VERSION == '1.0.1.2.2', 'числа — для 1.0.1.2.2')
     def test_the_program_counts_both_bounds(self):
         """Красное кольцо Нерона: доля здоровья — от верхней границы, «убьёт за N–M с» — от обеих; сопротивление молнии режет их
-        вчетверо. Дым Армандо физический: 5 000 брони не снижают урон в секунду."""
+        вчетверо. Дым Армандо и торнадо в бою с Орианой физические: 5 000 брони не снижают урон в секунду."""
         ring = self.program('nero', 59, 1000, 'lightning', 0)['red-ring']
         self.assertEqual((ring['pct'], ring['lo'], ring['cls'], ring['why'], ring['unit']), (40, 35, 'may', 'sec', 'u_sec'))
         self.assertEqual((ring['a'], round(ring['b'], 2)), (2.5, 2.86))
@@ -236,15 +247,19 @@ class SavedTest(unittest.TestCase):
         smoke = self.program('armando', 59, 1000, 'fire', 0)
         self.assertEqual({k: (r['pct'], r['lo'], r['cls'], r['unit']) for k, r in smoke.items()},
                          {'thick-smoke': (67.5, 67.5, 'may', 'u_sec'), 'floor-smoke': (16.5, 16.5, 'safe', 'u_sec')})
+        whirl = self.program('oriana', 63, 1000, 'fire', 0)['jamanra-reflection-tornado']
+        self.assertEqual((whirl['pct'], whirl['lo'], whirl['cls'], whirl['unit']), (66, 33, 'may', 'u_sec'))
 
     @unittest.skipUnless(VERSION == '1.0.1.2.2', 'числа — для 1.0.1.2.2')
     def test_the_program_counts_it_for_its_hero(self):
         """Тот же урон — у героя программы, с его сопротивлением. Герой с записи (2 772 здоровья, 75%) погиб в стене за полсекунды, и
         программа говорит «убьёт»; в луче он не прожил бы и секунды — тоже «убьёт»."""
-        rows = lambda life, fire, cap=75: self.program('arbiter-of-ash', 74, life, 'fire', fire, cap)
-        got = rows(2772, 75)
-        self.assertEqual({k: (round(r['pct'] * 27.72), r['cls'], r['unit']) for k, r in got.items()},
-                         {'flamewall': (5250, 'one', 'u_sec'), 'fire-beam': (2830, 'one', 'u_sec')})
+        rows = lambda life, fire, cap=75, level=74: self.program('arbiter-of-ash', level, life, 'fire', fire, cap)
+        for level, wall, beam in ((74, 5250, 2830), (82, 9500, 4040)):          # первый бой и повторный: у границ — верхняя
+            got = rows(2772, 75, level=level)
+            self.assertEqual({k: (round(r['pct'] * 27.72), r['cls'], r['unit']) for k, r in got.items()},
+                             {'flamewall': (wall, 'one', 'u_sec'), 'fire-beam': (beam, 'one', 'u_sec')})
+        self.assertAlmostEqual(rows(2772, 75, level=82)['flamewall']['lo'] * 27.72, 7500)
         self.assertAlmostEqual(rows(2772, 80, 80)['flamewall']['pct'] * 27.72, 4200)
         self.assertAlmostEqual(rows(2772, 0)['fire-beam']['pct'] * 27.72, 11320)
 

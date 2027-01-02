@@ -11,8 +11,10 @@ plan: where to go, what to kill and what to pick up in every zone.
 
 - **You just play.** Enter a zone and Runbook already shows what to do there.
 - **The red line stays.** Fall behind and the line turns red and stays until it's done.
-- **Equip or drop.** Press F2 over an item to see whether it beats what you're wearing.
-- **Improve or replace.** Craft works out what to improve each item with and the chance it works.
+- **Equip or drop.** Press F2 over an item to see whether it makes your hero stronger or weaker: damage and
+  survivability with your passives, skills and the rest of your gear.
+- **Improve or replace.** Craft works out what makes your hero stronger: what to improve each item with and the chance it
+  works.
 - **Risk it or not.** Before the fight you see which of the boss's hits kill your hero and how long it lasts.
 - **At the author's pace.** Every step and act has its time from the plan.
 - **Know a better way?** Build your own plan. The campaign is already mapped: every zone, boss and reward.

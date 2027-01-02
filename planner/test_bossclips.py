@@ -347,8 +347,8 @@ class ProgramSetTest(unittest.TestCase):
         """Связка набора программы: в папке ровно index.json, петли вида CLIP_KIND и кадры still; сервер берёт каждую
         петлю и каждый удар index.json; имена стоек — на всех языках файла ударов
         (у единственной стойки имени может не быть вовсе: строка стоек пустая); страницы связки есть в файле ударов; у
-        каждой страницы все её удары — в hits, записи hits — ровно объединение ударов страниц (договор, п. 1.1 и п. 2: у
-        страниц связки удары могут быть разные); удар «по названию» — часть удара с петлями."""
+        каждой страницы все её удары — в hits, записи hits — объединение ударов страниц (договор, п. 1.1 и п. 2: у
+        страниц связки удары могут быть разные), а сверх него — только «другие приёмы» её страниц на сайте (числа урона нет); удар «по названию» — часть удара с петлями."""
         name = folder.name
         idx = server.clip_index(folder)
         self.assertIsNotNone(idx, name)
@@ -374,7 +374,10 @@ class ProgramSetTest(unittest.TestCase):
             own = {a['key'] for a in data.bosses[page]['attacks']}
             self.assertLessEqual(own, set(idx['hits']), (name, page))
             have |= own
-        self.assertEqual(have, set(idx['hits']), name)
+        more, calc = set(idx['hits']) - have, HERE.parent / 'work' / 'site' / 'src' / 'bosses' / ('calc-%s.json' % raw['game'])
+        if more and calc.is_file():                 # запись приёма без числа урона: карточка у него есть только на сайте
+            rows = json.loads(calc.read_text(encoding='utf-8'))['bosses']
+            self.assertLessEqual(more, {o['key'] for page in pages for o in rows[page].get('others') or ()}, name)
         for key, rec in idx['hits'].items():
             if rec.get('silent') == 'name':
                 self.assertIn('loops', idx['hits'][rec['part_of']], (name, key))

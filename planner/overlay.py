@@ -1281,6 +1281,7 @@ class Overlay:
         self.press_win = presser or Native('Press')     # подсветка нажатой кнопки окна ответа
         self.last = None            # (окно игры, масштаб, верх списка) последнего прохода: по ним «СЧИТАЮ» встаёт сразу
         self.waiting = None         # «СЧИТАЮ» на экране: {t — миг нажатия, copied / way — копии у программы тогда, shown}
+        self.shut = {}              # окна, которые игрок закрыл клавишей: {part: копия, что оно рисовало} — не видны сразу (press)
         self.pressing = None        # подсветка на экране: {t, part, heard — сколько раз страница окна говорила тогда}
         self.spots = ()             # места кнопок окна ответа на его стекле (точки экрана от угла окна)
         self._frames = {}           # (размер, масштаб, слово) -> кадры окна «СЧИТАЮ»
@@ -1509,7 +1510,9 @@ class Overlay:
         замка. kind 'key' — нажата F2: окно ответа на экране — его кнопка с этой клавишей («Надеть») нажата, иначе
         «СЧИТАЮ» встаёт там, где встанет ответ; 'new' — копия оказалась другой вещью, 'clip' — вещь скопировали сами
         (Ctrl+Alt+C): «СЧИТАЮ», прежний ответ уходит сразу; 'same' — та же вещь, «Надеть»: кнопка нажата, пока страница не
-        сменится; 'none' — под курсором не вещь или нажатие ничего не сделало: ответ на месте убирается. Окна поверх игры
+        сменится; 'none' — под курсором не вещь или нажатие ничего не сделало: ответ на месте убирается; 'shut' — нажата «Закрыть» (F3): верхнее
+        окно уходит в ближайшем проходе, а не когда программа дождётся замка и пересчитает состояние (слова автора 31.12.2026: «при закрытии очень
+        странно ждать несколько секунд»). Окна поверх игры
         выключены или окна игры нет — ничего."""
         try:
             if not (self.app.overlay.get('on') and self.last):
@@ -1530,6 +1533,13 @@ class Overlay:
             elif kind == 'none':
                 self._unwait()
                 self._unpress()
+            elif kind == 'shut':
+                self._unwait()
+                self._unpress()
+                up = [p for p in ('answer', 'way') if self.panes.get(p) is not None and self.panes[p].box]
+                if up:              # верхнее — чья копия позже, как у страниц (ovBehind)
+                    part = max(up, key=lambda p: self._held('copied' if p == 'answer' else 'way'))
+                    self.shut[part] = self.api._at(part)
         except Exception as e:      # ответ на месте не должен ронять поток клавиш
             print('overlay press: %r' % (e,), flush=True)
 
@@ -1719,7 +1729,7 @@ class Overlay:
             box, scale = None, ratio or want
             drawn = self.api._at('answer')
             # копия новее той, что рисует страница, или ответ на F2 ещё ждёт новую копию: прежний ответ не виден
-            late = (drawn is not None and self._held('copied') - drawn > COPY_EPS) or self.waiting is not None
+            late = (drawn is not None and self._held('copied') - drawn > COPY_EPS) or self.waiting is not None or drawn is not None and self.shut.get('answer') == drawn
             if height > 0 and not late:
                 fresh = ans.box is None
                 if drawn is None:
@@ -1756,7 +1766,7 @@ class Overlay:
             scale = ratio or want
             # новая копия камня — карточки не видно, пока страница рисует прежний камень (задание 36)
             drawn = self.api._at('way')
-            late = drawn is not None and self._held('way') - drawn > COPY_EPS
+            late = drawn is not None and self._held('way') - drawn > COPY_EPS or drawn is not None and self.shut.get('way') == drawn
             box = way_box(game, scale, height, list_top) if height > 0 and not late else None
             if box and self._clear(card, box):
                 self._show(card, box, scale, bottom=False)

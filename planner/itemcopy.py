@@ -39,6 +39,7 @@ import re
 import basepick
 import coins
 import itemstats
+import modeffect
 import slotwear
 import i18n
 
@@ -292,16 +293,17 @@ def is_item(text):
 def stat_line(line):
     """Строка свойства: текст без пометки и без разметки игры (где та сломана в переводе самой игры, клиент может написать её как
     есть — itemstats.unmark), её форма (каждое число заменено на #), выпавшие числа
-    и диапазоны тира. «+95(85-99) к максимуму здоровья» -> форма «+# к максимуму здоровья», число 95."""
+    и диапазоны тира. «+95(85-99) к максимуму здоровья» -> форма «+# к максимуму здоровья», число 95. fixed — строка с пометкой
+    « — Неизменяемое значение»: усиление свойств предмета её не меняет (modeffect)."""
     text = itemstats.unmark(line).strip()
-    mark = None
+    mark, fixed = None, False
     m = RE_MARK.search(text)
     if m:
         mark = m.group(1)
         text = text[:m.start()].rstrip()
     for tail in {spec.unscalable for spec in _LANGS if spec.unscalable}:
         if text.endswith(tail):
-            text = text[:-len(tail)].rstrip()
+            text, fixed = text[:-len(tail)].rstrip(), True
     bare = RE_RANGE.sub('', text)
     num = lambda s: float(s.replace(',', '.'))
     ranges = []
@@ -309,7 +311,7 @@ def stat_line(line):
         lo, hi = RE_NUM.findall(r)[:2]
         ranges.append((num(lo), num(hi)))
     return {'text': text, 'mark': mark, 'shape': RE_NUM.sub('#', bare),
-            'values': [num(n) for n in RE_NUM.findall(bare)], 'ranges': ranges}
+            'values': [num(n) for n in RE_NUM.findall(bare)], 'ranges': ranges, 'fixed': fixed}
 
 
 def line_on(cat, said, text, lang, keys=(), here=()):
@@ -336,6 +338,10 @@ def line_on(cat, said, text, lang, keys=(), here=()):
         names = {(b.get('nodes') or {}).get(k) for k, v in (a.get('nodes') or {}).items() if v.strip() == name}
         if len(names) == 1 and None not in names:           # узлы одного имени на lang зовутся по-разному: который это, строка не говорит
             return b['line'].replace('{0}', names.pop().strip())
+    import affinity
+    kin = affinity.line_on(cat, said, text, lang)
+    if kin:
+        return kin
     import itemstats
     line = stat_line(text)
     marks, signs, worn = _marks(line['text']), itemstats.line_signs(cat, said), itemstats.item_lines(cat)
@@ -441,10 +447,27 @@ def lines_on(cat, item, lang):
     return on
 
 
+RE_NUM = re.compile(r'\d+(?:[.,]\d+)?')
+
+
+def was_now(text, then=None):
+    """Строка свойства, что есть на двух предметах, — одной: «+3 к уровню…» и «+2 к уровню…» — «+3 → 2 к уровню…». Второй нет — она
+    сама; слова у них разные («увеличение» и «уменьшение») — обе через стрелку."""
+    if then is None:
+        return text
+    if RE_NUM.sub('#', text) != RE_NUM.sub('#', then):
+        return '%s \u2192 %s' % (text, then)
+    new = iter(RE_NUM.findall(then))
+    pair = lambda a, b: a if a == b else '%s \u2192 %s' % (a, b)                                                        # noqa: E731
+    return RE_NUM.sub(lambda m: pair(m.group(), next(new)), text)
+
+
 def _mod_head(inner, spec=None):
     """Заголовок аффикса без скобок: «Префикс "Массивный" (Уровень: 7) — Здоровье» — по шаблонам языка клиента
-    (таблица строк игры): префикс или суффикс, имя в кавычках, ступень (тир) и ранг в скобках, метки после тире."""
+    (таблица строк игры): префикс или суффикс, имя в кавычках, ступень (тир) и ранг в скобках, метки после тире, последним — на
+    сколько процентов свойство усилено (up: modeffect)."""
     spec = spec or _LANGS[0]
+    inner, up = modeffect.head(inner)
     parts = [p.strip() for p in inner.split('—')]
     head = parts[0]
     tier = rank = None
@@ -475,6 +498,8 @@ def _mod_head(inner, spec=None):
     how = next((h for h, w in spec.how if w in kind_text), None)
     if how:
         mod['how'] = how          # у обычного аффикса поля нет: записи надетых предметов остаются как были
+    if up:
+        mod['up'] = up            # и у неусиленного: числа копии — броски, усиливает их identify
     return mod
 
 
@@ -490,6 +515,8 @@ def _add_line(mod, line):
     mod['shapes'].append(s['shape'])
     mod['values'].append(s['values'])
     mod['ranges'].append(s['ranges'])
+    if s['fixed']:
+        mod.setdefault('fixed', []).append(s['text'])
     return s
 
 
@@ -716,6 +743,9 @@ def own_mods(cat, item):
     в них — свойство игры («На вашу скорость не влияют замедления» у оберега); «Дарует умение» от базы стоит своей секцией.
     Уровень предмета от разбора строки не оставляет: его секция — первая из тех, которых в plain нет.
 
+    У уникального самоцвета свойства — первая же секция после уровня: собственных строк у баз самоцветов нет, а каталог бывает не знает ни одного
+    его свойства («Наказ Бледного владыки» дарует родство по названию).
+
     Предметы, баз которых в каталоге нет (путевой камень, реликвия, ресурс), читают свои строки сами. Второй раз — то же
     самое: запись надетого узнаётся так же, как новая копия. -> переложены ли строки."""
     import gamedata
@@ -739,9 +769,10 @@ def own_mods(cat, item):
                                                                                  ('values', list))):
             rows.setdefault(p['sec'], []).append(p)
     level = next(n for n in itertools.count() if n not in rows)
+    first = min((x for x in rows if x > level), default=None) if (cls, item['rarity']) == ('Jewel', 'unique') and item.get('identified', True) else None
     for n in sorted(x for x in rows if x > level):
         mine = rows[n]
-        if not any(itemstats.read_line(cat, lang, p['shape'], p['values']) for p in mine if not p.get('grant')):
+        if n != first and not any(itemstats.read_line(cat, lang, p['shape'], p['values']) for p in mine if not p.get('grant')):
             continue
         for p in mine:
             mod = {'kind': 'unique' if item['rarity'] == 'unique' else 'explicit', 'gen': None, 'name': None, 'tier': None,
@@ -825,6 +856,7 @@ def on_base(cat, item, base, lines=None):
                 m['anew'] = True
     game_lines(cat, item)
     game_mods(cat, item)
+    modeffect.settle(cat, item)
     # умения, которые даёт предмет, и их уровень — из строки «Дарует умение» (core: умение есть, пока предмет надет)
     grants = gamedata.item_grants(cat, item, lines)
     if grants:
@@ -894,7 +926,7 @@ def game_mods(cat, item):
                 found.append(row)
         if len(found) > 1:
             # одни строки у двух свойств (зачарование и оно же усиленное): решают числа строки
-            vals = [v for vs in m.get('values') or () for v in vs]
+            vals = [v for vs in m.get('raw') or m.get('values') or () for v in vs]
             found = [r for r in found
                      if len(r.get('st') or ()) == len(vals) and all(lo <= v <= hi for v, (_s, lo, hi) in zip(vals, r['st']))]
         if len(found) == 1:
@@ -938,12 +970,16 @@ def _numbers(line):
 
 
 def _phrase(item, m, i):
-    """Какие свойства игры говорит i-я строка свойства m: ключи её фразы в слое языка предмета. Пусто — фразы каталог
-    не знает."""
+    """Какие свойства игры говорит i-я строка свойства m: ключи её фразы в слое языка предмета, у строки родства — его название
+    (affinity). Пусто — фразы каталог не знает."""
+    import affinity
     import itemstats
     if not _CAT:
         return set()
     try:
+        name = affinity.named(_CAT, item.get('lang'), m['lines'][i])
+        if name:
+            return {name}
         return {k for k, _told in itemstats.fitting(_CAT, item.get('lang'), m['shapes'][i], m['values'][i])[0]}
     except (KeyError, IndexError, TypeError, ValueError, AttributeError):
         return set()
@@ -959,11 +995,17 @@ def _same_line(a, m, i, b, n, j):
     if i == j and (m.get('anew') or n.get('anew')) and m.get('fam') == n.get('fam'):
         return None
     if _numbers(x) != _numbers(y):
-        return False
+        # запись, сделанная до того, как программа стала читать усиление свойства в заголовке (modeffect): броски — те же
+        old, new = ((q.get('raw') or q.get('values') or [None] * (k + 1))[k] for q, k in ((m, i), (n, j)))
+        if old != new or bool(m.get('raw')) == bool(n.get('raw')):
+            return False
     if i == j and m.get('fam') and n.get('fam'):
         return m['fam'] == n['fam']
     u, v = _phrase(a, m, i), _phrase(b, n, j)
-    return bool(u & v) if u and v else None
+    if u and v:
+        return bool(u & v)
+    # обеих фраз каталог не знает, и слова разные: в них стоит имя (узел «Из ничего», «Мании величия») — предметы разные
+    return None if u or v or not _CAT else False
 
 
 def _same_base(a, b):
@@ -1095,6 +1137,26 @@ def improved(a, b):
     return True
 
 
+KIND = {'rare': 'explicit', 'unique': 'unique'}        # чем в копии помечены собственные свойства предмета этой редкости (reworked)
+
+
+def reworked(a, b):
+    """b — тот же самый предмет, что a, каким он стал в игре: качество, руна, гнездо, сферы, осквернение. Прежнего больше нет, поэтому
+    запись надетого берёт новую копию (server.fresh_grants): без неё окно звало «НЕ НУЖНО» собственный шлем игрока, которому он только
+    что поднял качество (31.12.2026). Имя редкого случайно, и сферы его не меняют: та же база, тот же уровень предмета, то же имя, и больше
+    половины его свойств на месте, — это он. Уникальных с одним именем бывает несколько: он тот же, когда сошлись все броски его свойств, а бросается хоть одно. У волшебного
+    и белого своего имени нет: другой такой же от улучшенного не отличить. Другое дарованное умение — другой предмет: сферы его не
+    меняют. Простая копия (Ctrl+C) подробную запись не сменит."""
+    if not (isinstance(a, dict) and isinstance(b, dict)) or a.get('rarity') not in ('rare', 'unique') or a.get('advanced') and not b.get('advanced') \
+            or any(a.get(k) != b.get(k) for k in ('lang', 'rarity', 'ilvl', 'name')) or not a.get('name') or not b.get('identified', True) \
+            or not _same_base(a, b) or not {x for x in same_lines(a) if isinstance(x, tuple)} <= {x for x in same_lines(b) if isinstance(x, tuple)}:
+        return False
+    old, new = ([list(m.get('lines') or ()) for m in x.get('mods') or () if isinstance(m, dict) and m.get('kind') == KIND[a['rarity']]] for x in (a, b))
+    if a['rarity'] == 'rare':
+        return bool(old) and 2 * sum(x in new for x in old) > len(old)
+    return old == new and any(lo != hi for m in a['mods'] if m.get('kind') == 'unique' for ranges in m.get('ranges') or () for lo, hi in ranges)
+
+
 def slot_rows(view):
     """Строки слотов из состояния забега: в каждом слоте — то, что в нём носят сейчас (рюкзака нет)."""
     return [r for r in view.get('holders') or [] if r.get('slot')]
@@ -1103,7 +1165,10 @@ def slot_rows(view):
 def base_row(lad, goals, item):
     """Что план говорит о базе предмета item слоту с лесенкой баз lad (строка слота «Игры»: chain, have, bag): now — ступень,
     на которой герой, new — какая база у предмета, to — её цель, delta — выше она надетой (1), ниже (-1) или 0. goals — цели
-    плана списком или по id. None — лесенки у слота нет. Одно место для окна (compare) и строки «под крафт» (Desk.for_white)."""
+    плана списком или по id. None — лесенки у слота нет. Одно место для окна (compare) и строки «под крафт» (Desk.for_white).
+    wish — между предметами только ступени с уникальным предметом или «любым»: ни базы, ни класса, которые нужны билду, там нет, и
+    такая ступень решает, пока итог героя не говорит обратного (herostats.outdone). Уникальный, чьё умение план развивает (у цели
+    умения есть что-то от автора: granted), билду нужен сам — другого такого умения не дадут."""
     if not lad or not lad.get('chain'):
         return None
     import gamedata
@@ -1122,10 +1187,15 @@ def base_row(lad, goals, item):
     new_i = named[-1] if named else (anys[-1] if anys else None)
     ahead = [goal_by_id.get(gid) or {} for gid in chain[max(now_i, -1 if new_i is None else new_i) + 1:]]
     made = [g for g in ahead if slotwear.forges(g, item)]
+    lo, hi = sorted((now_i, now_i if new_i is None else new_i))
+    steps = [goal_by_id.get(gid) or {} for gid in chain[lo + 1:hi + 1]]
+    vital = {en for g in goal_by_id.values() if g.get('grantUniques') and not g.get('grantBases') and not (g.get('given') or {}).get('auto')
+             for en in g['grantUniques']} if any(g.get('unique') for g in steps) else ()
     return {'chain': chain, 'now': held['title'] if held else None,
             'new': goal_by_id[chain[new_i]].get('title') if new_i is not None else gamedata.item_words(_CAT, item)[1],
             'to': chain[new_i] if new_i is not None else None,
             'delta': _sign(new_i - now_i) if new_i is not None and now_i >= 0 else 0,
+            'wish': all(g.get('any') or g.get('unique') and g['unique'] not in vital for g in steps),
             # базы в плане названы (самострелы по именам), а не «любая вещь»: тогда о базе есть
             # что сказать — она лучше, хуже или её в плане нет вовсе (to пусто)
             'named': any(not (goal_by_id.get(gid) or {}).get('any') for gid in chain),
@@ -1178,7 +1248,7 @@ def compare(plan, view, item, fit=None):
     names = {item.get('cls_id'), item.get('cls')} - {None} if by_id else {item.get('cls')}
     slots = [s for s in plan.get('slots') or [] if names & set(_classes(s))]
     if not slots:
-        out['note'] = tr('класс «%s» не из плана') % cls
+        out.update(note=tr('класс «%s» не из плана') % cls, alien=True)         # план такого не носит — предмет не нужен
         return out
     if not item.get('identified', True):
         out['note'] = tr('предмет не опознан')
@@ -1202,7 +1272,7 @@ def compare(plan, view, item, fit=None):
 
 def forge_answers(cp, worn):
     """Ответ окна о базе для рунной ковки (forge строки — compare). Продать её окно не советует: из неё куют базу плана — «ОСТАВИТЬ ·
-    база для рунной ковки · не лучше надетого» (почему её не поправить сферами — причина продать, и при «оставить» её нет). Надетое
+    база для рунной ковки · хуже на 8%» (почему её не поправить сферами — причина продать, и при «оставить» её нет). Надетое
     само на такой базе — куют его, вторая не лучше его не нужна: ответ прежний. «Надеть», «оставить», «попробовать» остаются, их
     причина начинается с того же: кто этот предмет для плана. worn — память надетого (_copy_rows)."""
     for row in cp.get('rows') or ():
@@ -1214,7 +1284,7 @@ def forge_answers(cp, worn):
             if slotwear.forges(base, (worn.get(row.get('key')) or {}).get('item') or {}):
                 continue
             # «на этом слоте ничего не ищем» — о свойствах, а базу план здесь ищет
-            why = [] if ans.get('why') == tr('на этом слоте ничего не ищем') else [tr('не лучше надетого')]
+            why = [ans['said']] if ans.get('said') and ans.get('why') != tr('на этом слоте ничего не ищем') else []
             ans['kind'] = 'keep'
         ans['why'] = i18n.join(' · ', [base['forge']] + why)
 

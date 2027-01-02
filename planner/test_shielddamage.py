@@ -22,6 +22,7 @@ sys.path.insert(0, HERE)
 import gamedata  # noqa: E402
 import herodamage  # noqa: E402
 import heroinput  # noqa: E402
+import invest  # noqa: E402
 import itemcopy  # noqa: E402
 import pinned  # noqa: E402
 import test_invest as ti  # noqa: E402
@@ -104,11 +105,15 @@ class HeroTest(ti.HeroCase):
         self.assertAlmostEqual(h.damage({off: self.item(40, 34)}) / bare, 1.0, places=6)
 
     def test_quality_of_the_shield_is_damage(self):
-        """Качество щита 0 → 20%: 100 + 100 станет 120 + 120, полных 75 — три вместо двух: 1,18 / 1,12 = на 5% больше урона."""
+        """Качество щита 0 → 20%: 100 + 100 станет 120 + 120, полных 75 — три вместо двух: 1,18 / 1,12 = на 5% больше урона. Словами строка
+        говорит итог героя, а под ним — из чего он: по 30 уклонения и брони к его 150."""
         self.dressed(100, 100)
+        h, view = self.hero()
+        places = invest.Invest(h, ti.resource(self.cat, "Armourer's Scrap"), view).answer()['opts']
+        self.assertAlmostEqual(next(o for o in places if o['slot'] == 'offhand')['mid']['damage'], 1.18 / 1.12, places=6)
         row = next(r for r in self.ask("Armourer's Scrap")['rows'] if r['sub'] == 'Вторая рука')
-        self.assertEqual(row['note'], 'качество 0 → 20%')
-        self.assertIn('урон +5%', row['value'])
+        self.assertEqual((row['note'], row['value']), ('качество 0 → 20%', 'урон +5% · выживаемость +4%'))
+        self.assertEqual({x.split()[0] for x in str(row['line']).split(' · ')}, {'уклонение', 'броня'})
 
 
 if __name__ == '__main__':

@@ -558,7 +558,7 @@ class ProgramTest(unittest.TestCase):
                 pass
         app = types.SimpleNamespace(base_catalog={}, _bump=None, plancat_check=None, cond=threading.Condition())
         fakes = [mock.patch.dict(sys.modules, {'webview': view, 'overlay': None, 'server': types.SimpleNamespace(
-                     prepare=lambda args: (app, None, EDITOR), serve=lambda *a: None)}),
+                     prepare=lambda args: (setattr(self, 'args', args), (app, None, EDITOR))[1], serve=lambda *a: None)}),
                  mock.patch.object(sys, 'frozen', True, create=True), mock.patch.object(desktop.update, 'Updater', Updater),
                  mock.patch.object(desktop.update, 'hold_app_mutex', lambda: None), mock.patch.object(desktop, 'webview2', lambda: '1'),
                  mock.patch.object(desktop, 'first_instance', lambda data: True), mock.patch.object(desktop, 'seed_plans', lambda *a, **k: []),
@@ -582,6 +582,7 @@ class ProgramTest(unittest.TestCase):
     def test_the_window_asks_before_it_closes(self):
         win, made = self.run_program()
         self.assertEqual(win.native.browser.url, EDITOR)
+        self.assertEqual(self.args[self.args.index('--count') + 1], str(desktop.BUNDLE / 'pob'))        # счёт урона — из папки программы
         self.assertFalse(win.close())                       # редактор: окно ждёт решения страницы
         guard = made['free'].__self__
         self.assertIsInstance(guard, desktop.CloseGuard)

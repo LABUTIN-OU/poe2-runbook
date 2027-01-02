@@ -1,0 +1,183 @@
+{
+ "format": 1,
+ "game": "1.0.1.2.2",
+ "bundle": "precursorcentipede2",
+ "pages": [
+  "precursor-extractor"
+ ],
+ "accepted": {
+  "date": "2026-12-31",
+  "game": "1.0.1.2.2"
+ },
+ "frame": {
+  "side": 480,
+  "bg": "#1b1e21",
+  "glow": {
+   "rgb": [
+    127,
+    178,
+    255
+   ],
+   "alpha": 0.07,
+   "to": 0.8
+  }
+ },
+ "files": {
+  "av1": "{file}.av1.mp4",
+  "h264": "{file}.h264.mp4"
+ },
+ "stances": [
+  {
+   "key": "main",
+   "names": {
+    "ru": "",
+    "en": "",
+    "de": "",
+    "es": "",
+    "fr": "",
+    "pt": "",
+    "ja": "",
+    "ko": "",
+    "th": "",
+    "tr": ""
+   }
+  }
+ ],
+ "hits": {
+  "cyclone-arc": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-idle_relaxed_01",
+     "len": 5.667,
+     "hits": [
+      1.6,
+      1.75,
+      1.9,
+      2.05,
+      2.2,
+      2.35,
+      2.5,
+      2.65,
+      2.8,
+      2.95,
+      3.1,
+      3.25,
+      3.4
+     ]
+    }
+   ]
+  },
+  "lightning-combo": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-idle_relaxed_02",
+     "len": 4.067,
+     "hits": [
+      1.138,
+      1.825,
+      3.253
+     ]
+    },
+    {
+     "stance": "main",
+     "file": "main-idle_relaxed_03",
+     "len": 4.067,
+     "hits": [
+      1.138,
+      1.825,
+      3.243
+     ]
+    }
+   ]
+  },
+  "lightning-cyclone": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-idle_relaxed_01",
+     "len": 5.667,
+     "hits": [
+      1.556,
+      2.266,
+      2.77,
+      3.112
+     ]
+    }
+   ]
+  },
+  "lightning-explosion": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-idle_relaxed_02",
+     "len": 4.067,
+     "hits": [
+      3.34
+     ]
+    },
+    {
+     "stance": "main",
+     "file": "main-idle_relaxed_03",
+     "len": 4.067,
+     "hits": [
+      3.306
+     ]
+    }
+   ]
+  },
+  "lightning-proj": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-storm_ball_01",
+     "len": 2.467,
+     "hits": [
+      0.885
+     ]
+    },
+    {
+     "stance": "main",
+     "file": "main-storm_ball_02",
+     "len": 2.467,
+     "hits": [
+      0.885
+     ]
+    }
+   ]
+  },
+  "melee-at-animation-speed-lightning": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-attack_01",
+     "len": 1.333,
+     "hits": [
+      0.62
+     ]
+    },
+    {
+     "stance": "main",
+     "file": "main-attack_02",
+     "len": 1.433,
+     "hits": [
+      0.688
+     ]
+    }
+   ]
+  },
+  "orb-of-storms": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-idle_relaxed_01",
+     "len": 5.667,
+     "hits": [
+      1.699
+     ]
+    }
+   ]
+  }
+ }
+}

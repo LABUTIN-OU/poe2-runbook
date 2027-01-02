@@ -95,7 +95,7 @@ def murmur64a(data, seed=0x1337B33F):
 
 
 def path_hash(path):
-    return murmur64a(path.replace('\\', '/').lower().encode('utf-8'))
+    return murmur64a(path.replace('\\', '/').replace('//', '/').lower().encode('utf-8'))      # в файлах игры бывает и «graphs//имя»
 
 
 def read_index(raw):

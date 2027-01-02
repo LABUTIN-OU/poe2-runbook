@@ -313,9 +313,6 @@
   "zarokh": [
    "zarokh"
   ],
-  "geonor-the-putrid-wolf": [
-   "geonor-the-putrid-wolf"
-  ],
   "iktab": [
    "iktab"
   ],
@@ -685,9 +682,6 @@
   "count-geonor-map": [
    "count-geonor-map"
   ],
-  "geonor": [
-   "geonor"
-  ],
   "manoki": [
    "manoki"
   ],
@@ -881,5 +875,17 @@
  "none": {
   "mad-butcher": "Mad Butcher: no id of the game",
   "atziri": "Atziri, the Red Queen: модель почти без одежды: на открытый сайт — только по слову автора"
+ },
+ "phases": {
+  "count-geonor": [
+   "count-geonor",
+   "count-geonor-phase-2",
+   "count-geonor-phase-3"
+  ],
+  "count-geonor-map": [
+   "count-geonor-map",
+   "count-geonor-map-phase-2",
+   "count-geonor-map-phase-3"
+  ]
  }
 }

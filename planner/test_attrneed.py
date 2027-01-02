@@ -593,22 +593,19 @@ class ServerTest(unittest.TestCase):
         self.assertIn('hero', kinds)                          # класс героя в учебном билде не назван
         # то же самое отвечает запрос проверки без правок
         self.assertEqual(self.app.check_build({}), view['findings'])
-        # вместе с замечаниями страница получает, какие статы на каком этапе редкие: {этап: {стат: [слоты]}}
-        self.assertEqual(sorted(view['rare']), sorted(st['id'] for st in self.app.plan['stages']))
-        slots = {s['name'] for s in self.app.plan['slots']}
-        for per in view['rare'].values():
-            for sid, where in per.items():
-                self.assertIn(sid, self.app.catalog['stats']['stats'])
-                # слоты — места игры; у места с несколькими классами к названию добавлен класс («Оружие (скипетры)»)
-                self.assertTrue(where and {w.split(' (')[0] for w in where} <= slots, (sid, where))
+        # вместе с замечаниями страница получает, что на каком месте в какой период бывает: {этап: {periods: {«место|шаг»: …}}}
+        self.assertEqual(sorted(view['stageView']), sorted(st['id'] for st in self.app.plan['stages']))
+        slots = {s['id'] for s in self.app.plan['slots']}
+        for per in view['stageView'].values():
+            self.assertEqual({k.split('|')[0] for k in per['periods']}, slots)
+            self.assertLessEqual({sid for x in per['periods'].values() for sid in x['carry']}, set(self.app.catalog['stats']['stats']))
         # и атрибуты героя с каждой версией дерева (без вещей) — для вкладки «Дерево»
         self.assertEqual(sorted(view['treeAttrs']), sorted(ph['id'] for ph in self.app.plan['tree']['phases']))
         for per in view['treeAttrs'].values():
             self.assertEqual(sorted(per['total']), ['dex', 'int', 'str'])
-        # и пределы статов по этапам и цена духа умений (limits.py, задание 2), и что игра пускает в руки по этому плану (places)
-        self.assertEqual(self.app.check_page({}), {'findings': view['findings'], 'rare': view['rare'], 'treeAttrs': view['treeAttrs'],
-                                                   'stageView': view['stageView'], 'stageLimits': view['stageLimits'],
-                                                   'skillSpirit': view['skillSpirit'], 'granted': view['granted'], 'hands': view['hands']})
+        # и цена духа умений (limits.py, задание 2), и что игра пускает в руки по этому плану (places)
+        self.assertEqual(self.app.check_page({}), {'findings': view['findings'], 'treeAttrs': view['treeAttrs'],
+                                                   'stageView': view['stageView'], 'skillSpirit': view['skillSpirit'], 'granted': view['granted'], 'hands': view['hands']})
         # правка страницы, ещё не записанная: назван класс — замечания о герое нет; файл не тронут
         before = self.build.read_bytes()
         found = self.app.check_build({'hero': {'class': 'Sorceress'}})
@@ -629,8 +626,7 @@ class ServerTest(unittest.TestCase):
         # правка предмета меняет ответ: в оружии план хочет жезл — статы скипетра оружие больше не несёт (слоты — места
         # игры, что в них носят, говорят их предметы)
         wand = json.loads(tb.GOALS_BUILD)['goals'] + [{'id': 'weapon-wands', 'slot': 'weapon', 'title': 'Жезлы (Wand)'}]
-        after = self.app.check_page({'goals': wand})['rare']
-        self.assertNotEqual(after, view['rare'])
+        self.assertNotEqual(self.app.check_page({'goals': wand})['stageView'], view['stageView'])
         self.assertEqual(self.build.read_bytes(), before)
         # предмет с умением: пока он на странице, ответ его называет; «Отменить правки» — запрос без правок, и умения опять такие,
         # какими записаны (до 23.12.2026 о них в этом ответе не было ни слова, и на «Умениях» оставалось умение отменённого)

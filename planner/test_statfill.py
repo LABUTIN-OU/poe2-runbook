@@ -530,7 +530,8 @@ class GoalTest(unittest.TestCase):
                 app.attach_run()
             if not app.catalog or 'spell_damage' not in ((app.catalog.get('stats') or {}).get('stats') or {}):
                 self.skipTest('каталог данных игры не собран')
-            fill = {'chaos_damage': '', 'spell_damage': '', 'spell_skill_gem_level': '+'}
+            # отклонение урона — в таблице у любого плана: выживаемость героя меряют и им
+            fill = {'base_deflection_rating_of_evasion_rating': '', 'chaos_damage': '', 'spell_damage': '', 'spell_skill_gem_level': '+'}
             self.assertEqual(app.plan.get('statFill'), fill)
             # «Крафт» получает тот же список: по нему ряды окна сравнения на «Верстаке» ставят значение на место «#»
             self.assertEqual(app.craft_view('ru')['statFill'], fill)
@@ -561,6 +562,87 @@ class GoalTest(unittest.TestCase):
                     walk(v)
         walk(view)
         return out
+
+
+@unittest.skipUnless((REAL / 'current.txt').is_file(), 'каталог данных игры не собран')
+class NotCountedTest(unittest.TestCase):
+    """«не в счёт» под окном F2: стат, что зовётся строкой игры, — самой строкой предмета, число в ней на своём месте, и справа его нет;
+    на обоих предметах — одной строкой «8 → 12%», справа разница."""
+    MANA, CHAOS, MORE = '%s%% повышение скорости регенерации маны', '%s%% увеличение урона хаосом', 'На %s%% больше урона от чар'
+    GEMS, HIT, LUCKY = '+%s к уровню всех камней умений чар', 'Добавляет от %s до %s физического урона к атакам', 'Физический урон от ударов удачлив'
+    PROPS = ('mana_regeneration_rate', 'chaos_damage', 'spell_skill_gem_level', 'physical_damage_is_lucky', 'foci_mod_all_spell_damage_final',
+             'attack_minimum_added_physical_damage_attack_maximum_added_physical_damage', 'base_resist_all_elements')
+
+    def setUp(self):
+        import server
+        import test_server
+        self.ts, tmp = test_server, tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        (root / 'Client.txt').write_text(test_server.LOG, encoding='utf-8')
+        # свойства ищет оружие, у кольца их в списке нет
+        stage = {'id': 'start', 'name': 'Старт', 'stats': ['res_fire'], 'slotStats': {'weapon': {'order': [], 'sum': list(self.PROPS), 'tie': []}}}
+        plan = dict(test_server.PLAN, slots=test_server.PLAN['slots'] + [{'id': 'ring', 'name': 'Кольцо', 'classes': ['Ring'], 'gear': 'Ring'}],
+                    stages=[stage])
+        (root / 'plan.json').write_text(json.dumps(plan, ensure_ascii=False), encoding='utf-8')
+        self.app, self.at = server.App(root / 'Client.txt', root / 'plan.json', root / 'runs'), 0.0
+        with self.app.cond:
+            self.app.load_plan()
+            self.app.poll_log(initial=True)
+            self.app.attach_run()
+
+    def ring(self, *lines):
+        return self.ts.ring_item('Кольцо', *(('Префикс "Проба" (Уровень: 1)', x) for x in lines))
+
+    def offs(self, worn, found, lang='ru'):
+        """Строки под окном, когда надето кольцо со строками worn, а найдено — с found: [(слова, число справа)]."""
+        for k, lines in enumerate((worn, found)):
+            self.at += 10.0
+            self.assertTrue(self.app.take_copy(self.ring(*lines).replace('Кольцо\n', 'Находка\n' if k else 'Кольцо\n'), ts=self.at))
+            if not k:
+                self.assertTrue(self.app.wear({'row': 'slot:ring:'}))
+        row = json.loads(self.app.view_json(lang))['copy']['rows'][0]
+        return [(o['text'], '%+g%s' % (o['diff'], o['unit']) if o['kind'] == 'stat' else '') for o in row['answer']['offs']]
+
+    def test_the_number_of_the_item(self):
+        """Строка только на найденном — «не в счёт», только на надетом — «уйдёт»: число в самой строке, справа его нет."""
+        plain = '+5(5-10) к меткости'
+        for line, said in ((self.MANA % '12(10-13)', self.MANA % 12), (self.GEMS % 1, self.GEMS % 1), (self.HIT % ('2(1-3)', '5(4-6)'), self.HIT % (2, 5)),
+                           (self.LUCKY, self.LUCKY), (self.MORE % '30(27-31)', self.MORE % 30)):
+            self.assertEqual(self.offs((plain,), (plain, line)), [('не в счёт: ' + said, '')], line)
+            self.assertEqual(self.offs((plain, line), (plain,)), [('уйдёт: ' + said, '')], line)
+
+    def test_on_both_items(self):
+        """Строка на обоих — одна, с обоими числами, справа разница; знак у чисел — как в строке игры. Двух чисел в строке («от # до #»)
+        так не записать — строками обоих предметов."""
+        self.assertEqual(self.offs((self.MANA % 8,), (self.MANA % 12,)), [('не в счёт: ' + self.MANA % '8 → 12', '+4%')])
+        self.assertEqual(self.offs((self.CHAOS % 12,), (self.CHAOS % 7,)), [('не в счёт: ' + self.CHAOS % '12 → 7', '-5%')])
+        self.assertEqual(self.offs((self.MORE % 20,), (self.MORE % 30,)), [('не в счёт: ' + self.MORE % '20 → 30', '+10%')])
+        self.assertEqual(self.offs((self.GEMS % 1,), (self.GEMS % 3,)), [('не в счёт: +1 → +3 к уровню всех камней умений чар', '+2')])
+        self.assertEqual(self.offs((self.HIT % (1, 4),), (self.HIT % (2, 5),)),
+                         [('не в счёт: ' + self.HIT % (2, 5), ''), ('уйдёт: ' + self.HIT % (1, 4), '')])
+        self.assertEqual(self.offs((self.MANA % 12,), (self.MANA % 12,)), [])
+
+    def test_a_line_another_stat_counts(self):
+        """Свойство «#% к сопротивлению всем стихиям» ищет оружие, а на кольце ту же строку считают сами сопротивления: этап просит одно
+        огню, оно в строках о герое. Второй раз, самой собой, она под окном не стоит."""
+        got = self.offs(('+5 к меткости',), ('+5 к меткости', '+12% к сопротивлению всем стихиям'))
+        self.assertEqual([x for x in got if 'стихиям' in x[0]], [])
+
+    def test_a_higher_cap(self):
+        """«+3% к максимальному сопротивлению холоду» — прибавка к пределу, до которого герою далеко: строка предмета целиком, а не
+        «сопротивление холоду, +3%», и раз — хоть она и о трёх пределах. Сопротивление огню этап просит, и предел — в его строке."""
+        plain, cold, all3 = '+5 к меткости', '+%d%% к максимальному сопротивлению холоду', '+%d%% к максимуму всех сопротивлений'
+        self.assertEqual(self.offs((plain,), (plain, cold % 3)), [('не в счёт: ' + cold % 3, '')])
+        self.assertEqual(self.offs((cold % 1,), (cold % 3,)), [('не в счёт: ' + cold % 3, ''), ('уйдёт: ' + cold % 1, '')])
+        self.assertEqual(self.offs((cold % 3,), (cold % 3,)), [])
+        self.assertEqual(self.offs((plain,), (plain, all3 % 1)), [])
+
+    def test_every_language_of_the_page(self):
+        """Места числа «#» нет ни на одном языке страницы."""
+        for lang in (x['code'] for x in i18n.languages()):
+            got = self.offs((self.CHAOS % 9, self.MANA % 8), (self.GEMS % 1, self.MANA % 12), lang)
+            self.assertEqual((len(got), [x for x in got if '#' in x[0]], [n for _t, n in got if n]), (3, [], ['+4%']), lang)
 
 
 if __name__ == '__main__':

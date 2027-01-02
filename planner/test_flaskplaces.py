@@ -585,7 +585,7 @@ class FileVersionTest(unittest.TestCase):
         self.assertEqual(planlib.file_version(json.dumps(with_list), ready=frozenset({'res_fire'})), 8)
         with_stat = dict(base, stages=[dict(base['stages'][0], stats={'order': [], 'sum': ['charm_slots'], 'tie': []})])
         self.assertEqual(planlib.file_version(json.dumps(with_stat), ready=frozenset({'res_fire'})), 8)
-        self.assertEqual(planlib.NEWEST, 9)     # 9 — место «Монеты» (работа «Монеты Просперо»)
+        self.assertEqual(planlib.NEWEST, 11)    # 11 — цель-самоцвет (test_jewelgoal); 10 — раздел «Ищем» (test_seek); 9 — место «Монеты» (работа «Монеты Просперо»)
 
 
 LOG = [
@@ -721,9 +721,9 @@ class AppFlaskTest(unittest.TestCase):
         self.assertEqual([(t['n'], bool(t['item']), t['open']) for t in v['charms']['tiles']],
                          [(1, True, True), (2, False, False), (3, False, False)])
         self.assertIn('пояс с 2 ячейками', v['charms']['tiles'][1]['why'])
-        # такой же базы слабее — «НЕ ЛУЧШЕ · такой же в ячейке 1 лучше»
+        # такой же базы слабее — «НЕ НУЖНО · такой же в ячейке 1 лучше»
         cp = self.copy(app, THAWING_98, 300.0)
-        self.assertEqual((cp['answer']['kind'], cp['answer']['why']), ('notbetter', 'такой же в ячейке 1 лучше'))
+        self.assertEqual((cp['answer']['kind'], cp['answer']['why']), ('sell', 'такой же в ячейке 1 лучше'))
         # ячейки заняты оберегами плана, срок этого не раньше — «ПОЗЖЕ», F2 тусклая, «вместо» — самый поздний по сроку
         cp = self.copy(app, SILVER, 400.0)
         self.assertEqual(cp['answer']['kind'], 'later')
@@ -784,7 +784,7 @@ class AppFlaskTest(unittest.TestCase):
                         self.assertTrue(app.wear({'forget': k}))
             for i, text in enumerate(pair):
                 cp = self.copy(app, text, ts + 100 * (i + 1))
-                self.assertEqual((cp['pick'], cp['answer']['kind']), ('charm:%d' % (i + 1), 'notbetter'))     # в плане такого нет
+                self.assertEqual((cp['pick'], cp['answer']['kind']), ('charm:%d' % (i + 1), 'wear'))     # в плане такого нет, а ячейка пуста
                 self.assertTrue(self.wear(app))
             cp = self.copy(app, THAWING_160, ts + 500)
             rows = {r['row']: r['verdict'] for r in cp['rows']}
@@ -821,16 +821,16 @@ class AppFlaskTest(unittest.TestCase):
     def test_goal_closed_by_the_other_cell(self):
         """Цель «Тающий оберег» закрыл оберег в ячейке 1: второму такому ячейка 2 не «не из плана» и не «нужен раньше» — плану
         он не нужен. То же правило, что у монет (test_coins)."""
-        ruby, same = self.ruby, ('notbetter', 'такой же в ячейке 1 лучше')
+        ruby, same = self.ruby, ('sell', 'такой же в ячейке 1 лучше')
         # слабее надетого: в ячейке 2 — не из плана, потом — оберег плана к шагу позже
         for second in (ruby(THAWING_98), STONE):
             self.assertEqual(self.answers(None, THAWING_160, second, THAWING_98), ({1: same, 2: same}, 'charm:1'))
         # лучше надетого: его ячейка — «лучше надетого»; рядом с оберегом не из плана — мера списка, оберег плана не вытесняет
-        better, worse = ('wear', 'лучше надетого'), ('notbetter', 'не лучше надетого')
+        better, worse = ('wear', 'лучше надетого'), ('sell', 'хуже надетого')
         self.assertEqual(self.answers(None, THAWING_98, ruby(THAWING_98), THAWING_160), ({1: better, 2: better}, 'charm:1'))
         self.assertEqual(self.answers(None, THAWING_98, ruby(THAWING_160), THAWING_160), ({1: better, 2: worse}, 'charm:1'))
         self.assertEqual(self.answers(None, THAWING_98, STONE, THAWING_160),
-                         ({1: better, 2: ('later', 'пустой ячейки нет')}, 'charm:1'))
+                         ({1: better, 2: ('sell', 'пустой ячейки нет')}, 'charm:1'))       # и ничто её не откроет: ждать нечего
         # в пустую ячейку второй такой же — по-прежнему «надеть»
         self.assertEqual(self.answers(None, THAWING_160, None, THAWING_98),
                          ({1: same, 2: ('wear', 'в пустую ячейку 2')}, 'charm:1'))
@@ -842,10 +842,10 @@ class AppFlaskTest(unittest.TestCase):
         got, pick = self.answers(group, SILVER, ruby(THAWING_98), THAWING_160)
         self.assertEqual((pick, got[2]), ('charm:2', ('wear', 'лучше надетого')))
         got, pick = self.answers(group, SILVER, ruby(THAWING_160), THAWING_98)
-        self.assertEqual((pick, got[2]), ('charm:2', ('notbetter', 'не лучше надетого')))
+        self.assertEqual((pick, got[2]), ('charm:2', ('sell', 'хуже надетого')))
         both = group + [('g-thaw', 'Тающий оберег (Thawing Charm)', 'grelwood')]
         got, pick = self.answers(both, SILVER, THAWING_98, ruby(THAWING_160))
-        self.assertEqual(got, {n: ('later', 'пустой ячейки нет') for n in (1, 2)})
+        self.assertEqual(got, {n: ('sell', 'пустой ячейки нет') for n in (1, 2)})
 
     def test_group_goal_and_named_charm_on_the_page(self):
         """Пункт 4 на программе: цель «Обереги (Charm)» к «Клирфелл» и «Тающий оберег» к «Грельвуд», надеты Тающий (ячейка 1)
@@ -903,8 +903,8 @@ class AppFlaskTest(unittest.TestCase):
 
     def window_counts(self, app, cls, zone, hero, ts=1000.0, slot=None):
         """Одна мера с окном: базы класса cls, что падают сейчас и надеваются, на белую копию которых окно отвечает
-        «НАДЕТЬ» или «ОСТАВИТЬ · как база: …», — {английское имя базы}; said — что окно сказало про каждую: (вид ответа,
-        причина). «ОСТАВИТЬ · как база» — ровно тогда, когда сравнение считает «как база — лучше» (basis). slot — о каком месте
+        «НАДЕТЬ» или «ПОЗЖЕ · ждёт свойства · как база: …», — {английское имя базы}; said — что окно сказало про каждую: (вид ответа,
+        причина). «Как база» — ровно тогда, когда сравнение считает «как база — лучше» (basis). slot — о каком месте
         спросить; без него — о том, что окно выбрало само."""
         got, said = set(), {}
         for bid, b in sorted(app.catalog['bases'].items(), key=lambda kv: kv[1].get('level') or 1):
@@ -918,7 +918,7 @@ class AppFlaskTest(unittest.TestCase):
             answer = row['answer'] if slot else cp['answer']
             kind, why = answer['kind'], answer.get('why') or ''
             said[b['name']] = (kind, why)
-            by_base = kind == 'keep' and why.startswith('как база:')
+            by_base = kind == 'keep' and why.startswith('ждёт свойства · как база:')
             self.assertEqual(by_base, kind != 'wear' and (row.get('st') or {}).get('basis') == 'better', (b['name'], kind, why))
             if kind == 'wear' or by_base:
                 got.add(b['name'])
@@ -952,24 +952,24 @@ class AppFlaskTest(unittest.TestCase):
                 if best:
                     self.assertIn(best, got, said)
                     if said[best][0] == 'keep':           # та же строка, что у плитки
-                        self.assertEqual(said[best][1], lag['best']['sub'])
-                # «ОСТАВИТЬ · как база» — числа баз белыми: надетой и найденной
+                        self.assertEqual(said[best][1], 'ждёт свойства · ' + lag['best']['sub'])
+                # «ждёт свойства · как база» — числа баз белыми: надетой и найденной
                 rec = lambda en: flasks.of_base(cat, flasks.find_base(cat, en))['recover']   # noqa: E731
                 for name in got:
                     if said[name][0] == 'keep':
-                        self.assertEqual(said[name][1], 'как база: восстановление здоровья %d → %d' % (rec(worn), rec(name)))
+                        self.assertEqual(said[name][1], 'ждёт свойства · как база: восстановление здоровья %d → %d' % (rec(worn), rec(name)))
 
     def test_sheet6_window_keep_by_base_level(self):
         """Окно по базе, а надеть пока нельзя: герой 49 уровня, зона 52, надет «Громадный» +50% (1065); белый «Возвышенный»
-        (840, уровень 50): не лучше надетого, но лучше базой — «ОСТАВИТЬ · как база: восстановление здоровья 710 → 840 ·
-        надеть пока нельзя». Плитка его не считает (герою ещё не надеть): серым «позже · Возвышенный · с 50 уровня»."""
+        (840, уровень 50): не лучше надетого, но лучше базой — «ПОЗЖЕ · с 50 уровня героя, ждёт свойства · как база:
+        восстановление здоровья 710 → 840». Плитка его не считает (герою ещё не надеть): серым «позже · Возвышенный · с 50 уровня»."""
         app = self.case_app(0, 'Gargantuan Life Flask', 50, 52, hero=49)
         lag = self.lag(app)
         self.assertEqual((lag['n'], lag['best'], lag['later']), (0, None, {
             'title': 'Возвышенный флакон жизни (Transcendent Life Flask)', 'since': 'с 50 уровня'}))
         cp = self.copy(app, white_copy(app.catalog, 'Transcendent Life Flask'), 200.0)
         self.assertEqual((cp['answer']['kind'], cp['answer']['why']),
-                         ('keep', 'как база: восстановление здоровья 710 → 840 · надеть пока нельзя'))
+                         ('keep', 'с 50 уровня героя, ждёт свойства · как база: восстановление здоровья 710 → 840'))
 
     def test_sheet6_lagging_flask(self):
         """Лист 6: надет белый «Малый флакон жизни», зоны героя до 2 — падают базы до 4: «Средний» лучше — отстаёт на 1;
@@ -1003,7 +1003,7 @@ class AppFlaskTest(unittest.TestCase):
     def test_sheet6_later_unique_and_no_list(self):
         """Надет «Громадный» с 50% (1065), зоны до 2: в счёт нечего — ни строки «лучше», ни полосок; «позже» — «Возвышенный»
         (как база 710 → 840), с зоны 48. Надет уникальный флакон — напоминания нет: уникальный берут не за базу. У «Флакона
-        маны» своего списка нет — напоминания нет. «Бледный флакон» — база уникального, не в счёт."""
+        маны» своего списка нет — меряет обычный (with_usual): «позже» есть и у него. «Бледный флакон» — база уникального, не в счёт."""
         app = self.start()
         self.copy(app, LIFE_50, 100.0)
         self.assertTrue(self.wear(app))
@@ -1017,10 +1017,11 @@ class AppFlaskTest(unittest.TestCase):
         # «как база» против уникального сравнение не считает (у уникального нет ступени вложенного, herostats.INVESTED),
         # и ответ окна уникальный надетый исключает сам — как плитка
         cp = self.copy(app, white_copy(app.catalog, 'Transcendent Life Flask'), 160.0)
-        self.assertEqual((cp['answer']['kind'], cp['answer']['why']), ('notbetter', 'хуже надетого'))
+        self.assertEqual((cp['answer']['kind'], cp['answer']['why']), ('sell', 'хуже надетого'))
         self.copy(app, MANA_60, 200.0)
         self.assertTrue(self.wear(app))
-        self.assertIsNone(self.lag(app, 'flask-mana'))
+        self.assertEqual(self.lag(app, 'flask-mana'), {'n': 0, 'best': None, 'later': {
+            'title': 'Возвышенный флакон маны (Transcendent Mana Flask)', 'since': 'с зоны 48'}})
         self.assertTrue(flaskplaces.is_unique_base('Flasks/FourFlaskManaUnique1'))
         self.assertFalse(flaskplaces.is_unique_base('Flasks/FourFlaskMana9'))
 
@@ -1074,13 +1075,13 @@ class AppFlaskTest(unittest.TestCase):
         for slot, ts in zip(flaskplaces.FLASKS, (1000.0, 2000.0)):
             got, said = self.window_counts(app, 'LifeFlask', 42, 90, ts, slot)
             self.assertEqual((got, said['Gargantuan Life Flask'][1]),
-                             ({'Gargantuan Life Flask'}, 'как база: восстановление здоровья 450 → 710' if slot == 'flask-life' else 'лучше надетого'), (slot, said))
+                             ({'Gargantuan Life Flask'}, 'ждёт свойства · как база: восстановление здоровья 450 → 710' if slot == 'flask-life' else 'лучше надетого'), (slot, said))
         # флакон маны в место маны — по списку самого места: его там и ждёт план
         cp = self.copy(app, white_copy(cat, 'Gargantuan Mana Flask'), 3000.0)
-        self.assertEqual({r['slot']: r['answer']['kind'] for r in cp['rows']}, {'flask-life': 'notbetter', 'flask-mana': 'wear'})
+        self.assertEqual({r['slot']: r['answer']['kind'] for r in cp['rows']}, {'flask-life': 'sell', 'flask-mana': 'wear'})
 
     def test_a_mana_flask_in_the_life_place(self):
-        """То же наоборот: флакон маны в месте жизни. У места маны своего списка нет — сказать о нём нечего, как и без пояса."""
+        """То же наоборот: флакон маны в месте жизни. У места маны своего списка нет — его меряет обычный (with_usual)."""
         app = self.gate_app({'flask-life': 'flask_life', 'flask-mana': 'flask_mana'}, zone=32)
         cat = app.catalog
         self.put(app, white_copy(cat, 'Grand Mana Flask'), 'flask-life', 100.0)
@@ -1092,7 +1093,7 @@ class AppFlaskTest(unittest.TestCase):
         self.runs = Path(self.tmp.name) / 'runs-2'
         app = self.gate_app({'flask-life': 'flask_life'}, zone=32)
         self.put(app, white_copy(cat, 'Grand Mana Flask'), 'flask-mana', 100.0)
-        self.assertIsNone(self.lag(app, 'flask-mana'))
+        self.assertEqual(self.lag(app, 'flask-mana')['best']['title'], gamedata.base_title(cat, 'Colossal Mana Flask'))
         # а флакон жизни в месте маны меряет список флаконов жизни: он в плане есть
         self.put(app, white_copy(cat, 'Grand Life Flask'), 'flask-mana', 200.0)
         self.assertEqual(self.lag(app, 'flask-mana')['best']['title'], gamedata.base_title(cat, 'Colossal Life Flask'))
@@ -1112,13 +1113,30 @@ class AppFlaskTest(unittest.TestCase):
         self.put(app, flask, 'flask-life', 100.0)
         self.assertEqual([r['slot'] for r in self.copy(app, flask, 200.0)['rows']], ['flask-life'])
 
+    def fill(self, app):
+        """Занять обе ячейки пояса нужными оберегами: только с ними потеря ячейки решает слово (herostats.cells_told, слово автора 01.01.2027)."""
+        for n, text in enumerate((THAWING_160, SILVER)):
+            self.copy(app, text, 200.0 + 100 * n)
+            self.assertTrue(self.wear(app))
+        self.assertLessEqual({'charms/1', 'charms/2'}, set(app.run.worn))
+
     def test_a_belt_without_cells_always_gets_an_answer(self):
         """Надет пояс с огнём 23% и двумя ячейками оберегов, найден «Длинный ремень» с огнём 36% и без ячеек: окно ячейки
-        считает — «так же», продать. Крафт ячеек не знал, звал находку лучшей как есть, и путь без единого шага ронял счёт:
-        «Крафт не посчитан: 'act'», ответа в окне не было. «Верстак» говорит то же слово, что окно."""
+        считает — «так же», оставить. Крафт ячеек не знал, звал находку лучшей как есть, и путь без единого шага ронял счёт:
+        «Крафт не посчитан: 'act'», ответа в окне не было. «Верстак» говорит то же слово, что окно. Прочей защиты на надетом нет:
+        пояс ищет сопротивление, и броня с холодом шли бы в счёт вместе с ним (herostats.pool_rows)."""
+        plan = json.loads(self.plan.read_text(encoding='utf-8'))
+        plan['stages'][0]['slotStats']['belt'] = {'order': [], 'sum': ['res_fire', 'charm_slots'], 'tie': []}
+        self.plan.write_text(json.dumps(plan, ensure_ascii=False), encoding='utf-8')
         app = self.start()
-        self.copy(app, BELT_2, 100.0)
+        worn = BELT_2
+        for line in ('{ Префикс "Лакированный" (Уровень: 9) — Защита, Броня }\n+30(23-35) к броне\n',
+                     '{ Суффикс "йети" (Уровень: 5) — Стихийный, Холод, Сопротивление }\n+24(21-25)% к сопротивлению холоду\n'):
+            self.assertIn(line, worn)
+            worn = worn.replace(line, '')
+        self.copy(app, worn, 100.0)
         self.assertTrue(self.wear(app))
+        self.fill(app)
         said = io.StringIO()
         with contextlib.redirect_stdout(said):
             cp = self.copy(app, itemtext.Client(app.catalog, 'ru').item('Long Belt', 'rare', 'FireResistance'), 1000.0)
@@ -1135,9 +1153,9 @@ class AppFlaskTest(unittest.TestCase):
         parts[2] += '\n{ Собственное свойство — Оберег }\nИмеет %d(1-2) %s для оберегов' % (cells, 'ячейку' if cells == 1 else 'ячейки')
         return itemtext.SEP.join(parts).replace('Уровень предмета: 75', 'Уровень предмета: %d' % ilvl)
 
-    def belts(self, lst, worn=2, found=1, floor=None):
-        """Надет синий пояс с огнём 36% и worn ячейками, найден белый той же базы с found; lst — список слота пояса, floor —
-        порог автора на ячейках. (копия окна, Desk, счёт окна, место, найденный, надетый). Герой в зоне, где падают сферы под
+    def belts(self, lst, worn=2, found=1, floor=None, base='Linen Belt', kinds=('FireResistance',)):
+        """Надет синий пояс с огнём 36% (kinds) и worn ячейками, в них нужные обереги, найден белый той же базы (base) с found; lst — список слота
+        пояса, floor — порог автора на ячейках. (копия окна, Desk, счёт окна, место, найденный, надетый). Герой в зоне, где падают сферы под
         свойства этого уровня."""
         doc = json.loads(self.plan.read_text(encoding='utf-8'))
         doc['stages'][0]['slotStats']['belt'] = lst
@@ -1149,9 +1167,10 @@ class AppFlaskTest(unittest.TestCase):
             fh.write('2026/11/11 20:20:55 1 a [DEBUG Client 1] Generating level 60 area "G1_4" with seed 6\n'
                      '2026/11/11 20:20:56 1 a [INFO Client 1] [SCENE] Set Source [Грельвуд]\n')
         app = self.app = self.start()
-        self.copy(app, self.belt(app, 'magic', worn, 'FireResistance'), 100.0)
+        self.copy(app, self.belt(app, 'magic', worn, *kinds, base=base), 100.0)
         self.assertTrue(self.wear(app))
-        cp = self.copy(app, self.belt(app, 'normal', found), 1000.0)
+        self.fill(app)
+        cp = self.copy(app, self.belt(app, 'normal', found, base=base), 1000.0)
         with app.cond:
             app.view(bosses=False)
             d, key = app.desk_for('ru'), herostats.hero_keys(app._copy_ctx['ru']['plan'])['belt']
@@ -1169,7 +1188,7 @@ class AppFlaskTest(unittest.TestCase):
             page, 100, side, frozenset())]
         self.assertTrue(lines)
         self.assertFalse([m for m in lines if any(x[0] == 'charm_slots' or 'charm_slot' in str(m.get('id')).lower() for x in m['st'])])
-        found = d.for_found('belt', key, item, None, 'worse')
+        found = d.for_found('belt', key, item)
         self.assertEqual(craftpath.chance(found.core, 'belt', key, item, worn)['p'], 0.0)
         self.assertGreater(craftpath.chance(d.core, 'belt', key, item, worn)['p'], 0.0)
 
@@ -1178,7 +1197,7 @@ class AppFlaskTest(unittest.TestCase):
         сравнение, что шапка окна, а ячейка у предмета остаётся на каждом шаге."""
         _cp, d, ctx, key, item, worn = self.belts({'order': [], 'sum': ['charm_slots', 'life', 'res_fire', 'res_cold', 'res_lightning'],
                                                  'tie': []})
-        found = d.for_found('belt', key, item, None, 'worse')
+        found = d.for_found('belt', key, item)
         self.assertIsNot(found, d)
         seen = 0
         for t in craftpath.trace(found.core, 'belt', key, item, worn, runs=12):
@@ -1194,17 +1213,19 @@ class AppFlaskTest(unittest.TestCase):
 
     def test_the_search_line_is_about_a_belt_with_the_worn_cells(self):
         """«Поиск» зовёт пояс, где ячеек не меньше, чем у надетого, — о таком и его строка «белая база под крафт». Шанс у неё и у окна о
-        найденном таком поясе один: счёт прогрева окно говорит сразу. Белый пояс с одной ячейкой — другой предмет: «продать»."""
+        найденном таком поясе один: счёт прогрева окно говорит сразу. Белый пояс с одной ячейкой — другой предмет: «продать».
+        Надетый — с бронёй и здоровьем: белый пояс одной синей сферой лучше его не станет, и шанс скажет только счёт пути. Он мал —
+        порог шанса здесь опущен: сверяется число, а не порог."""
         lst = {'order': ['charm_slots'], 'sum': ['life', 'res_fire', 'res_cold', 'res_lightning'], 'tie': []}
         counted = []
         real = craftpath.chance
 
-        def chance(core, slot, key, item, bar, tick=None):
+        def chance(core, slot, key, item, bar, tick=None, over=None):
             counted.append((slot, itemstats.passport(core.cat, item)['stats'].get('charm_slots')))
             return real(core, slot, key, item, bar, tick)
         with mock.patch.object(craftdesk.Desk, 'room_of', lambda *_a: (0, (0, 0))), mock.patch.object(craftpath, 'N_MAX', 60), \
-                mock.patch.object(craftpath, 'chance', chance):
-            _cp, d, _ctx, key, _item, _worn = self.belts(lst, floor=2)
+                mock.patch.object(craftdesk, 'DEAR_FLOOR', 0.01), mock.patch.object(craftpath, 'chance', chance):
+            _cp, d, _ctx, key, _item, _worn = self.belts(lst, floor=2, base='Plate Belt', kinds=('FireResistance', 'IncreasedLife'))
             app = self.app
             with app.cond:
                 app.warm = True
@@ -1243,7 +1264,7 @@ class AppFlaskTest(unittest.TestCase):
         verdict = cp['rows'][0]['verdict']
         self.assertIn(verdict, ('same', 'worse'))
         self.assertEqual((cp['answer']['kind'], cp['answer']['why']),
-                         ('notbetter', 'хуже надетого' if verdict == 'worse' else 'не лучше надетого'))
+                         ('uncounted', 'хуже надетого' if verdict == 'worse' else 'почти так же'))
         self.assertIn("Крафт не посчитан: 'act'", said.getvalue())
 
     def test_craft_does_not_see_flask_places(self):

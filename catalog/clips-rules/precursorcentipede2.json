@@ -1,0 +1,256 @@
+{
+ "bundle": "precursorcentipede2",
+ "accepted": {"date": "2026-12-31", "game": "1.0.1.2.2"},
+ "about": "Извлекатель Предтеч. Удары разобраны по файлам игры 1.0.1.2.2: действия PrecursorCentipede2.act, события PrecursorCentipede2.ao, строки умений монстра.",
+ "stances": [
+  {
+   "key": "main",
+   "names": {}
+  }
+ ],
+ "share": 100,
+ "size": true,
+ "stride": true,
+ "cloth": 1,
+ "top": 0.86,
+ "parts": {
+  "rest": [
+   "idle_01",
+   0,
+   1.5
+  ]
+ },
+ "hits": {
+  "melee-at-animation-speed-lightning": {
+   "clips": [
+    "attack_01",
+    "attack_02"
+   ],
+   "why": "Действие MeleeLightning в файле действий: две анимации."
+  },
+  "lightning-combo": {
+   "clips": [
+    "idle_relaxed_02",
+    "idle_relaxed_03"
+   ],
+   "why": "Действия Flurry и OffMelee: серия и она же зеркально, три удара клешнями."
+  },
+  "lightning-explosion": {
+   "clips": [
+    "idle_relaxed_02",
+    "idle_relaxed_03"
+   ],
+   "events": [
+    "explosion"
+   ],
+   "why": "Своего действия у взрыва нет: им кончается серия, событие explosion."
+  },
+  "lightning-cyclone": {
+   "clips": [
+    "idle_relaxed_01"
+   ],
+   "why": "Действие GroundSlam."
+  },
+  "cyclone-arc": {
+   "clips": [
+    "idle_relaxed_01"
+   ],
+   "events": [
+    "proj"
+   ],
+   "why": "Своего действия у разрядов нет: их бросает вихрь, 38 событий proj через 0,05 с."
+  },
+  "orb-of-storms": {
+   "clips": [
+    "idle_relaxed_01"
+   ],
+   "events": [
+    "orb"
+   ],
+   "why": "Шар ставит вихрь: событие orb."
+  },
+  "lightning-proj": {
+   "clips": [
+    "storm_ball_01",
+    "storm_ball_02"
+   ],
+   "events": [
+    "contact"
+   ],
+   "why": "Две строки умения — две анимации: одна молния и три."
+  }
+ },
+ "effects": {
+  "recipe": 4,
+  "acts": true,
+  "worn": {
+   "state": "damage_0",
+   "values": {
+    "Cent_heatDriver": 0.5
+   },
+   "why": "Трещины тела светятся, пока он теряет здоровье: сценарий ведёт число от 0 у целого до 1 (состояния damage_0…4); здесь — середина боя."
+  },
+  "dust": {
+   "times": 1,
+   "hue": [
+    1.21,
+    1.0,
+    0.77
+   ],
+   "why": "Свет арены (PrecursorTower_Boss.env): солнце 0,836 0,632 0,412 силой 5 и тёплый свет у героя 1,00 0,89 0,76 — пыль рыжеватая. Долю солнца уточнить по кадрам."
+  },
+  "floor": {
+   "times": 1,
+   "why": "Пол арены — тёмный камень, как в кадре."
+  },
+  "hits": {
+   "idle_relaxed_02": [
+    {
+     "event": "explosion",
+     "skill": "GSCentipedeReactorGuardianLightningExplosion",
+     "mark": true,
+     "why": "Взрыв молний, которым кончается серия: строка GeometryAttack 11686 — cascade_slam.ao."
+    }
+   ],
+   "idle_relaxed_03": [
+    {
+     "event": "explosion",
+     "skill": "GSCentipedeReactorGuardianLightningExplosion",
+     "mark": true,
+     "why": "Взрыв молний, которым кончается серия: строка GeometryAttack 11686 — cascade_slam.ao."
+    }
+   ],
+   "storm_ball_01": [
+    {
+     "event": "contact",
+     "skill": "GPSCentipedeReactorGuardianLightningProj",
+     "reach": 800,
+     "land": [
+      "GSCentipedeReactorGuardianLightningProjImpact"
+     ],
+     "why": "Шаровая молния, 1500 в секунду (строка Projectiles 2095), и взрыв там, где она упала (GeometryAttack 11774)."
+    }
+   ],
+   "storm_ball_02": [
+    {
+     "event": "contact",
+     "skill": "GPSCentipedeReactorGuardianLightningProj",
+     "reach": 800,
+     "land": [
+      "GSCentipedeReactorGuardianLightningProjImpact"
+     ],
+     "why": "Шаровая молния, 1500 в секунду (строка Projectiles 2095), и взрыв там, где она упала (GeometryAttack 11774)."
+    }
+   ],
+   "idle_relaxed_01": [
+    {
+     "event": "proj",
+     "beam": "PrecursorCentipedeArc",
+     "from": "grp_mouth",
+     "to": "event",
+     "why": "Разряды вихря (умение TBCentipedeReactorGuardianCycloneArc, луч MiscBeams 935 — arc_beam.ao): каждые 0,05 с в точку, которую записало событие."
+    },
+    {
+     "at": 1.7990000000000002,
+     "ao": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Precursor_Reactor_Guardian_02/storm_orb.ao",
+     "places": "шар",
+     "clips": [
+      "start",
+      "loop"
+     ],
+     "until": "orb",
+     "after": 2.85,
+     "end": "end",
+     "why": "Шар бурь: монстр OrbOfStorms встаёт там, где стоит босс, и растёт секунду (start), дальше горит (loop). Сколько он живёт, решает сервер, в файлах этого нет: здесь — два его разряда, потом гаснет, как в сценарии (stormdeath → end)."
+    },
+    {
+     "at": 1.7990000000000002,
+     "ao": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Precursor_Reactor_Guardian_02/orb_aoe_marker.ao",
+     "places": "шар",
+     "clips": [
+      "start",
+      "loop"
+     ],
+     "until": "orb",
+     "after": 2.85,
+     "end": "end",
+     "why": "Круг, внутри которого шар бьёт: сценарий вешает его на шар (orbspawned)."
+    },
+    {
+     "at": 3.042,
+     "beam": "PrecursorCentipedeArc",
+     "from": "верх шара",
+     "to": "герой 1",
+     "why": "Разряд самого шара в того, кто в круге: умение TBCentipedeOrbOfStorms, в таблице triggerbeam (1066) тот же луч, что у вихря; действие blast бьёт на 0,243 с, раз в секунду (каст 1000), первый — когда шар вырос."
+    },
+    {
+     "at": 4.042,
+     "beam": "PrecursorCentipedeArc",
+     "from": "верх шара",
+     "to": "герой 2",
+     "why": "Разряд самого шара в того, кто в круге: умение TBCentipedeOrbOfStorms, в таблице triggerbeam (1066) тот же луч, что у вихря; действие blast бьёт на 0,243 с, раз в секунду (каст 1000), первый — когда шар вырос."
+    }
+   ]
+  },
+  "places": {
+   "верх шара": {
+    "at": [
+     [
+      0,
+      0
+     ]
+    ],
+    "high": 150,
+    "why": "Сердцевина шара: кость aux_line_01 в storm_orb.ao на 150 единиц выше его места."
+   },
+   "герой 1": {
+    "at": [
+     [
+      130,
+      -260
+     ]
+    ],
+    "high": 100,
+    "why": "Героя в кадре нет: место внутри круга шара, куда бьёт его разряд, на высоте груди."
+   },
+   "герой 2": {
+    "at": [
+     [
+      -70,
+      -400
+     ]
+    ],
+    "high": 100,
+    "why": "Героя в кадре нет: место внутри круга шара, куда бьёт его разряд, на высоте груди."
+   },
+   "шар": {
+    "at": [
+     [
+      0,
+      0
+     ]
+    ],
+    "hold": 600,
+    "why": "Шар встаёт на место босса (сценарий OrbOfStorms.ot); круг вокруг него (orb_aoe_marker.ao) — до 580 единиц."
+   },
+   "полоса": {
+    "at": [
+     [
+      93,
+      -330
+     ],
+     [
+      93,
+      -760
+     ],
+     [
+      93,
+      -1190
+     ]
+    ],
+    "hold": 200,
+    "why": "Удар молнией по полу: полоса 815 × 163 в таблице игры (GeometryAttack), сам рисунок (cascade_slam.ao) тянется на 1040 вперёд от места удара. Лежит прямо перед боссом: в той же таблице направление этого удара — «в цель», а не «через свою точку»."
+   }
+  }
+ }
+}

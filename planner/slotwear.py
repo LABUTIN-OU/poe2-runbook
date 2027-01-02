@@ -15,6 +15,7 @@
   from     — шаг, с которого период в ходу (нет поля — с начала забега). У слота не бывает двух периодов с одного шага;
   classes  — классы предметов, которые в этот период носят (из данных игры: «Sceptre», «Body Armour»);
   kind     — род базы защиты (str_armour, int_armour…); нет — как у этапа билда;
+  seek     — свойства, ради которых место в этот период существует («Ищем»: seek.py); нет — ищет программа;
   until    — последний шаг периода. Обычно его нет: период длится, пока не начался следующий период слота,
              а последний — до конца забега.
 
@@ -71,7 +72,8 @@ def _written(slot, idx):
                 classes.append(c)
         out.append({'from': start, 'classes': classes,
                     'kind': p['kind'] if isinstance(p.get('kind'), str) and p['kind'].strip() else None,
-                    'until': p['until'] if p.get('until') in idx else None, 'spec': None})
+                    'until': p['until'] if p.get('until') in idx else None, 'spec': None,
+                    'seek': [x for x in p['seek'] if isinstance(x, str)] if isinstance(p.get('seek'), list) else []})
     out.sort(key=lambda p: idx[p['from']] if p['from'] else -1)
     return out
 

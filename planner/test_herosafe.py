@@ -25,6 +25,8 @@ import bossdanger  # noqa: E402
 import buildcheck  # noqa: E402
 import core  # noqa: E402
 import heromodel  # noqa: E402
+import herostats  # noqa: E402
+import i18n  # noqa: E402
 import invest  # noqa: E402
 import itemcopy  # noqa: E402
 import itemstats  # noqa: E402
@@ -132,14 +134,14 @@ class LevelTest(SafeCase):
 
     def test_what_the_worn_helmet_takes(self):
         """«Серый мрак» на герое: силы 70, надетому нужно 60. На плитке шлема не сказано «без него 30»: без него 100. Найденному
-        шлему нужно 85 — хватит, когда «Мрак» снимут; перчаткам нужно 71 — не хватит: шлем остаётся."""
+        шлему нужно 85 — хватит, когда «Мрак» снимут, хотя сейчас игра и метит это число; перчаткам нужно 71 — не хватит: шлем остаётся."""
         self.wear(self.ring('+93 к силе'))
         self.wear(tc.item_text('Нательные доспехи', 'Редкий', 'Проба', tp.ROBE[2], ilvl=72, req='Требуется: Уровень 1, 60 Сила'), 'body')
         self.wear(text(MARK, *EACH), 'helmet')
         card = next(r['item'] for r in self.app.view()['holders'] if (r.get('item') or {}).get('lines') and r['slot'] == 'helmet')
         self.assertEqual([(ln['hero'], ln['limit'], ln.get('without'), ln['cls']) for ln in card['lines'] if ln['id'] == 'str'],
                          [(70, 60, None, 'over')])
-        wear = lambda what, slot, need: self.row(text(what, rarity='Обычный', req='Требуется: Уровень 1, %d Сила' % need), slot)['wear']['state']    # noqa: E731
+        wear = lambda what, slot, need: self.row(text(what, rarity='Обычный', req='Требуется: Уровень 1, %d%s Сила' % (need, ' (unmet)' * (need > 70))), slot)['wear']['state']    # noqa: E731
         self.assertEqual([wear(MARK, 'helmet', n) for n in (85, 100, 101)], ['ok', 'ok', 'no'])
         self.assertEqual([wear(PLEDGE, 'gloves', n) for n in (70, 71)], ['ok', 'no'])
 
@@ -160,6 +162,92 @@ class LevelTest(SafeCase):
         plain = itemstats.passport(self.cat, itemcopy.identify(self.cat, itemcopy.parse(text(MARK, EACH[0]))))
         self.assertIs(itemstats.at_level(self.cat, plain, 70), plain)
         self.assertEqual([x['text'] for x in at(70)['parts']['str']], [EACH[0], EACH[3]])
+
+
+class CoverTest(SafeCase):
+    """Атрибут, которого не хватит с находкой, даёт руна в гнезде брони: окно судит героя уже с ней и называет её (Desk.cover). Слова автора
+    31.12.2026: «крафт блокируется, хотя это как с рунами параллельные процессы»."""
+    CAP = ('Гнезда: S',), ('+18% к сопротивлению огню (rune)',)
+
+    def setUp(self):
+        super().setUp()
+        self.wear(tc.item_text('Кольца', 'Редкий', 'Проба', tp.RING[2], mods=[tp.PREFIX + '+93 к силе'], ilvl=72))
+        self.wear(tc.item_text('Нательные доспехи', 'Редкий', 'Проба', tp.ROBE[2], ilvl=72, req='Требуется: Уровень 1, 90 Сила'), 'body')
+
+    def cap(self, *extra):
+        self.wear(tc.item_text('Шлемы', 'Редкий', 'Проба', MARK[2], ilvl=72, mods=[tp.PREFIX + '+60 к максимуму здоровья'], extra=extra), 'helmet')
+
+    def found(self, strength, *lines, **kw):
+        return self.row(tc.item_text('Кольца', kw.get('rarity', 'Редкий'), 'Находка', tp.RING[2], ilvl=72, mods=[tp.PREFIX + '+%d к силе' % strength] + [tp.PREFIX + x for x in lines]), 'ring')
+
+    GOOD = '+120 к максимуму здоровья', '+40% к сопротивлению холоду', '+40% к сопротивлению молнии'
+
+    def test_the_window_names_the_rune(self):
+        """С находкой силы 82 из 90: руна +12 в шлеме вернёт её. Слово — «НАДЕТЬ», а не «ПОЗЖЕ», янтарная строка о доспехе остаётся, под ней —
+        чем её закрыть; в строке силы героя руна уже стоит. Гнёзд нет — ждать другой вещи, как прежде."""
+        self.cap(*self.CAP)
+        row = self.found(75, *self.GOOD)
+        self.assertIn('сила 90, останется 82', row['wear']['lines'][0])
+        self.assertRegex(str(i18n.render(row['wear']['cover'], 'ru')), r'^закроет: .*\(.*Robust Rune\) → Шлем вместо «.*Desert Rune\)»$')
+        self.assertEqual((row['answer']['kind'], row['wear']['lacking'], row['wear']['state']), ('wear', None, 'drop'))
+        # строка силы пропала: руна вернула столько, сколько нужно доспеху
+        self.assertNotIn('str', [ln['id'] for ln in row['st']['lines'] if ln['delta'] < 0])
+        self.cap()
+        row = self.found(75, *self.GOOD)
+        self.assertEqual((row['answer']['kind'], row['wear'].get('cover')), ('keep', None))
+        self.assertRegex(str(i18n.render(row['answer']['why'], 'ru')), r'^ждёт 8 силы на другой вещи: лучше на \d+%')
+
+    def test_what_a_rune_does_not_cover(self):
+        """Одной руны мало (силы не хватит 63), а двух гнёзд нет; силы хватает — и говорить не о чем."""
+        self.cap(*self.CAP)
+        for strength, lacks in ((20, True), (90, False)):
+            wear = self.found(strength, *self.GOOD)['wear']
+            self.assertEqual((bool((wear or {}).get('lacking')), (wear or {}).get('cover')), (lacks, None), strength)
+
+    def test_the_reason_counts_the_rune(self):
+        """Находке нужна сущность, а сила закрыта руной: причина, строки и слово — об одном герое, у которого руна уже стоит. Ждать нечего —
+        слова «ждёт» и пометки awaits нет."""
+        self.cap(*self.CAP)
+        row = self.found(75, '+30 к максимуму здоровья', '+30% к сопротивлению холоду', rarity='Волшебный')
+        why = str(i18n.render(row['answer']['why'], 'ru'))
+        self.assertIsNotNone(row['wear'].get('cover'))
+        self.assertNotIn('ждёт', why)
+        self.assertNotIn('перестанет', why)
+        self.assertFalse(row['answer'].get('awaits'))
+        after = (row['answer'].get('after') or {}).get('lines')
+        if after:
+            self.assertIn('%d%%' % abs(next(ln['rel'] for ln in after if ln['id'] == herostats.SURVIVAL)), why)
+
+    def test_on_worn_items_the_same_rune_comes_first(self):
+        """Кольцо уже надели, а руну ещё нет, и умению не хватает 8 силы: в расстановке рун первой — руна силы, она же и в окне шлема, с причиной и
+        строкой силы. Прочие руны делят остальные гнёзда. Надетому самому не хватает по счёту — счёту не верят: вещь-то на герое."""
+        self.cap(*self.CAP)
+
+        def desk(need, by='gem'):
+            d = self.desk()
+            d.at = dict(d.at, limitsNow=dict(d.at.get('limitsNow') or {}, str={'value': need, 'parts': [{'what': 'Молот (Hammer)', 'by': by, 'need': need}]}))
+            return d
+        d, key = desk(108), 'helmet/'
+        self.assertEqual(d.amiss()['str'], (8, ['Молот (Hammer)']))
+        self.assertGreater(d.amiss()['int'][0], 40)         # учебному герою не хватает и интеллекта, но столько рунами не закрыть
+        step = d.rune_set()[0]
+        self.assertEqual((step['key'], step['kind'], step.get('lack')), (key, 'str', True))
+        self.assertRegex(step['tool'], r'Robust Rune$')
+        self.assertRegex(str(i18n.render(d.lack_words(key), 'ru')), r'^не хватает 8 силы: Молот')
+        self.assertEqual([s['key'] for s in d.rune_set()[1:] if s['key'] == key], [])         # гнездо одно, и оно занято
+        line = d.after_step(key, d.runed([step])[key])[0]
+        self.assertEqual((line['id'], line['hero']), ('str', 100))
+        self.assertGreaterEqual(line['heroNew'], 108)
+        for d in (desk(100), desk(108, 'worn')):
+            self.assertEqual((d.amiss().get('str'), [s for s in d.rune_set() or () if s.get('lack')], d.lack_words(key)), (None, [], None))
+
+    def test_a_rune_that_costs_more_than_the_item_gives(self):
+        """Находка чуть лучше надетого, а руна огня из шлема уходит: герой с ней не сильнее — «НЕ НУЖНО», и цена видна в строке итога."""
+        self.cap(*self.CAP)
+        row = self.found(75, '+16 к максимуму здоровья')
+        self.assertEqual(row['answer']['kind'], 'sell')
+        self.assertIsNotNone(row['wear'].get('cover'))
+        self.assertLessEqual(next(ln['rel'] for ln in row['st']['lines'] if ln['id'] == herostats.SURVIVAL), 0)
 
 
 class CapTest(SafeCase):
@@ -185,7 +273,8 @@ class CapTest(SafeCase):
 
     def test_the_window(self):
         """У героя 140 − 60 = 80 огня. Доспех «78%»: работает 75, станет 78 из 78; о доспехе «80%» — 80 из 80. Надет «78%», найден
-        обычный — 75 из 75. У молнии (−60%) не меняется ничего, кроме предела; «не в счёт» о строке предела окно не говорит."""
+        обычный — 75 из 75. У молнии не меняется ничего, кроме предела: лучшие руны двух гнёзд доспеха у обеих сторон — здоровья.
+        «Не в счёт» о строке предела окно не говорит."""
         self.wear(self.ring('+140% к сопротивлению огню'))
         ask = lambda copy: self.told(copy, 'body', 'res_fire', 'res_lightning')       # noqa: E731
         self.assertEqual([ask(self.weave(n)) for n in (78, 80)],
@@ -200,6 +289,16 @@ class CapTest(SafeCase):
         self.wear(self.ring('+140% к сопротивлению огню', self.FIRE))
         self.assertEqual(self.told(self.weave(75), 'body', 'res_fire'), [('res_fire', 80, 75, 75, -1)])
 
+    def test_the_ring_that_holds_the_cap(self):
+        """У героя 140 − 60 = 80 огня. Кольцо «+5% к максимальному сопротивлению огню» держит 80; без него из тех же 80 работает 75.
+        Найдено такое же с «+5%» — станет 80 из 80."""
+        full, bare = self.ring('+140% к сопротивлению огню', self.FIRE), self.ring('+140% к сопротивлению огню')
+        for worn, found, told in ((full, bare, (80, 75, 75, -1)), (bare, full, (75, 80, 80, 1))):
+            self.wear(worn)
+            found = found.replace('Проба', 'Находка')
+            self.assertEqual(self.told(found, 'ring', 'res_fire'), [('res_fire', *told)])
+            self.assertEqual(self.silent(found, 'ring', self.ring('+140% к сопротивлению огню')), [])
+
     def test_the_hit(self):
         """1000 урона огнём при 80% сопротивления: предел 75 пропускает 250, 78 — 220."""
         fire = '+140% к сопротивлению огню'
@@ -212,19 +311,106 @@ class CapTest(SafeCase):
         self.assertEqual(got, [250, 220])
 
 
+class StrengthTest(SafeCase):
+    """Сила предмета — здоровье героя, интеллект — мана: в плане здоровье и мана, самих характеристик в нём нет. В числах окна
+    обе стороны — с лучшими рунами двух гнёзд доспеха: здоровья, по 60 (RUNES)."""
+    stages = [dict(tc.STAGES[0], stats=['life', 'mana'])]
+    RUNES = 120
+
+    def test_what_a_ring_gives_and_takes(self):
+        """«+43 к силе» вместо «+3» — на 80 здоровья больше, «+3» вместо «+43» — на 80 меньше: так, как станет у героя. Сила, чьё
+        здоровье в строке, — не «не в счёт»; ловкость — по-прежнему. «+20 к интеллекту» — 40 маны."""
+        weak, strong, wise = self.ring('+3 к силе'), self.ring('+43 к силе', '+5 к ловкости'), self.ring('+3 к силе', '+20 к интеллекту')
+        self.wear(weak)
+        was = self.totals()
+        other = lambda x: x.replace('Проба', 'Находка')         # noqa: E731
+        got = self.told(other(strong), 'ring', 'life', 'mana')
+        self.assertEqual(self.silent(other(strong), 'ring', weak), ['не в счёт: ловкость'])
+        self.assertEqual(self.told(other(wise), 'ring', 'life', 'mana'), [('mana', was['mana'], was['mana'] + 40, None, 1)])
+        self.assertEqual(self.silent(other(wise), 'ring', weak), [])
+        self.wear(strong)
+        now = self.totals()
+        self.assertEqual(now['life'] - was['life'], 80)
+        self.assertEqual(got, [('life', was['life'] + self.RUNES, now['life'] + self.RUNES, None, 1)])
+        self.assertEqual(self.told(other(weak), 'ring', 'life', 'mana'), [('life', now['life'] + self.RUNES, was['life'] + self.RUNES, None, -1)])
+        self.assertEqual(self.row(other(weak), 'ring')['st']['verdict'], 'worse')
+
+    def test_a_percent_of_strength(self):
+        """107 силы, «10% повышение силы» шлема — 118 (117,7): на 22 здоровья больше."""
+        self.wear(self.ring('+100 к силе'))
+        helmet = tc.item_text('Шлемы', 'Редкий', 'Проба', tp.RAIN[2], mods=[tp.PREFIX + '10% повышение силы'], ilvl=72)
+        was = self.totals()['life'] + self.RUNES
+        self.assertEqual(self.told(helmet, 'helmet', 'life'), [('life', was, was + 22, None, 1)])
+        self.assertEqual(self.silent(helmet, 'helmet', tc.item_text('Шлемы', 'Редкий', 'Проба', tp.RAIN[2], ilvl=72)), [])
+
+
+class SkinTest(SafeCase):
+    """Строка о самом ударе по герою уже внутри живучести: окно пишет её словами игры, без «не в счёт»."""
+    stages = [dict(tc.STAGES[0], stats=['life', 'armour'])]
+
+    def test_what_is_in_the_answer(self):
+        """«10% брони также применяется к получаемому урону хаосом» и «10% увеличение получаемого урона» — внутри живучести. Уменьшение
+        получаемого урона она не считает, о критических ударах не знает: такие строки — «не в счёт». Об ушедшей с надетым строке говорит
+        тоже она, а не «уйдёт»."""
+        plain, ru = self.ring('+30 к броне'), self.cat['lang']['ru']['stats']
+        armour, more, crit = (ru[gid][0].replace('#', '10') for gid in (
+            'base_armour_%_applies_to_chaos_damage', 'base_damage_taken_+%', 'keystone_pain_attunement'))
+        less = '10% уменьшение получаемого урона'
+        self.assertEqual([self.silent(self.ring('+30 к броне', ln), 'ring', plain) for ln in (armour, more, less, crit)],
+                         [[], [], ['не в счёт: ' + less], ['не в счёт: ' + crit]])
+        self.wear(self.ring('+30 к броне', armour))
+        self.assertEqual([str(o['text']) for o in self.row(plain, 'ring')['answer']['offs'] if armour in str(o['text'])], [])
+
+
+class TurnedTest(SafeCase):
+    """Предмет, что превращает свою броню в уклонение: число о нём — уже после превращения (слово автора 29.12.2026: «после применения
+    эффекта более 1000»), как его ни сравнивают."""
+    stages = [dict(tc.STAGES[0], stats=['evasion'])]
+
+    def test_the_number_of_the_item(self):
+        """Надет доспех: 600 брони, 500 уклонения, «Преобразует всю броню в уклонение» — 1100, а не 500. Обычный на 800 хуже него, а он
+        лучше обычного. На карточке надетого — то же число, и стат, что внутри него (turned), отдельно страница не называет."""
+        line = self.cat['lang']['ru']['stats']['converts_all_armour_to_evasion_rating'][0]
+        turns = text(WEAVE, line, props=['Броня: 600', 'Уклонение: 500'])
+        plain = tc.item_text('Нательные доспехи', 'Обычный', tp.ROBE[2], ilvl=82, props=['Уклонение: 800'])
+        for worn, found, numbers, word, value in ((turns, plain, (1100, 800), 'worse', 1100), (plain, turns, (800, 1100), 'better', 800)):
+            self.wear(worn, 'body')
+            row = self.row(found, 'body')
+            ln = next(x for x in row['st']['lines'] if x['id'] == 'evasion')
+            self.assertEqual((ln['now'], ln['new'], row['verdict']), (*numbers, word))
+            card = next(r['item'] for r in self.app.view()['holders'] if (r.get('item') or {}).get('lines') and r['slot'] == 'body')
+            self.assertEqual([x['value'] for x in card['lines'] if x['id'] == 'evasion'], [value])
+            self.assertEqual(card.get('turned'), {'armour': 'evasion'} if worn is turns else None)
+
+    def test_the_best_affix_of_the_others(self):
+        """Прочее надетое того же героя: уклонение кольца, как и раньше, меряют лучшим аффиксом (top, q), а броня кольца, что стала
+        уклонением, — число без такой мерки."""
+        line = self.cat['lang']['ru']['stats']['converts_all_armour_to_evasion_rating'][0]
+        self.wear(text(WEAVE, line, props=['Броня: 600', 'Уклонение: 500']), 'body')
+        for mod, value, known in (('+60 к уклонению', 60, True), ('+30 к броне', 30, False)):
+            self.wear(self.ring(mod))
+            card = next(r['item'] for r in self.app.view()['holders'] if (r.get('item') or {}).get('lines') and r['slot'] == 'ring')
+            ln = next(x for x in card['lines'] if x['id'] == 'evasion')
+            self.assertEqual((ln['value'], ln['top'] is not None, ln['q'] is not None), (value, known, known))
+
+
 class OffsTest(SafeCase):
     """Под словами «не в счёт» окно по-прежнему называет то, чего в строках о герое нет."""
     stages = [dict(tc.STAGES[0], stats=['es'])]
 
     def test_a_line_of_three_stats(self):
-        """В плане один щит, а строка кольца — ещё о броне и уклонении."""
-        line = '10%% %s' % self.cat['lang']['ru']['stats']['global_armour_evasion_energy_shield_+%'][0].split('% ', 1)[1]
-        self.assertEqual(self.silent(self.ring(line), 'ring', self.ring()), ['не в счёт: броня', 'не в счёт: уклонение'])
+        """В плане один щит, а строка кольца — ещё о броне и уклонении: они внутри «Выживаемости героя» — с ними она больше, чем с одним щитом."""
+        ru = self.cat['lang']['ru']['stats']
+        both, shield = (self.ring(ru[gid][0].replace('#', '10')) for gid in ('global_armour_evasion_energy_shield_+%', 'maximum_energy_shield_+%'))
+        self.assertEqual(self.silent(both, 'ring', self.ring()), [])
+        whole = [next(x['new'] for x in self.row(it, 'ring')['st']['lines'] if x['id'] == herostats.SURVIVAL) for it in (both, shield)]
+        self.assertGreater(*whole)
 
     def test_the_helmet(self):
-        """Характеристик в плане нет: «+40» и «-1 за уровень» — одним числом, -30, а не «+40»."""
+        """Характеристик в плане нет: «+40» и «-1 за уровень» — одним числом, -30, а не «+40». Сила — это здоровье, а оно внутри итога героя:
+        о ней строки нет."""
         offs = self.row(text(MARK, *EACH), 'helmet')['answer']['offs']
-        self.assertEqual([(o['id'], o['diff']) for o in offs if o.get('id') in ATTRS], [(a, -30) for a in ATTRS])
+        self.assertEqual([(o['id'], o['diff']) for o in offs if o.get('id') in ATTRS], [('dex', -30), ('int', -30)])
 
 
 class BlowTest(tp.PoolCase):
@@ -252,10 +438,10 @@ class BlowTest(tp.PoolCase):
         self.assertEqual(self.lasts(self.target(self.hero(self.past_shield(10)), life=100, es=3000)), 1)
 
     def test_armour_does_not_help_against_hits(self):
-        """Удар 1000 физическим по герою с бронёй 5000: проходит 706, а с перчатками — весь. В окне героя броня прежняя."""
+        """Удар 1000 физическим по герою с бронёй 5000: проходит 667, а с перчатками — весь. В окне героя броня прежняя."""
         gloves = self.pair(PLEDGE, BROKEN)
         plain, bare = (self.target(self.hero(), *x, armour=5000) for x in ((), (gloves,)))
-        self.assertEqual([self.hit(t, physical=1000) for t in (plain, bare)], [706, 1000])
+        self.assertEqual([self.hit(t, physical=1000) for t in (plain, bare)], [667, 1000])
         self.assertEqual(self.total(self.hero(armour=5000), 'armour', gloves), 5000)
 
 
@@ -420,7 +606,7 @@ class SpiritTest(ti.HeroCase):
 
     def lacks(self, need, *few, what='духа'):
         """При каждом из чисел few духа окно говорит, что умению нужно need и его не хватает; при следующем за последним числе — огранить."""
-        self.assertEqual([self.says(n, what) for n in few], [('hold', 'не хватает духа: умению нужно %d' % need)] * len(few))
+        self.assertEqual([self.says(n, what) for n in few], [('hold', 'ждёт свободный дух: умению нужно %d' % need)] * len(few))
         self.assertEqual(self.says(few[-1] + 1, what)[0], 'put')
 
     def test_support_gems_of_the_skills_that_stand(self):
@@ -474,7 +660,7 @@ class SpiritTest(ti.HeroCase):
         self.take(self.TENTH)
         self.assertEqual(self.fact('skill-hex'), 'нужно 55 духа')
         self.marked(*self.HEAL, 'skill-jagged', 'gem8-jagged')
-        self.assertEqual(self.says(100), ('hold', 'не хватает духа: умению нужно 55'))
+        self.assertEqual(self.says(100), ('hold', 'ждёт свободный дух: умению нужно 55'))
 
     def test_the_node_on_the_amulet(self):
         """Тот же узел зачарованием на амулете: у цели «Богохульство» 55 духа вместо 60, и окно говорит 55."""

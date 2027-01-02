@@ -16,6 +16,7 @@ import random
 import sys
 import unittest
 from collections import Counter
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import craftcore  # noqa: E402
@@ -48,15 +49,22 @@ class PathCase(test_craftcore.CoreCase):
 
     def slot(self, core, slot):
         """(место, надетое, планка — надетое как есть (удача пути — «НАДЕТЬ» окна), белая база слота уровня того, что
-        падает)."""
+        падает). Шлем — той базы, что падает сейчас («Чародейская тиара», 97 энергощита): у надетой «Тиары волшебника» (90) путь
+        не начался бы — «слабая база»."""
         key = core.d.keys[slot]
         worn = core.d.worn[key]['item']
-        white = core.d.white_of(worn.get('base_en'), core.d.ilvl)
+        white = core.d.white_of('Sorcerous Tiara' if slot == 'helmet' else worn.get('base_en'), core.d.ilvl)
         return key, worn, worn, dict(white, advanced=True)
 
     def blue(self, core, white, rec_id):
         rec = next(m for m in core.parts(white)[1]['normal'] if m['id'] == rec_id)
         return dict(craftdesk.with_rec(core.d.cat, dict(white, rarity='magic'), rec, None, low=True), advanced=True)
+
+    def even(self, core):
+        """(место, белая база, планка) шлема, до которой доходит часть путей: синий с пятой ступенью энергощита. До самого надетого
+        доходит один из двухсот."""
+        key, _worn, _bar, white = self.slot(core, 'helmet')
+        return key, white, self.blue(core, white, 'LocalIncreasedEnergyShieldPercent5')
 
 
 class AnswerTest(PathCase):
@@ -64,15 +72,15 @@ class AnswerTest(PathCase):
         """Тот же предмет — то же число: заново (память пути пуста, новое ядро того же состояния) — тот же ответ; второй
         вызов — из памяти."""
         core = self.core()
-        key, _worn, bar, white = self.slot(core, 'weapon')
-        r1 = craftpath.chance(core, 'weapon', key, white, bar)
-        self.assertGreater(r1['n'], 0)
-        self.assertEqual(craftpath.chance(core, 'weapon', key, white, bar), r1)
+        key, white, bar = self.even(core)
+        r1 = craftpath.chance(core, 'helmet', key, white, bar)
+        self.assertTrue(0 < r1['wins'] < r1['n'], r1)
+        self.assertEqual(craftpath.chance(core, 'helmet', key, white, bar), r1)
         craftpath._PATH.clear()
         craftpath._STEP.clear()
         core2 = self.core()
-        key2, _w, bar2, white2 = self.slot(core2, 'weapon')
-        r2 = craftpath.chance(core2, 'weapon', key2, white2, bar2)
+        key2, white2, bar2 = self.even(core2)
+        r2 = craftpath.chance(core2, 'helmet', key2, white2, bar2)
         self.assertEqual({k: r2[k] for k in ('p', 'n', 'wins', 'luck', 'luckWin')},
                          {k: r1[k] for k in ('p', 'n', 'wins', 'luck', 'luckWin')})
         self.assertEqual(r2['first']['act'], r1['first']['act'])
@@ -82,23 +90,89 @@ class AnswerTest(PathCase):
         состояния, что шагов не меняет (здесь — подмена Desk.memo_sig, как у другого языка страницы), — тот же ответ:
         шанс, путей, удач, шагов на удачу, первый шаг; ключ памяти ответов — свой у каждой подписи."""
         core = self.core()
-        key, _worn, bar, white = self.slot(core, 'weapon')
-        r1 = craftpath.chance(core, 'weapon', key, white, bar)
-        k1 = craftpath._keys(core, 'weapon', key, craftpath.plain_white(core, white), bar)
+        key, white, bar = self.even(core)
+        r1 = craftpath.chance(core, 'helmet', key, white, bar)
+        k1 = craftpath._keys(core, 'helmet', key, craftpath.plain_white(core, white), bar)
         sig = core.d.memo_sig()
         core.d.memo_sig = lambda: sig + ' · другой язык'
         try:
-            k2 = craftpath._keys(core, 'weapon', key, craftpath.plain_white(core, white), bar)
+            k2 = craftpath._keys(core, 'helmet', key, craftpath.plain_white(core, white), bar)
             self.assertNotEqual(k1[1], k2[1])
             self.assertEqual(k1[2], k2[2])
-            r2 = craftpath.chance(core, 'weapon', key, white, bar)
+            r2 = craftpath.chance(core, 'helmet', key, white, bar)
         finally:
             del core.d.memo_sig
-        self.assertGreater(r1['n'], 0)
+        self.assertTrue(0 < r1['wins'] < r1['n'], r1)
         self.assertEqual({k: r2[k] for k in ('p', 'n', 'wins', 'luck', 'luckWin')},
                          {k: r1[k] for k in ('p', 'n', 'wins', 'luck', 'luckWin')})
         self.assertEqual((r2['first']['act'], tuple(r2['first'].get('tool') or ())),
                          (r1['first']['act'], tuple(r1['first'].get('tool') or ())))
+
+    def test_the_word_comes_before_the_number(self):
+        """Счёт с over кончается с удачей, после которой шанс наверняка больше over (больше нуля — с первой). Слово без числа — в early, готовым
+        ответом (known) оно не считается; полный счёт потом — тот же до последнего числа. Шанс не больше over — счёт полный сразу."""
+        core = self.core()
+        key, white, bar = self.even(core)
+        self.enterContext(mock.patch.object(craftpath, 'N_MAX', 200))
+
+        def ask(name, *a, **kw):
+            return getattr(craftpath, name)(core, 'helmet', key, white, bar, *a, **kw)
+        whole, way = ask('chance'), craftpath._walk
+        self.assertGreater(whole['wins'], 2)
+        for over in (0.0, 1.0 / whole['n'], whole['p']):
+            with self.subTest(over=over):
+                craftpath._PATH.clear()
+                craftpath._EARLY.clear()
+                walks = []
+                with mock.patch.object(craftpath, '_walk', side_effect=lambda *a, **k: walks.append(way(*a, **k)) or walks[-1]):
+                    got = ask('chance', over=over)
+                if over == whole['p']:
+                    self.assertEqual((got, len(walks), ask('early', over)), (whole, whole['n'], None))
+                    continue
+                self.assertEqual((got['p'], walks[-1][0]), (None, True))        # последний путь — удача, что всё решила
+                self.assertGreater(got['least'], over)
+                self.assertLessEqual(sum(ok for ok, _k in walks), round(over * whole['n']) + 1)     # не позже, чем шанс точно больше over
+                self.assertLess(len(walks), whole['n'])
+                word = ask('early', over)
+                self.assertEqual((word['p'], word['first']['act'], word['cheap']), (None, whole['first']['act'], whole['cheap']))
+                self.assertEqual((ask('known'), ask('early', whole['p'])), (None, None))      # числа ещё нет, и о большем она не говорит
+                self.assertEqual(ask('chance'), whole)
+
+    def test_the_bounds_are_of_the_number_to_come(self):
+        """Границы счёта с over (ahead) — о доле всей выборки, а не о бесконечной: готовое число в них на каждом шаге, под конец они сходятся к нему,
+        и слову хватает меньше путей, чем одной границе Уилсона. «Не больше» смелее, чем «больше»: числа за ним нет, и слово не сменится."""
+        rng, n = random.Random(1), 400
+        for p in (0.0, 0.05, 0.2, 0.5, 0.97, 1.0):
+            walks = [rng.random() < p for _ in range(n)]
+            for r in range(1, n):
+                least, most = craftpath.ahead(sum(walks[:r]), r, n)
+                self.assertTrue(least - 1e-9 <= sum(walks) / n <= most + 1e-9, (p, r, least, most))
+            self.assertLess(most - least, 0.01, p)
+        self.assertGreater(craftpath.bounds(10, 106, craftpath.POOR)[1], 0.2)           # 10 удач из 106: больше 20% уже не станет
+        self.assertLess(craftpath.ahead(10, 106, n)[1], 0.2)
+        self.assertLess(craftpath.POOR, craftpath.SURE)
+        self.assertEqual(craftpath.ahead(0, 1, 2), (0.0, 0.5))
+
+    def test_a_count_that_will_surely_fall_short_stops(self):
+        """Счёт с over кончается и тогда, когда до over шанс уже наверняка не дойдёт: числа нет, early молчит, low говорит «не больше». О пороге ниже
+        настоящего шанса low молчит; полный счёт потом — тот же до последнего числа."""
+        core = self.core()
+        key, white, bar = self.even(core)
+        self.enterContext(mock.patch.object(craftpath, 'N_MAX', 200))
+
+        def ask(name, *a, **kw):
+            return getattr(craftpath, name)(core, 'helmet', key, white, bar, *a, **kw)
+        whole, way, walks = ask('chance'), craftpath._walk, []
+        over = min(0.95, whole['p'] + 0.4)
+        self.assertFalse(ask('low', over))                              # готовое число — не «не больше»: его знает known
+        craftpath._PATH.clear()
+        craftpath._EARLY.clear()
+        with mock.patch.object(craftpath, '_walk', side_effect=lambda *a, **k: walks.append(way(*a, **k)) or walks[-1]):
+            got = ask('chance', over=over)
+        self.assertEqual((got['p'], got['most'] <= over, len(walks) < whole['n']), (None, True, True), got)
+        self.assertEqual((ask('low', over), ask('early', over), ask('known')), (True, None, None))
+        self.assertFalse(ask('low', whole['p'] / 2))
+        self.assertEqual(ask('chance'), whole)
 
     def test_seed_of_slot_and_place(self):
         """Зерно выборки — одно на слот и место (сборка 8): у двух разных предметов, планок, миров расчёта, уходящих
@@ -291,7 +365,7 @@ class KnownTest(PathCase):
                 self.assertEqual(self.mems(core), before)
 
     def test_known_after_stop_and_limits(self):
-        """Счёт, остановленный tick, ответа не кладёт — known None. Предел памяти программы (gctune.trim: свои памяти
+        """Счёт, остановленный tick, ответа не кладёт — known None. Предел памяти программы (gctune.shed: свои памяти
         Desk, _parts ядра, подписи предметов, решения шагов пути) ответов пути не чистит — known тот же, без ошибки.
         Память ответов, очищенная своим пределом (chance: больше 256 записей), — known None, без ошибки."""
         core = self.core()
@@ -352,9 +426,10 @@ class MemoryTest(PathCase):
 
         def held():
             own = [getattr(d, n) for n in craftpath.DESK_MEMO]
-            return [len(m) for m in own + [getattr(x.core, n) for x in (d, found) for n in ('_gain', '_tot', '_sure', '_vs', '_clear')]]
+            return [len(m) for m in own + [getattr(x.core, n) for x in (d, found) for n in ('_gain', '_tot', '_sure', '_vs', '_clear', '_made')]]
         want, had, calls, drain = answers(), sum(held()), [], craftpath.DRAIN
-        self.assertGreater(min(sum(held()[6:11]), sum(held()[11:]), sum(held()[:6])), 64)
+        own = len(craftpath.DESK_MEMO)
+        self.assertGreater(min(sum(held()[:own]), sum(held()[own:own + 6]), sum(held()[own + 6:])), 64)
 
         def pause():
             calls.append(sum(held()))
@@ -871,25 +946,28 @@ class RuleTest(PathCase):
         self.assertGreater(junk, 0)
         self.assertGreater(weaker, 0)
 
-    def test_core_step_raw_when_known(self):
-        """Шаг ядра для пути — Core.steps с raw=True, когда у неё есть этот параметр (решение ведущей 05.12: без отсева
-        исходов по ответу окна); нет параметра — как есть."""
+    def test_the_step_of_a_blue_item_is_raw(self):
+        """Шаг синего для пути — без отсева исходов по ответу окна (решение ведущей 05.12): его называет само ядро, Core._raw_magic, — его и
+        спрашиваем, без подмен: подмена Core.steps не видела, что raw до ядра не доходит. Без raw часть синих шага не получает, и
+        путь кончается на полдороге. Белому и жёлтому raw ничего не меняет."""
         core = self.core()
-        key, _worn, bar, white = self.slot(core, 'helmet')
-        steps, seen = craftcore.Core.steps, []
-
-        def with_raw(self_, slot, key_, item, bar_item, in_work, first=False, host=None, split=False, worn=False,
-                     raw=False):
-            seen.append(raw)
-            return steps(self_, slot, key_, item, bar_item, in_work, first=first, host=host, split=split, worn=worn)
-
-        try:
-            craftcore.Core.steps = with_raw
-            got = craftpath.step_of(core, 'helmet', key, white, bar)
-        finally:
-            craftcore.Core.steps = steps
-        self.assertEqual(seen[:1], [True])
-        self.assertEqual(got, craftpath.step_of(core, 'helmet', key, white, bar))
+        dead = other = 0
+        for slot in ('weapon', 'helmet', 'body'):
+            key, _worn, bar, white = self.slot(core, slot)
+            thing, page, st = core.parts(white)
+            for side in craftcore.SIDES:
+                for m in craftplan.pool(page, core.ilvl_of(thing), side, st['taken'], 0)[::4]:
+                    blue = craftdesk.with_rec(core.d.cat, dict(white, rarity='magic'), m, None, low=True)
+                    if blue is None:
+                        continue
+                    blue = dict(blue, advanced=True)
+                    got, plain = craftpath.step_of(core, slot, key, blue, bar), core.pick(core.steps(slot, key, blue, bar, True), 'magic')
+                    self.assertEqual(got, core.pick(core._steps(slot, key, blue, bar, True, raw=True), 'magic'), (slot, m['id']))
+                    dead += got is not None and plain is None
+                    other += got != plain
+            self.assertEqual(craftpath.step_of(core, slot, key, white, bar), core.pick(core.steps(slot, key, white, bar, True), 'normal'))
+        self.assertGreater(dead, 0)
+        self.assertGreater(other, dead)
 
     def test_trace_reasons(self):
         """Каждый неудачный путь кончается причиной из WHY; удачный — без причины."""
@@ -1081,6 +1159,7 @@ class JewelPathTest(PathCase):
         item = self.worn_jewel(test_craftcore.jewel([mt(c, 'JewelSpellDamage'), mt(c, 'JewelCurseArea'),
                                                      mt(c, 'JewelCastSpeed'), mt(c, 'JewelMinionResistances')]))
         core = self.core()
+        core.may_take = lambda: True            # урон героя посчитан: иначе эмоцию не зовут (craftcore.TAKES)
         s = core.answer('jewel', 'jewel/', item)['step']
         self.assertEqual(s['act'], 'emotion')
         self.assertEqual(craftpath.step_kind(core, s), 'sure')

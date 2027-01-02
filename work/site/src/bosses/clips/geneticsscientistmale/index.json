@@ -1,0 +1,169 @@
+{
+ "format": 1,
+ "game": "1.0.1.2.2",
+ "bundle": "geneticsscientistmale",
+ "pages": [
+  "phyx"
+ ],
+ "accepted": {
+  "date": "2026-12-31",
+  "game": "1.0.1.2.2"
+ },
+ "frame": {
+  "side": 480,
+  "bg": "#1b1e21",
+  "glow": {
+   "rgb": [
+    127,
+    178,
+    255
+   ],
+   "alpha": 0.07,
+   "to": 0.8
+  }
+ },
+ "files": {
+  "av1": "{file}.av1.mp4",
+  "h264": "{file}.h264.mp4"
+ },
+ "stances": [
+  {
+   "key": "main",
+   "names": {
+    "ru": "",
+    "en": "",
+    "de": "",
+    "es": "",
+    "fr": "",
+    "pt": "",
+    "ja": "",
+    "ko": "",
+    "th": "",
+    "tr": ""
+   }
+  }
+ ],
+ "hits": {
+  "basic-proj": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-attack_01",
+     "len": 1.167,
+     "hits": [
+      0.501
+     ]
+    },
+    {
+     "stance": "main",
+     "file": "main-attack_02",
+     "len": 1.167,
+     "hits": [
+      0.502
+     ]
+    }
+   ]
+  },
+  "burst-projectiles": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-super_nova_01",
+     "len": 7.0,
+     "hits": [
+      4.825,
+      4.975,
+      5.125,
+      5.275,
+      5.425,
+      5.575,
+      5.725,
+      5.875,
+      6.025
+     ]
+    }
+   ]
+  },
+  "enrage-dash": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-enraged_dash_start_01-enraged_dash_01-enraged_dash_end_01",
+     "len": 7.3,
+     "hits": [
+      2.686
+     ]
+    },
+    {
+     "stance": "main",
+     "file": "turret-buildup_01",
+     "len": 4.0,
+     "hits": [
+      1.0
+     ]
+    }
+   ]
+  },
+  "eye-laser": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-eye_laser_01",
+     "len": 3.0,
+     "hits": [
+      1.263
+     ]
+    }
+   ]
+  },
+  "orb-nova": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "device-work",
+     "len": 3.0,
+     "hits": [
+      1.0
+     ]
+    }
+   ]
+  },
+  "orbit": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-summon_blackhole_02-rest",
+     "len": 5.633,
+     "hits": [
+      1.726,
+      2.907
+     ]
+    }
+   ]
+  },
+  "raining-proj": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-criss_cross_01-rest",
+     "len": 10.033,
+     "hits": [
+      5.4
+     ]
+    }
+   ]
+  },
+  "v-beam": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-scorching_ray_start_01-scorching_ray_01-scorching_ray_end_01",
+     "len": 6.033,
+     "hits": [
+      2.962
+     ]
+    }
+   ]
+  }
+ }
+}

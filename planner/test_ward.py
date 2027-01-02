@@ -199,8 +199,9 @@ PLAN = {'slots': [{'id': 'helmet', 'name': 'Шлем', 'gear': 'Helmet int_armou
 
 
 def lists(**slots):
-    """Действующие списки слотов: у каждого — группы «по порядку», «складываются», «если остальное равно»."""
-    return {s: {'own': True, **{g: [{'id': x} for x in ids] for g, ids in zip(('order', 'sum', 'tie'), groups)}}
+    """Действующие списки слотов: у каждого — группы «по порядку», «складываются», «если остальное равно»; стат — его id или запись
+    целиком (свой предел)."""
+    return {s: {'own': True, **{g: [x if isinstance(x, dict) else {'id': x} for x in ids] for g, ids in zip(('order', 'sum', 'tie'), groups)}}
             for s, groups in slots.items()}
 
 
@@ -229,12 +230,12 @@ class CompareTest(Case):
 
     def test_the_row_stands_after_the_energy_shield(self):
         """Надеты перчатки с барьером 24, новые — без него, с большим энергощитом: строка есть, сразу за энергощитом, числа —
-        предмета и героя (шлем даёт ещё 56). Ни на одном из двух предметов барьера нет — нет и строки."""
+        предмета и героя (шлем даёт ещё 56); над ними — «Выживаемость героя». Ни на одном из двух предметов барьера нет — нет и строки."""
         self.wear('helmet', hat(props=[ES % 47, WARD % 56]))
         self.wear('gloves', gloves(props=[ES % 21, WARD % 24]))
         new = gloves('+20 к максимуму здоровья', props=[ES % 60])
         st = self.cmp('gloves', new, self.hero())
-        self.assertEqual([ln['id'] for ln in st['lines']], ['es', 'ward', 'life'])
+        self.assertEqual([ln['id'] for ln in st['lines']], [herostats.SURVIVAL, 'es', 'ward', 'life'])
         w = self.row(st)
         self.assertEqual((w['name'], w['now'], w['new'], w['hero'], w['heroNew'], w['delta'], w['cls']),
                          ('Рунический барьер', 24, 0, 80, 56, -1, 'grow'))
@@ -249,7 +250,8 @@ class CompareTest(Case):
 
     def test_a_point_that_replaces_a_point_of_the_pool(self):
         """Аффиксов на барьер в игре нет — своей меры у него нет. Точка, что встала вместо точки энергощита или здоровья, весит столько
-        же: 90 барьера за 90 энергощита или 90 здоровья ответа не меняют, и обратно. С героем и без него (уровня программа ещё не знает)."""
+        же: 90 барьера за 90 энергощита или 90 здоровья ответа не меняют, и обратно. С героем и без него (уровня программа ещё не знает).
+        У героя точка энергощита чуть легче: хаос снимает его вдвое (toughness), — на несколько сотых, ответа это не меняет."""
         shield, life = gloves(props=[ES % 120]), gloves('+90 к максимуму здоровья', props=[ES % 30])
         half = gloves(props=[ES % 30, WARD % 90])
         for hero in (self.hero(), None):
@@ -257,20 +259,26 @@ class CompareTest(Case):
                 for old, new, sign in ((other, half, 1), (half, other, -1)):
                     with self.subTest(hero=bool(hero), sid=sid, sign=sign):
                         verdict, d = self.marks(old, new, hero)
-                        self.assertEqual((verdict, d['ward'], d['ward'] * sign > 0.4), ('same', -d[sid], True))
+                        self.assertEqual((verdict, d['ward'] * sign > 0.4), ('same', True))
+                        lighter = 0.06 * abs(d['ward']) if hero and sid == 'es' else 0
+                        self.assertAlmostEqual(abs(d[sid]), abs(d['ward']) - lighter / 2, delta=lighter / 2 + 0.001)
+                        self.assertLess(d[sid] * d['ward'], 0)
 
     def test_a_point_more_weighs_as_the_lighter_of_the_two(self):
-        """Лишняя точка весит, как та из точек энергощита и здоровья, что на этом слоте легче: 90 барьера сверх прежнего — столько же, сколько
-        90 здоровья, а 90 энергощита на перчатках весят больше. 100 барьера за 60 энергощита — 60 по его мере и 40 по мере здоровья."""
+        """Герой известен — запас один, и точка его весит одинаково: 90 барьера и 90 здоровья — одно и то же, 90 энергощита — чуть меньше
+        (хаос снимает его вдвое). Без героя лишняя точка весит, как та из точек энергощита и здоровья, что на этом слоте легче: 90 барьера —
+        столько же, сколько 90 здоровья, а 90 энергощита на перчатках — больше. 100 барьера за 60 энергощита — 60 по его мере и 40 по мере
+        здоровья."""
         bare = gloves(props=[ES % 60])
         for hero in (self.hero(), None):
             with self.subTest(hero=bool(hero)):
                 one = lambda new, old=bare: self.marks(old, new, hero)[1]                       # noqa: E731
                 life, ward = one(gloves('+90 к максимуму здоровья', props=[ES % 60]))['life'], one(gloves(props=[ES % 60, WARD % 90]))['ward']
                 shield = one(gloves(props=[ES % 150]))['es']
-                self.assertEqual((ward, ward < shield), (life, True))
+                self.assertEqual((ward, ward < shield), (life, not hero))
+                self.assertGreater(shield, 0.94 * ward)
                 d = one(gloves(props=[ES % 60, WARD % 100]), gloves(props=[ES % 120]))
-                self.assertAlmostEqual(d['ward'], -d['es'] + ward * 40 / 90, delta=0.011)
+                self.assertAlmostEqual(d['ward'], -d['es'] + ward * 40 / 90, delta=0.011 + 0.06 * abs(d['es']) * bool(hero))
 
     def test_the_craft_counts_it_again_when_the_pool_differs(self):
         """«Крафт» берёт строки тех статов, где новый предмет и предмет-«родитель» (prior) одинаковы, из ответа родителя. Барьер на них
@@ -285,7 +293,7 @@ class CompareTest(Case):
             whole, short = ask(new)[0], ask(new, parent)[0]
             self.assertEqual(dict(short, _raw=None), dict(whole, _raw=None))
         whole = ask(gloves(props=[ES % 110, WARD % 30]))[0]
-        self.assertLess(self.row(whole)['d'], self.row(parent[0])['d'])     # 50 из 60 точек — по мере энергощита, она на перчатках тяжелее
+        self.assertNotEqual(self.row(whole)['d'], self.row(parent[0])['d'])     # запас другой — точка его весит другое
 
     def test_more_ward_alone_decides(self):
         """Всё равно, а барьера больше: 90 против 10 — лучше."""
@@ -294,10 +302,11 @@ class CompareTest(Case):
 
     def test_the_row_goes_by_the_slots_list(self):
         """Строка встаёт за энергощитом, нет его в списке слота — за здоровьем, и в той же группе; из «по порядку» — в «складываются»:
-        решать первым барьер не может. Списка без живучести она не трогает."""
+        решать первым барьер не может. Что бы ни искал список, строка есть: судит итог героя, и в нём вся защита."""
         self.wear('gloves', gloves(props=[WARD % 24]))
         for groups, want in (((['es'], ['res_cold', 'life'], []), ('ward', 'sum')), (([], ['res_cold', 'life'], []), ('ward', 'sum')),
-                             (([], ['res_cold'], ['life']), ('ward', 'tie')), (([], ['res_cold'], []), None)):
+                             (([], ['res_chaos'], ['life']), ('ward', 'sum')), (([], ['res_cold'], []), ('ward', 'sum')),
+                             (([], ['res_chaos'], []), ('ward', 'sum'))):
             with self.subTest(groups=groups):
                 self.plan = dict(PLAN, lists=lists(gloves=groups))
                 w = self.row(self.cmp('gloves', gloves(props=[WARD % 90]), self.hero()))
@@ -305,11 +314,11 @@ class CompareTest(Case):
                 self.assertEqual((w or {}).get('cls') == 'scarce', False)
 
     def test_a_plan_that_asks_for_the_ward(self):
-        """Автор сам назвал барьер в списке слота: одна строка, на его месте."""
+        """Автор сам назвал барьер в списке слота: одна строка, на его месте, под «Живучестью героя»."""
         self.plan = dict(PLAN, lists=lists(gloves=([], ['ward', 'es'], [])))
         self.wear('gloves', gloves(props=[ES % 21, WARD % 24]))
         st = self.cmp('gloves', gloves(props=[ES % 60, WARD % 90]), self.hero())
-        self.assertEqual([ln['id'] for ln in st['lines']], ['ward', 'es'])
+        self.assertEqual([ln['id'] for ln in st['lines']], [herostats.SURVIVAL, 'ward', 'es'])
 
     def test_the_row_of_a_body_armour_without_its_own_ward(self):
         """У героя с узлом «от нательного доспеха» барьер меняется вместе с бронёй: на обоих доспехах его нет, а строка есть. Без

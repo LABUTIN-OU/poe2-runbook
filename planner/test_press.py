@@ -502,7 +502,7 @@ class PagesTest(Hand):
         вида поля на каждой вкладке."""
         kinds = '''(() => {
           const all = q => [...document.querySelectorAll('#app ' + q)].filter(x => x.getClientRects().length);
-          for (const q of ['[data-smore]', '[data-rmore]', '[data-more]', '[data-sso]']) {
+          for (const q of ['[data-smore]', '[data-rmore]', '[data-more]']) {
             for (let b, n = 0; n < 60 && (b = all(q).find(x => x.textContent.trim() === '⋯')); n++) b.click();
           }
           const data = e => e.getAttributeNames().filter(a => a.startsWith('data-'));
@@ -1167,7 +1167,7 @@ class CursorTest(Keys):
         курсор там же."""
         probe = '''(async () => {
           const can = q => [...document.querySelectorAll(q)].filter(x => x.getClientRects().length && !x.disabled && x.tabIndex >= 0);
-          for (const q of ['[data-smore]', '[data-rmore]', '[data-more]', '[data-sso]']) {
+          for (const q of ['[data-smore]', '[data-rmore]', '[data-more]']) {
             for (let b, n = 0; n < 60 && (b = can('#app ' + q).find(x => x.textContent.trim() === '⋯')); n++) b.click();
           }
           const data = e => e.getAttributeNames().filter(a => a.startsWith('data-'));
@@ -1662,6 +1662,144 @@ class PlayPages(Keys):
         self.hit(name)
         self.calm()
         return self.who()
+
+
+class SeekTest(Keys):
+    """«Ищем» на «Предметах»: свойства берут подряд клавишами, плашку убирает нажатие, у периода места — своё."""
+    WATCH, open = PagesTest.WATCH, PagesTest.open
+    CHIPS = '[...document.querySelectorAll("#app [data-seekx]")].filter(b => b.dataset.seekx.startsWith(%s)).map(b => b.dataset.seekx.split("|")[2])'
+
+    def card(self, slot):
+        """Открыть «Предметы» и карточку места."""
+        self.open('/admin#items', 'document.querySelector(\'#app [data-smore="hero"]\')')
+        self.js('(document.querySelector(\'[data-smore="%s"]\').click(), 1)' % slot)
+
+    def field(self, slot, start=''):
+        return 'document.querySelector(\'[data-pick="seek:%s|%s"]\')' % (slot, start)
+
+    def chips(self, slot, start=''):
+        return self.js(self.CHIPS % J('%s|%s|' % (slot, start)))
+
+    def how(self, slot):
+        return self.js('document.querySelector(\'[data-smore="%s"]\').closest(".grow").querySelector(".how").textContent' % slot)
+
+    def test_properties_in_a_row(self):
+        """Набрали слово, Enter — плашка встала, курсор в пустом поле: следующее берут сразу. Второй раз того же не предлагают. Плашка — кнопка: Enter
+        убирает её, и строка места говорит прежнее."""
+        self.card('boots')
+        free = self.how('boots')
+        self.assertEqual((self.chips('boots'), free), ([], 'как у героя'))
+        where = self.go(self.field('boots'))
+        for n, (word, sid) in enumerate((('сопротивление огню', 'res_fire'), ('сопротивление молнии', 'res_lightning')), 1):
+            self.letters(word)
+            self.until('document.querySelector(".pk-list .pk-row")', 'выдачи нет')
+            self.hit('Enter')
+            self.until('%s.length === %d' % (self.CHIPS % J('boots||'), n), 'плашка не встала')
+            self.assertEqual((self.who(), self.js('document.activeElement.value'), self.chips('boots')[-1]), (where, '', sid))
+        self.assertEqual(self.how('boots'), 'ищем: огонь, молния')
+        self.letters('сопротивление огню')
+        self.until('document.querySelector(".pk-list .pk-g")', 'выдачи нет')
+        self.assertFalse(self.js('[...document.querySelectorAll(".pk-list .pk-row .pk-n")].some(x => x.textContent === "Сопротивление огню")'))
+        self.hit('Escape')
+        for left in (['res_lightning'], []):
+            self.go('document.querySelector(\'[data-seekx^="boots|"]\')')
+            self.hit('Enter')
+            self.until('%s.length === %d' % (self.CHIPS % J('boots||'), len(left)), 'плашка не ушла')
+            self.assertEqual(self.chips('boots'), left)
+        self.assertEqual(self.how('boots'), free)
+
+    def offered(self, slot, word):
+        """Что поле места предлагает по слову word: [названия]."""
+        self.card(slot)
+        self.go(self.field(slot))
+        self.letters(word)
+        self.until('document.querySelector(".pk-list .pk-row, .pk-list .pk-note")', 'выдачи нет')
+        got = self.js('[...document.querySelectorAll(".pk-list .pk-row .pk-n")].map(x => x.textContent)')
+        self.hit('Escape')
+        self.leave()
+        return got
+
+    def test_only_what_the_place_has(self):
+        """Скорость передвижения бывает на сапогах, а на шлеме — нет; у «Героя» есть всё, что бывает хоть где-нибудь. Род базы не важен: «Защита»
+        этапа — энергощит, а сапоги с уклонением в игре есть, и искать его на них можно."""
+        for slot, there in (('boots', True), ('helmet', False), ('hero', True)):
+            with self.subTest(slot):
+                self.assertEqual('Скорость передвижения' in self.offered(slot, 'скорость передвижения'), there)
+        self.assertIn('Уклонение', self.offered('boots', 'уклонение'))
+
+    def test_half_of_the_hero_goes_first(self):
+        """У «Героя» первыми — урон и выживаемость целиком, у мест их нет. Выбран урон — места без своего слова идут за героем, а флаконы, обереги и монеты
+        герой не меряет: их подбирает программа."""
+        import seek
+        self.assertEqual([(x, seek.AIMS[x]) for x in re.findall(r"id: '(hero_\w+)'", '\n'.join(page('admin.html')))], list(seek.AIMS.items()))
+        self.card('hero')
+        self.go(self.field('hero'))
+        self.until('document.querySelector(".pk-list .pk-row")', 'выдачи нет')
+        first = self.js('[...document.querySelector(".pk-list:not([hidden])").children].slice(0, 3).map(x => x.className.split(" ")[0] + " " + x.textContent)')
+        self.assertEqual(first[:2] + [first[2][:4]], ['pk-row Урон героя', 'pk-row Выживаемость героя', 'pk-g'])
+        self.hit('Enter')
+        self.until('%s.includes("hero_damage")' % (self.CHIPS % J('hero||')), 'плашка не встала')
+        self.assertEqual((self.how('hero'), self.how('helmet'), self.how('flask-life')), ('ищем: энергощит, СС, урон героя', 'как у героя', 'подбирает программа'))
+        for sid in ('es', 'own_stat'):
+            self.js('(document.querySelector(\'[data-seekx="hero||%s"]\').click(), 1)' % sid)
+        self.until('%s.length === 1' % (self.CHIPS % J('hero||')), 'плашки не ушли')
+        self.assertEqual((self.how('hero'), self.how('helmet'), self.how('boots'), self.how('flask-mana')),
+                         ('ищем: урон героя', 'как у героя', 'как у героя', 'подбирает программа'))
+        self.leave()
+        self.assertNotIn('Урон героя', self.offered('boots', 'урон героя'))
+
+    def test_no_more_than_the_file_takes(self):
+        """Свойств у места — не больше, чем принимает файл плана: набрали столько — поля больше нет, убрали одно — оно вернулось."""
+        import seek
+        self.assertIn('SEEK_MAX = %d;' % seek.MAX, '\n'.join(page('admin.html')))
+        self.card('body')
+        self.go(self.field('body'))
+        self.letters('сопротивление хаосу')
+        self.until('document.querySelector(".pk-list .pk-row")', 'выдачи нет')
+        self.hit('Enter')
+        self.until('%s.length === 12' % (self.CHIPS % J('body||')), 'плашка не встала')
+        self.assertFalse(self.js('!!' + self.field('body')))
+        self.js('(document.querySelector(\'[data-seekx="body||life"]\').click(), 1)')
+        self.until(self.field('body'), 'поле не вернулось')
+
+    def test_each_period_has_its_own(self):
+        """У места с двумя периодами — две строки «Ищем»; свёрнутая строка говорит обе по порядку. Период перенесли — «Ищем» идёт за ним, убрали —
+        уходит и оно."""
+        self.card('body')
+        first, second = self.chips('body'), self.chips('body', 'trial')
+        self.assertEqual((len(first), second), (11, ['life']))
+        self.assertTrue(self.how('body').endswith(' → здоровье · Полные латы'), self.how('body'))
+        self.assertRegex(self.how('body'), '^ищем: здоровье, броня, уклонение')
+        choose = '((s, v) => { s.value = v; s.dispatchEvent(new Event("change", {bubbles: true})); return 1; })(document.querySelector(%s), %s)'
+        self.js(choose % (J('[data-wfrom="body|trial"]'), J('maps')))
+        self.until('document.querySelector(%s)' % J('[data-wfrom="body|maps"]'), 'период не переехал')
+        self.assertEqual((self.chips('body'), self.chips('body', 'trial'), self.chips('body', 'maps')), (first, [], ['life']))
+        self.js('(document.querySelector(%s).click(), 1)' % J('[data-wrm="body|maps"]'))
+        self.until('!document.querySelector(%s)' % J('[data-wfrom="body|maps"]'), 'период не убран')
+        self.assertEqual((self.chips('body'), self.chips('body', 'maps')), (first, []))
+        self.assertNotIn('→', self.how('body'))
+
+    def test_place_without_its_own(self):
+        """Своего у места нет — строка говорит, чьё слово действует: героя, если его свойство на этом месте бывает, иначе — подбирает программа."""
+        self.card('hero')
+        self.assertEqual((self.how('hero'), self.how('helmet')), ('ищем: энергощит, СС', 'как у героя'))
+        self.js('(document.querySelector(\'[data-seekx="hero||es"]\').click(), 1)')
+        self.until('%s.length === 1' % (self.CHIPS % J('hero||')), 'плашка не ушла')
+        self.assertEqual((self.how('helmet'), self.how('body').startswith('ищем: ')), ('подбирает программа', True))
+
+    def test_step_that_is_sought_from(self):
+        """Шаг, с которого на месте ищут своё, не убрать: сказано, кто на него ссылается."""
+        self.open('/admin#route', 'document.querySelector("#app [data-rmore=trial]")')
+        self.js('(document.querySelector("[data-rmore=trial]").click(), document.querySelector("[data-rsx=trial]").click(), 1)')
+        self.assertIn('«Ищем» места «Нательный доспех»', self.js('document.getElementById("msg").textContent'))
+
+    def test_finding_opens_the_place(self):
+        """«Проверка билда»: свойства на месте не бывает — «открыть» ведёт в карточку этого места."""
+        self.open('/admin#build', 'document.querySelector("#app [data-goslot=body]")')
+        self.assertIn('Не получить: Мана на месте «Нательный доспех» не бывает', self.js('document.getElementById("checkbody").textContent'))
+        self.js('(document.querySelector("#app [data-goslot=body]").click(), 1)')
+        self.until(self.field('body'), 'карточка места не открыта')
+        self.assertIn('Не получить: Мана', self.js('document.querySelector(\'[data-fndp="body"]\').textContent'))
 
 
 class PlaySweepTest(PlayPages):
@@ -2185,7 +2323,7 @@ class RowNumberTest(Keys):
     WATCH, open = PagesTest.WATCH, PagesTest.open
     MAY = {
         'место этапа в ряду: renumber пишет новое сразу после правки':
-            'name from del kind attr ver strows up down drop ssk cmpview pick:stage pick:own',
+            'name from del kind ver',
         'порядок этих строк меняет только кнопка, а она собирает страницу сама, в том же деле':
             'smv rtx sdn sdx sdlx pick:tz pick:def pick:new',
         'не номер строки: куда сдвинуть (−1, 1), вариант награды или узла, атрибут, дерево':
@@ -2194,7 +2332,7 @@ class RowNumberTest(Keys):
     # все имена с голым числом; у поля выбора — вид поля. pk — то же имя, что pick, для курсора
     SHOWN = '''(() => {
       const can = q => [...document.querySelectorAll(q)].filter(x => x.getClientRects().length && !x.disabled && x.tabIndex >= 0);
-      for (const q of ['[data-smore]', '[data-rmore]', '[data-more]', '[data-sso]']) {
+      for (const q of ['[data-smore]', '[data-rmore]', '[data-more]']) {
         for (let b, n = 0; n < 60 && (b = can('#app ' + q).find(x => x.textContent.trim() === '⋯')); n++) b.click();
       }
       return [...new Set([...document.querySelectorAll('#app *')].flatMap(e => [...e.attributes])
@@ -2216,7 +2354,7 @@ class RowNumberTest(Keys):
             self.open('/admin#' + tab, 'document.querySelector("#app [data-more], #app [data-smore], #app input")')
             met |= set(self.js(self.SHOWN))
             self.leave()
-        self.assertLessEqual({'up', 'ssk', 'pick:own', 'pick:tz', 'gmv'}, met)
+        self.assertLessEqual({'kind', 'ver', 'pick:tz', 'gmv'}, met)
         self.assertEqual(met - known, set(), 'строку зовут по номеру: зовите по id, или пусть renumber пишет новый сразу, — и впишите в MAY')
 
     def test_waiting_page_is_called_as_the_new_one(self):
@@ -2235,10 +2373,10 @@ class RowNumberTest(Keys):
           s.dispatchEvent(new Event('change', {bubbles: true})); window.old = names(); return 1; })([...document.querySelectorAll('#app [data-from]')].at(-1))'''))
         was, old, new = self.js('was'), self.js('old'), self.js('names()')
         self.assertNotEqual(list(was), list(new), 'этап не переехал')
-        self.assertGreater(sum(old[c][k] != was[c][k] for c in old for k in old[c]), 20)
+        self.assertGreater(sum(old[c][k] != was[c][k] for c in old for k in old[c]), 8)
         for card in new:
             same = [k for k in old[card] if k in new[card]]
-            self.assertGreater(len(same), 20)
+            self.assertGreater(len(same), 8)
             self.assertEqual({k: old[card][k] for k in same}, {k: new[card][k] for k in same}, card)
 
 

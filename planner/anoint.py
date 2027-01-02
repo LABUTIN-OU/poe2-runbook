@@ -229,6 +229,35 @@ def potent_atlas(geo):
     return {'id': POTENT_ATLAS, 'name': i18n.NodeName(ru or en, POTENT_ATLAS, en)} if ru or en else None
 
 
+def planned(tree):
+    """Узлы, которые версия дерева берёт с предметов: ({id узла: его запись}, {id узла: название версии, что его ждёт}). Версия этапа ждёт своих
+    узлов с предметов (пока действует запасная): её узлы — тоже по плану."""
+    items = {x['id']: x for x in tree.get('items') or [] if isinstance(x, dict) and x.get('id')}
+    target, then = tree.get('target') or {}, {}
+    for x in target.get('items') or []:
+        if isinstance(x, dict) and x.get('id') and x['id'] not in items:
+            items[x['id']] = x
+            then[x['id']] = target.get('name')
+    return items, then
+
+
+def todo(tree, amulets, cat, geo, lang, level):
+    """Чем зачаровать надетый амулет сейчас: [(id узла, название, [эмоции — английские названия])] — из чего выбирать (Desk.anoint_step). Узел,
+    который версия берёт с амулета, — один он: о нём сказал автор плана. Не сказал — узлы её же пути, которые очками ещё не взяты: зачарованный узел
+    брать не надо, и очки останутся. На амулете уже есть узел, а своего версия не назвала, — ничего: выбрал игрок. level — уровень зоны, где герой
+    берёт эмоции: рецепта, чьи эмоции там не падают, нет. tree — дерево в состоянии страницы, с его строками anoint (view)."""
+    items, rows = planned(tree)[0], [r for r in tree.get('anoint') or () if r.get('amulet')]
+    known, taken = ((geo or {}).get('anoint') or {}).get('nodes') or {}, set(tree.get('have') or ())
+    ids = [n for n, x in items.items() if x.get('slot') in amulets]
+    if ids:
+        waits = {r['name'] for r in rows if r['state'] == 'todo'}
+        ids = [n for n in ids if name_of(cat, geo, n, lang, items[n].get('name') or n) in waits]
+    elif not rows:
+        ids = [x['id'] for x in tree.get('plan') or () if x['id'] in known and x['id'] not in taken]
+    return [(n, name_of(cat, geo, n, lang, (items.get(n) or {}).get('name') or n), [e for e in recipe(cat, geo, n, 'en')])
+            for n in ids if (available_from(cat, geo, n) or 100) <= level]
+
+
 def view(found, tree, skip, cat, geo, lang, slot_names=None, amulets=()):
     """Строки блока «Дерево» об узлах с предметов. found — worn_nodes, tree — дерево в состоянии страницы
     (core.derive; items — узлы, которые версия берёт с предметов), skip — spare. Строка: id (узел на карте;
@@ -238,15 +267,8 @@ def view(found, tree, skip, cat, geo, lang, slot_names=None, amulets=()):
     нужно); took — уже взят очком."""
     order = [n['id'] for n in tree.get('plan') or []]
     wanted, taken = set(order), set(tree.get('have') or ())
-    items = {x['id']: x for x in tree.get('items') or [] if isinstance(x, dict) and x.get('id')}
-    # версия этапа ждёт своих узлов с предметов (пока действует запасная): её узлы — тоже по плану; у недостающего
-    # строка говорит, на какую версию дерево перейдёт, когда узел будет на предмете (then)
-    target = tree.get('target') or {}
-    then = {}
-    for x in target.get('items') or []:
-        if isinstance(x, dict) and x.get('id') and x['id'] not in items:
-            items[x['id']] = x
-            then[x['id']] = target.get('name')
+    # then — на какую версию дерево перейдёт, когда недостающий узел будет на предмете
+    target, (items, then) = tree.get('target') or {}, planned(tree)
     kinds = (geo or {}).get('kind') or {}
     out, got = [], set()
     for a in found:

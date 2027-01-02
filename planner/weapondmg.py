@@ -23,6 +23,9 @@
 Какие виды урона считать, говорит план: те, что названы в списке статов слота (measured). Список «физический урон,
 скорость атаки» — стихии на оружии в счёт не идут и остаются в «не в счёт». Список слота правит только сравнение и
 «Крафт»: карточки «Игры», цели и редактор читают план как есть.
+
+Одной строкой это число судит оружие, пока урона героя с ним не посчитать (geardmg.Meter.wields). Считают — оно внутри «Урона героя», а
+таблице оружия (pobcount.Arms) отсюда идут его собственные числа (numbers).
 """
 import math
 
@@ -40,10 +43,14 @@ SPEED_LINE, CRIT_LINE = 'attacks_per_second', 'crit_chance'
 PROPS = frozenset(LINES) | {SPEED_LINE, CRIT_LINE}
 WORD = {'phys': 'physical', 'fire': 'fire', 'cold': 'cold', 'lightning': 'lightning', 'chaos': 'chaos'}
 PCT, SPEED = 'local_physical_damage_+%', 'local_attack_speed_+%'
+BIG = 10000                     # с этого числа урон пишется коротко («148k»: brief)
 # свойство игры -> что оно меняет: процент физического урона, процент скорости атаки или границу урона вида (0 — «от»)
 CHANNELS = dict({PCT: ('pct',), SPEED: ('speed',)},
                 **{'local_%s_added_%s_damage' % (side, w): ('flat', t, n)
                    for t, w in WORD.items() for n, side in enumerate(('minimum', 'maximum'))})
+
+# шанс крита самого оружия: процентом и прибавкой («+8% к шансу критического удара» уникальных) — в «Урон оружия» он не входит
+CRIT, CRIT_ADD = 'local_critical_strike_chance_+%', 'local_critical_strike_chance'
 
 
 # --- прибавки -----------------------------------------------------------------------------------------------------
@@ -136,6 +143,31 @@ def count(white, add, quality=1.0):
     return {'dmg': out, 'aps': white['aps'] * max(0.0, 1 + add['speed'] / 100.0)}
 
 
+def numbers(base, sums, quality=1.0):
+    """Собственные числа оружия базы base со свойствами sums ({код игры: сумма}), от которых зависит урон героя: {вид урона: середина
+    удара, speed — атак в секунду, crit — шанс крита, код игры: число} — прочие свойства самого оружия (меткость, скорость перезарядки)
+    стоят своим кодом. None — у базы чисел оружия нет."""
+    white = white_of(base)
+    if white is None:
+        return None
+    add = nothing()
+    for gid, v in sums.items():
+        take(add, gid, v)
+    now = count(white, add, quality)
+    out = {t: sum(now['dmg'].get(t) or (0, 0)) / 2.0 for t in TYPES}
+    out.update(speed=now['aps'], crit=((base['weapon'].get('crit') or 0) + sums.get(CRIT_ADD, 0)) * max(0.0, 1 + sums.get(CRIT, 0) / 100.0))
+    out.update({gid: v for gid, v in sums.items() if gid.startswith('local_') and number_of(gid) == gid})
+    return out
+
+
+def number_of(gid):
+    """Какое из собственных чисел оружия (numbers) меняет его свойство игры gid."""
+    ch = CHANNELS.get(gid)
+    if ch is None:
+        return 'crit' if gid in (CRIT, CRIT_ADD) else gid
+    return {'pct': 'phys', 'speed': 'speed'}.get(ch[0]) or ch[1]
+
+
 def back(have, add, quality=1.0):
     """Белые числа оружия обратным счётом: из чисел подсказки have снять прибавки add."""
     out = {}
@@ -211,6 +243,42 @@ def seen(v):
     «32 → 34» он вышел бы 6%, а не 9%, как на самом деле у 31,5 → 34,2 — в кампании урон маленький, и разница видна."""
     v = round(v or 0, 1 if abs(v or 0) < 100 else 0)
     return int(v) if v == int(v) else v
+
+
+def _point(whole, frac):
+    """Целое или с дробью frac — её знак по языку страницы («31,5», «31.5»)."""
+    return tr('{0},{1}##д').format(whole, frac) if frac else '%s' % whole
+
+
+def _plain(x):
+    whole, frac = ('%.1f' % x).split('.')
+    return _point(whole, frac.strip('0'))
+
+
+def _cut(x, digits):
+    """Число от тысячи — digits цифрами: 147556 → «148k», «147,6k»; 1475560 → «1,48M»."""
+    if x < 1000:
+        return _plain(x)
+    step = 10 ** max(0, len(str(int(x))) - digits)
+    v = (int(x) + step // 2) // step * step
+    unit, name = (10 ** 6, 'M') if v >= 10 ** 6 else (1000, 'k')
+    room = max(0, digits - len(str(v // unit)))
+    return i18n.join('', [_point(v // unit, '%0*d' % (room, v % unit * 10 ** room // unit) if room else ''), name])
+
+
+def brief(*values):
+    """Числа урона словами, одно к одному. Большие — коротко, как их пишет poe.ninja (слова автора 2026-12-29: «6 значные
+    числа, это читать не очень комфортно, может быть сокращать до К»): с 10 000 — «148k», с миллиона — «1,48M», тремя
+    цифрами; разные числа от этого стали одинаковыми — цифр больше: «147,6k → 148,2k». Порог — по большему из чисел: рядом они
+    одного вида («9,86k → 10,4k»). Числа самой игры (здоровье, щит, уклонение) так не пишут: их сверяют с окном
+    персонажа. На странице это же правило — brief в static/index.html."""
+    if max(values) < BIG:
+        return [_plain(x) for x in values]
+    for digits in (3, 4, 5):
+        said = [_cut(x, digits) for x in values]
+        if len(set(said)) == len(set(values)):
+            break
+    return said
 
 
 def gain(white, add, types):
@@ -309,15 +377,14 @@ def write(names, item, now):
     return item
 
 
-def respell(cat, before, item, delta):
-    """Числа оружия в подсказке заново, когда его свойства меняются: before — паспорт до перемены, item — предмет после,
-    delta — {add, rune}: прибавки, что пришли (со знаком: ушедшие — отрицательные)."""
-    rec = (before or {}).get(KEY)
+def respell(cat, rec, item, delta):
+    """Числа оружия в подсказке заново, когда его свойства меняются: rec — запись урона до перемены (record), item — предмет после,
+    delta — {add, rune}: прибавки, что пришли (со знаком: ушедшие — отрицательные). Новая запись; None — чисел урона у предмета нет."""
     if not rec or rec.get('dmg') is None:
-        return item
+        return None
     now = changed(rec, plus(rec['add'], (delta or {}).get('add')), plus(rec['rune'], (delta or {}).get('rune')))
-    names = ((cat.get('lang') or {}).get(item.get('lang')) or {}).get('props') or {}
-    return write(names, item, now)
+    write(((cat.get('lang') or {}).get(item.get('lang')) or {}).get('props') or {}, item, now)
+    return now
 
 
 # --- мера ----------------------------------------------------------------------------------------------------------
@@ -429,6 +496,7 @@ def _with_stat(cat, stats):
                                                      '_own_units', '_kind_stats', '_weapon_cats', '_guard')}
     out['stats'] = dict(cat['stats'], stats=table, order=order)
     out['lang'] = lang
+    out['_before'] = src            # где какой прежний стат бывает, посчитано и для него (herostats.carriers)
     src['_weapon_cats'][sign] = out
     return out
 

@@ -128,9 +128,9 @@ class CleanSlateTest(Base):
         found = buildcheck.stage_findings(plan)
         self.assertEqual([(f['kind'], f['tab'], f['text']) for f in found],
                          [('choice', 'stages', 'Этап «Карты»: не выбрано — версия дерева, защита')])
+        # списков редактор не показывает — о пустом не говорит и проверка
         empty = dict(plan, stages=[up[0], dict(bare, tree='late', kind='int_armour', stats=EMPTY)])
-        self.assertEqual([f['text'] for f in buildcheck.stage_findings(empty)],
-                         ['Этап «Карты»: список статов пуст — предметы на этом этапе не сравниваются'])
+        self.assertEqual(buildcheck.stage_findings(empty), [])
         # у плана прежнего вида таких замечаний нет: там действует наследование
         self.assertEqual(buildcheck.stage_findings(STAGED), [])
 
@@ -191,40 +191,80 @@ class SlotListTest(Base):
         self.assertEqual([(ln['id'], ln['cls'], ln.get('n'), ln['missing']) for ln in lines],
                          [('spirit', 'scarce', 1, True), ('life', 'scarce', 2, True), ('res_fire', 'need', None, False)])
 
-    def test_editor_gets_the_lists_by_stage(self):
-        """Редактору — на каждом этапе: что бывает на слоте и действующий список слота уже только с этим (stage_view)."""
-        plan = self.own(body=groups(['life', 'speed'], [], ['spirit']))
-        view = herostats.stage_view(self.cat, plan, TREE_LINES)
+    def test_editor_gets_what_each_place_has(self):
+        """Редактору — на каждом этапе: что на месте бывает (stage_view); из этого поле «Ищем» предлагает свойства."""
+        view = herostats.stage_view(self.cat, self.upgraded(), TREE_LINES)
         self.assertEqual(sorted(view), ['armour', 'es'])
-        body_v = view['armour']['lists']['body']
-        # скорость на доспехе не бывает — в списке слота её нет
-        self.assertEqual(body_v, dict(groups(['life'], [], ['spirit']), own=True))
-        self.assertNotIn('speed', view['armour']['carry']['body'])
-        self.assertIn('speed', view['armour']['carry']['boots'])
-        # сила (атрибут этапа) в учебном каталоге ни на одном слоте не бывает — в списке сапог её нет
-        self.assertEqual(view['armour']['lists']['boots'], dict(groups(['speed', 'armour'], ['res_fire', 'res_cold', 'life']), own=False))
-        # на картах дерево отменит здоровье узлом «Иммунитет к хаосу»: пока узел не взят — «если остальное равно»
-        self.assertEqual((view['es']['lists']['boots']['tie'], view['es']['lowered']), (['life'], {'life': 'Иммунитет к хаосу'}))
-        # план прежнего вида — без списков
+        has = {k.split('|')[0]: x['carry'] for k, x in view['armour']['periods'].items()}
+        self.assertEqual(set(has), {s['id'] for s in STAGED['slots']})
+        # скорость на доспехе не бывает, на сапогах — да; силы в учебном каталоге не несёт ни одно место
+        self.assertEqual(('speed' in has['body'], 'speed' in has['boots'], [s for s in has if 'str' in has[s]]), (False, True, []))
+        # план прежнего вида — без ответа
         self.assertEqual(herostats.stage_view(self.cat, STAGED, TREE_LINES), {})
 
-    def test_editor_gets_game_properties_of_each_slot(self):
-        """Поле своего списка слота находит и свойства игры (замечание автора № 1, сборка 133): на этапе у слота — строки
-        свойств, которые бывают аффиксом на базах слота (props), из них редактор заводит свой стат. Это строки выбора
+    def test_editor_gets_what_each_period_has(self):
+        """Вещь на месте меняется посреди этапа: что на нём бывает — по его периодам, каждому своё."""
+        plan = self.upgraded()
+        plan = dict(plan, stages=plan['stages'][:1], slots=[dict(s, wear=[{'classes': ['Helmet']}, {'from': 'maps', 'classes': ['Boots']}])
+                                                            if s['id'] == 'boots' else s for s in plan['slots']])
+        view = herostats.stage_view(self.cat, plan, TREE_LINES)['armour']['periods']
+        self.assertEqual([k for k in sorted(view) if k.startswith('boots|')], ['boots|', 'boots|maps'])
+        one, two = view['boots|'], view['boots|maps']
+        for part in ('carry', 'props'):
+            self.assertEqual(('speed' in one[part], 'speed' in two[part]), (False, True), part)
+        self.assertIn('minion_level', one['carry'])
+
+    def test_editor_gets_game_properties_of_each_place(self):
+        """Поле «Ищем» находит и свойства игры (замечание автора № 1, сборка 133): на этапе у места — строки
+        свойств, которые бывают аффиксом на его базах (props). Это строки выбора
         свойств (gamedata.affix_lines): строки, меняющей саму вещь («#% увеличение духа» скипетра — внутри его числа), нет;
-        скорость передвижения — только у сапог, броня героя — только у пояса. Гнёзд в учебном дереве нет — слота самоцветов
+        скорость передвижения — только у сапог, броня героя — только у пояса. Гнёзд в учебном дереве нет — самоцветов
         и видов (propKinds) нет."""
         view = herostats.stage_view(self.cat, self.upgraded(), TREE_LINES)
-        props = view['armour']['props']
+        props = {k.split('|')[0]: x['props'] for k, x in view['armour']['periods'].items()}
         self.assertEqual(props['boots'], ['cold', 'fire', 'life', 'speed'])
         self.assertEqual(props['body'], ['cold', 'fire', 'life', 'spirit'])
         self.assertEqual(props['belt'], ['armour', 'cold', 'fire', 'life'])
         self.assertEqual(props['weapon'], ['minion'])
         pick = set(gamedata.affix_lines(self.cat))
         self.assertTrue(all(set(v) <= pick for v in props.values()))
-        self.assertEqual(view['es']['props'], props)
-        self.assertNotIn(jewels.ID, props)
-        self.assertNotIn('propKinds', view['armour'])
+        self.assertEqual(sorted(view['armour']), ['periods'])
+
+
+class SeekTest(Base):
+    """«Проверка билда» об «Ищем»: свойства на этом месте в этот период не бывает (buildcheck.seek_findings)."""
+
+    def found(self, *rows, **plan):
+        return [(f['kind'], f['level'], f['tab'], f['slot'], f['text'], f.get('where')) for f in
+                buildcheck.seek_findings(self.cat, dict(self.upgraded(), seek=list(rows), **plan))]
+
+    def test_property_that_the_place_never_has(self):
+        """Скорость на сапогах бывает, на доспехе — нет; у «Героя» хватает одного места, где свойство бывает."""
+        self.assertEqual(self.found({'slot': 'boots', 'stats': ['speed', 'res_fire']}, {'slot': 'hero', 'stats': ['speed', 'spirit']}), [])
+        self.assertEqual(self.found({'slot': 'body', 'stats': ['speed', 'life']}),
+                         [('game', 'bad', 'items', 'body', 'Не получить: Скорость передвижения на месте «Нательный доспех» не бывает', None)])
+        # силы в учебных данных не несёт ни одно место
+        self.assertEqual([x[3:5] for x in self.found({'slot': 'hero', 'stats': ['str']})], [('hero', 'Не получить: Сила на месте «Герой» не бывает')])
+
+    def test_half_of_the_hero_is_no_property(self):
+        """Урон и выживаемость героя целиком — не свойства вещи: у «Героя» о них сказать нечего."""
+        import seek
+        self.assertEqual(self.found({'slot': 'hero', 'stats': list(seek.AIMS)}), [])
+
+    def test_each_period_is_judged_by_its_own_items(self):
+        """Период с другой вещью: что было верно до него, в нём — уже нет, и сказано, с какого шага."""
+        slots = [dict(s, wear=[{'classes': ['Boots']}, {'from': 'maps', 'classes': ['Helmet']}]) if s['id'] == 'boots' else s for s in self.upgraded()['slots']]
+        rows = [{'slot': 'boots', 'stats': ['speed']}, {'slot': 'boots', 'from': 'maps', 'stats': ['speed']}]
+        got = self.found(*rows, slots=slots)
+        self.assertEqual([(x[3], x[5]) for x in got], [('boots', 'с шага «%s»' % next(s.get('name') or s['id'] for s in STAGED['steps'] if s['id'] == 'maps'))])
+
+    def test_what_the_plan_itself_reports(self):
+        """Шага нет в маршруте, свойства нет в игре, места нет у героя — об этом говорит сборка плана: второй раз не сказано. Нет раздела или
+        данных игры — проверять нечего."""
+        self.assertEqual(self.found({'slot': 'body', 'from': 'nowhere', 'stats': ['speed']}, {'slot': 'body', 'stats': ['no_such_stat']},
+                                    {'slot': 'no-such-place', 'stats': ['speed']}), [])
+        self.assertEqual(self.found(), [])
+        self.assertEqual(buildcheck.seek_findings({}, dict(STAGED, seek=[{'slot': 'body', 'stats': ['speed']}])), [])
 
 
 class GroupsTest(Base):

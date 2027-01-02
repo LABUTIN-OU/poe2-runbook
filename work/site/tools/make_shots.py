@@ -3,20 +3,24 @@
 
     python -X utf8 make_shots.py <program folder with planner/> <project> <work dir> <out dir> <language code> [port] [names]
 
-One run for one language (any language of the program): fresh trial data in that language of the game client
-(prep_trial.py) -> the program's server on a free port (every data path inside the work dir; --offline: no request
-leaves the computer) -> an ordinary state of the hero (dress_trial.py) -> pictures in a hidden Chrome. The program
-shows its pages in the client's language by itself. Each picture is taken twice as dense as it is shown at its largest
-on the site, so nothing is resampled afterwards (pack_shots.py only places two of them on a canvas). The server is
-this script's own child and is stopped at the end. «names» — only these pictures, by their names with commas
-(craft,boss); without it — all of them.
+One run for one language (any language of the program). The pictures need three states of the hero, one after another
+(SCENES): the first act at the step «Hunting Grounds» — the page, the list, the boss, «Разбор», the editor; maps with a
+good find — the answer of F2; maps with items that each lack one thing — «Крафт». For each: fresh trial data in that
+language of the game client (prep_trial.py: the plan of the site's catalogue, a log and items made up from the game's
+tables) -> the program's server on a free port (every data path inside the work dir; --offline: no request leaves the
+computer) -> an ordinary state of the hero (dress_trial.py) -> pictures in a hidden Chrome. The program shows its pages in
+the client's language by itself and counts the hero's damage with the copy of Path of Building that stands beside it: the
+program folder needs planner/ AND pob/. Each picture is taken twice as dense as it is shown at its largest on the site, so
+nothing is resampled afterwards (pack_shots.py only places two of them on a canvas). The servers are this script's own
+children and are stopped at the end. «names» — only these pictures, by their names with commas (answer,craft); without it —
+all of them.
 
 What is taken (names get the language at the end; «shown» is the largest width on the page, set by the sample):
   window  the «Игра» page in the program's window, down to the step card      shown 1040 -> 2080 px   «Вы просто играете»
   tiles   the three time tiles of that page: stage, act, current zone         shown 1040 -> 2080 px   «В темпе автора»
   time    «Разбор»: steps, time bars with the target mark, time in the zone   shown  876 -> 1752 px   «Каждая минута на счету»
   plan    «Редактор», the route tab: steps and their target time              shown  511 -> 1040 px   «Знаете, как лучше?»
-  answer  the answer to a copied item                                         shown  560 -> 1120 px   «Надеть или выбросить»
+  answer  the answer of F2 to a find that is better: damage, survivability    shown  560 -> 1120 px   «Надеть или выбросить»
   list    the step list that stands over the game, opened                     shown  832 -> 1664 px   the first screen
   late    the same list with one goal late, its first rows close up           shown  992 -> 1984 px   «Красная строка не уйдёт»
   craft   «Крафт»: the block «Улучшение надетого» — every worn item's step    shown  876 -> 1752 px   «Улучшить или заменить»
@@ -44,14 +48,15 @@ HERO = 'Проба' if lang == 'ru' else 'Trial'
 TAB = 'Маршрут' if lang == 'ru' else json.loads((program / 'planner' / 'lang' / ('%s.json' % lang)).read_text(encoding='utf-8'))['texts']['Маршрут']
 WINDOW, WINDOW_RATIO = 2080, 1400 / 1850                 # the program's window: pixels wide; height to width, as in the sample page
 TILES, TILES_RATIO = 2080, 212 / 1772                    # the strip of time tiles: pixels wide; height to width, as in the sample
-REVIEW, REVIEW_SCALE = (1752, 984), 1.71 * 1752 / 1000   # the «Разбор» picture's canvas and the density its piece is taken at
+REVIEW, REVIEW_PAD = (1752, 984), (72, 52)               # the «Разбор» picture's canvas and the least margins of its piece, pixels
 PLAN = (1040, 584)                                       # the editor picture, pixels
 LIST, CLOSE, ANSWER = 1664, 1984, 1120                   # pixels wide; the windows themselves are 540 and 480 points
 CRAFT, BOSS = 1752, 1752                                 # pixels wide: a block of the «Крафт» page, a fight of the «Игра» page
-CLOSE_RATIO = 138 / 810                                  # the close-up: this much of the list's height to its width, as in the sample
+CLOSE_ROWS = 3                                           # the close-up: so many first rows of the list
 LATE = 'skill-essence-drain'                             # the goal left undone: its row is red in the list
 LIST_TIME = '1:26'                                       # the step's time on the list picture
-trial = work / 'trial' / lang
+# the states of the hero: whose items (items.py HEROES) -> the plan's step the hero stands on, the pictures taken there
+SCENES = {'act1': ('hunting', ('list', 'late', 'boss', 'window', 'tiles', 'time', 'plan')), 'maps': ('maps-70', ('answer',)), 'craft': ('maps-70', ('craft',))}
 URL = 'http://127.0.0.1:%d' % port
 
 
@@ -97,18 +102,39 @@ def trial_hero():
 if not free(port) or not free(port + 7):
     raise SystemExit('port %d or %d is busy' % (port, port + 7))
 out.mkdir(parents=True, exist_ok=True)
-run('prep_trial.py', project, trial, lang, 'hunting')
-server = subprocess.Popen(
-    [sys.executable, '-X', 'utf8', '-u', str(program / 'planner' / 'server.py'), '--port', str(port),
-     '--log', str(trial / 'game' / 'logs' / 'Client.txt'), '--runs', str(trial / 'runs'),
-     '--archive', str(trial / 'archive'), '--config', str(trial / 'config.ini'),
-     '--filters', str(trial / 'OnlineFilters'), '--plans', str(trial / 'plans'),
-     '--settings', str(trial / 'settings.json'), '--clip-file', str(trial / 'clip' / 'now.txt'),
-     '--hotkey-file', str(trial / 'clip' / 'key.txt'), '--catalog', str(project / 'catalog' / 'data'),
-     '--knowledge', str(project / 'knowledge'), '--lang', 'en', '--offline'],
-    cwd=str(program), stdout=open(trial / 'server.log', 'w', encoding='utf-8'), stderr=subprocess.STDOUT)
-chrome = None
-try:
+server, chrome = None, None
+
+
+def stop_server():
+    global server
+    if server is not None:
+        server.terminate()
+        try:
+            server.wait(10)
+        except subprocess.TimeoutExpired:
+            server.kill()
+        server = None
+
+
+def scene(hero):
+    """The trial hero of this state, freshly made, in the program's own server."""
+    global server
+    stop_server()
+    trial = work / 'trial' / ('%s-%s' % (lang, hero))
+    run('prep_trial.py', project, trial, lang, SCENES[hero][0], hero)
+    for _ in range(40):
+        if free(port):
+            break
+        time.sleep(0.25)
+    server = subprocess.Popen(
+        [sys.executable, '-X', 'utf8', '-B', '-u', str(program / 'planner' / 'server.py'), '--port', str(port),
+         '--log', str(trial / 'game' / 'logs' / 'Client.txt'), '--runs', str(trial / 'runs'),
+         '--archive', str(trial / 'archive'), '--config', str(trial / 'config.ini'),
+         '--filters', str(trial / 'OnlineFilters'), '--plans', str(trial / 'plans'),
+         '--settings', str(trial / 'settings.json'), '--clip-file', str(trial / 'clip' / 'now.txt'),
+         '--hotkey-file', str(trial / 'clip' / 'key.txt'), '--catalog', str(project / 'catalog' / 'data'),
+         '--knowledge', str(project / 'knowledge'), '--lang', 'en', '--offline'],
+        cwd=str(program), stdout=open(trial / 'server.log', 'w', encoding='utf-8'), stderr=subprocess.STDOUT)
     for _ in range(160):
         try:
             view()
@@ -120,6 +146,12 @@ try:
     if 'catalogue: version' not in log:
         raise SystemExit('the trial server runs without the game-data catalogue — see %s' % (trial / 'server.log'))
     run('dress_trial.py', port, lang, trial, 'dress')
+    if 'damage count: ready' not in (trial / 'server.log').read_text(encoding='utf-8', errors='replace'):
+        raise SystemExit('the trial server does not count damage (no pob/ beside planner/?) — see %s' % (trial / 'server.log'))
+    return trial
+
+
+try:
     chrome = Chrome(str(work / 'chrome-profile'), port + 7)
     tab = chrome.tab()
 
@@ -168,11 +200,79 @@ try:
             time.sleep(1.0)
         return wide
 
+    def dense(selector_js, pixels, pad=0):
+        """The density at which the box a script returns is exactly «pixels» wide; the box at that density."""
+        box = tab.js(selector_js)
+        if not box:
+            raise SystemExit('nothing to take: %s' % selector_js[:80])
+        tab.size(940, 900, scale=pixels / (box['width'] + 2 * pad), dark=True)
+        time.sleep(1.0)
+        box = tab.js(selector_js)
+        return {'x': box['x'] - pad, 'y': box['y'] - pad, 'width': box['width'] + 2 * pad, 'height': box['height'] + 2 * pad}
+
+    def settled(selector, seconds):
+        """Wait until the block has said everything: no «still counting» sign in it and its text stands still for three seconds."""
+        text, since, end = None, time.time(), time.time() + seconds
+        while time.time() < end:
+            now = tab.js("(function(){var e=document.querySelector(%s); return e && !e.querySelector('.cx-spin') ? e.innerText : null})()" % json.dumps(selector))
+            if now != text or not now:
+                text, since = now, time.time()
+            elif time.time() - since > 3:
+                return
+            time.sleep(0.25)
+        raise SystemExit('%s is still counting after %d seconds' % (selector, seconds))
+
+    # --- the step list that stands over the game: opened, as with Alt held ------------------------------------------------
+    def step_list(name, pixels):
+        page('/?ov=list&arm=0', 540, 600, pixels / 540, "document.querySelector('#app') && document.querySelector('#app').getBoundingClientRect().height > 30")
+        tab.js('window.ovArm && (ovArm(0), ovArm(2))')
+        tab.wait("document.documentElement.classList.contains('ov-armed') && !document.querySelector('#ovl .ovf')", 10)
+        time.sleep(1.0)
+        box = tab.rect('#app')
+        if name == 'late':                          # the close-up: the late goal and the rows under it
+            box['height'] = tab.js("(function(){var r=[...document.querySelectorAll('#ovl .ovr')].slice(0,%d).pop().getBoundingClientRect();"
+                                   "return r.bottom + 5 - document.querySelector('#app').getBoundingClientRect().top})()" % CLOSE_ROWS)
+            return take(name, box, "document.querySelector('#app').innerText.replace(/\\s+/g,' ')")
+        # the list is taken in the very second the step's time reads LIST_TIME: wait for the second before it, then for it
+        trial_hero()
+        reads = "new RegExp('(^|[^0-9:])%s([^0-9]|$)').test(document.querySelector('#app').innerText)"
+        m, s = (int(x) for x in LIST_TIME.split(':'))
+        before = '%d:%02d' % divmod(m * 60 + s - 1, 60)
+        try:
+            tab.wait(reads % before, 90, every=0.1)
+            tab.wait(reads % LIST_TIME, 5, every=0.03)
+        except TimeoutError:
+            raise SystemExit('the list never read %s — it reads: %r' % (LIST_TIME, tab.js("document.querySelector('#app').innerText.replace(/\\s+/g,' ')")))
+        take(name, box, "document.querySelector('#app').innerText.replace(/\\s+/g,' ')", checked=True)
+
+    def shoot_list(_trial):
+        step_list('list', LIST)
+
+    def shoot_late(_trial):
+        # one goal is left undone: its row is red and stays in the list
+        print('    leave undone:', LATE, mark(LATE, 0))
+        time.sleep(1.0)
+        step_list('late', CLOSE)
+        print('    mark back   :', mark(LATE, 2))
+
+    # --- the fight of the step's boss on the «Игра» page: the boss, the level word, the hits against this hero --------------
+    def shoot_boss(_trial):
+        page('/', 940, 900, 2, "document.querySelector('.status') && document.querySelector('details.bz > summary')")
+        calm()
+        tab.js("document.querySelector('details.bz > summary').click()")
+        tab.wait("document.querySelector('details.bz .bz-row')", 20)
+        tab.wait("[...document.querySelectorAll('details.bz img')].every(i => i.complete && i.naturalWidth)", 10)
+        time.sleep(1.5)
+        # from the heading above the boss's tile down to the end of the opened fight
+        fight = ("(function(){var d=document.querySelector('details.bz'), c=d.previousElementSibling, h=c && c.previousElementSibling;"
+                 "if(!c||!h||h.tagName!=='H3') return null; var a=h.getBoundingClientRect(), b=d.getBoundingClientRect();"
+                 "return {x:b.left+scrollX, y:a.top+scrollY, width:b.width, height:b.bottom-a.top}})()")
+        take('boss', dense(fight, BOSS, pad=10), "document.querySelector('details.bz').innerText.replace(/\\s+/g,' ')")
+
     # --- the «Игра» page in the program's window ---------------------------------------------------------------------
-    if want('window', 'tiles'):
+    def shoot_window(_trial):
         wide = fit('/', 940, WINDOW, "document.querySelector('.status') && document.querySelector('.zname') && document.querySelector('#s-route')")
         calm()
-    if want('window'):
         take('window', {'x': 0, 'y': 0, 'width': wide, 'height': round(wide * WINDOW_RATIO)},
              "document.querySelector('.top').innerText.replace(/\\s+/g,' ') + ' | ' + document.querySelector('.srow').innerText.replace(/\\s+/g,' ')")
 
@@ -192,7 +292,9 @@ try:
             box['height'] = tall
         return box
 
-    if want('tiles'):
+    def shoot_tiles(_trial):
+        fit('/', 940, WINDOW, "document.querySelector('.status') && document.querySelector('.tt')")
+        calm()
         box = tiles_box()
         if not box or box.pop('n') != 3:
             raise SystemExit('the «Игра» page shows no three time tiles: %r' % box)
@@ -203,26 +305,23 @@ try:
         take('tiles', box, "[...document.querySelectorAll('.tt')].map(e => e.innerText.replace(/\\s+/g,' ')).join(' | ')")
 
     # --- «Разбор»: the table's left part — steps, bars with the target mark, time in the zone ----------------------------
-    if want('time'):
-        page('/review', 940, 900, REVIEW_SCALE, "document.querySelector('#rv-tb tbody tr')")
-        review_box = ("(function(){var t=document.querySelector('#rv-tb').getBoundingClientRect(),"
-                      "c=document.querySelectorAll('#rv-tb thead th'),r=document.querySelectorAll('#rv-tb tbody tr');"
-                      "return {x:t.left+scrollX, y:document.querySelector('#rv-tb tbody').getBoundingClientRect().top+scrollY-32, right:c[2].getBoundingClientRect().right+scrollX,"
-                      "bottom:r[Math.min(7, r.length-1)].getBoundingClientRect().bottom+scrollY,"
-                      "heads:[...c].map(e => e.innerText.trim())}})()")
-        box = tab.js(review_box)
-        # кусок шире рамки (у таблицы «Разбора» с 1.0 больше столбцов, и её левая часть стала шире): снимок — с плотностью
-        # ровно под ширину рамки, как у плиток; на странице он показан не шире половины рамки — вдвое плотнее, как прежде
-        if (box['right'] - box['x'] + 8) * REVIEW_SCALE > REVIEW[0]:
-            tab.size(940, 900, scale=REVIEW[0] / (box['right'] - box['x'] + 8), dark=True)
-            time.sleep(1.0)
-            box = tab.js(review_box)
-        print('    review columns:', box['heads'])
-        take('time', {'x': box['x'] - 4, 'y': box['y'], 'width': box['right'] - box['x'] + 8, 'height': box['bottom'] - box['y']},
-             "[...document.querySelectorAll('#rv-tb tbody tr')].slice(0, 8).map(r => r.innerText.replace(/\\s+/g,' ').trim()).join(' | ')")
+    def shoot_time(_trial):
+        # the piece with even margins on the canvas: as dense as its width allows, as many rows as the height allows
+        page('/review', 940, 900, 2, "document.querySelector('#rv-tb tbody tr')")
+        review_box = ("(function(room){var t=document.querySelector('#rv-tb').getBoundingClientRect(), top=document.querySelector('#rv-tb tbody').getBoundingClientRect().top-32,"
+                      "c=document.querySelectorAll('#rv-tb thead th'), r=[...document.querySelectorAll('#rv-tb tbody tr')].filter(e => e.getBoundingClientRect().bottom-top<=room);"
+                      "return {x:t.left+scrollX, y:top+scrollY, width:c[2].getBoundingClientRect().right-t.left, height:r.pop().getBoundingClientRect().bottom-top, n:r.length+1,"
+                      "heads:[...c].map(e => e.innerText.trim())}})(%f)")
+        scale = (REVIEW[0] - 2 * REVIEW_PAD[0]) / tab.js(review_box % 900)['width']
+        tab.size(940, 900, scale=scale, dark=True)
+        time.sleep(1.0)
+        box = tab.js(review_box % ((REVIEW[1] - 2 * REVIEW_PAD[1]) / scale))
+        print('    review columns:', box['heads'], 'rows:', box['n'])
+        take('time', {k: box[k] for k in ('x', 'y', 'width', 'height')},
+             "[...document.querySelectorAll('#rv-tb tbody tr')].slice(0, %d).map(r => r.innerText.replace(/\\s+/g,' ').trim()).join(' | ')" % box['n'])
 
     # --- «Редактор», the route tab ---------------------------------------------------------------------------------------
-    if want('plan'):
+    def shoot_plan(_trial):
         wide = fit('/admin', 620, PLAN[0], "document.querySelector('nav.tabs button')")
         if not tab.js("(function(){var b=[...document.querySelectorAll('nav.tabs button')].find(e => e.textContent.trim() === %s);"
                       "if(b) b.click(); return !!b})()" % json.dumps(TAB)):
@@ -233,81 +332,29 @@ try:
              "document.querySelector('nav.tabs').innerText.replace(/\\s+/g,' ') + ' | ' + "
              "document.querySelector('#app').innerText.replace(/\\s+/g,' ').slice(0, 160)")
 
-    # --- the answer to a copied item, as its window over the game shows it -------------------------------------------------
-    if want('answer'):
-        page('/?ov=answer&arm=0', 480, 700, ANSWER / 480, "document.querySelector('#cmp')")
+    # --- the answer of F2 to the find, as its window over the game shows it --------------------------------------------------
+    def shoot_answer(trial):
+        page('/?ov=answer&arm=0', 480, 900, ANSWER / 480, "document.querySelector('#cmp')")
         run('dress_trial.py', port, lang, trial, 'copy')
         tab.wait("document.querySelector('#cmp').getBoundingClientRect().height > 150", 20)
-        time.sleep(1.0)
+        settled('#cmp', 40)
         take('answer', tab.rect('#cmp'), "document.querySelector('#cmp').innerText.replace(/\\s+/g,' ')")
-        run('dress_trial.py', port, lang, trial, 'drop')
-        time.sleep(0.6)
-
-    # --- the step list that stands over the game: opened, as with Alt held ------------------------------------------------
-    def step_list(name, pixels):
-        page('/?ov=list&arm=0', 540, 600, pixels / 540, "document.querySelector('#app') && document.querySelector('#app').getBoundingClientRect().height > 30")
-        tab.js('window.ovArm && ovArm(2)')
-        time.sleep(1.0)
-        box = tab.rect('#app')
-        if name == 'late':                          # the close-up: the late goal and the two due ones
-            box['height'] = box['width'] * CLOSE_RATIO
-            return take(name, box, "document.querySelector('#app').innerText.replace(/\\s+/g,' ')")
-        # the list is taken in the very second the step's time reads LIST_TIME: wait for the second before it, then for it
-        trial_hero()
-        reads = "new RegExp('(^|[^0-9:])%s([^0-9]|$)').test(document.querySelector('#app').innerText)"
-        m, s = (int(x) for x in LIST_TIME.split(':'))
-        before = '%d:%02d' % divmod(m * 60 + s - 1, 60)
-        try:
-            tab.wait(reads % before, 90, every=0.1)
-            tab.wait(reads % LIST_TIME, 5, every=0.03)
-        except TimeoutError:
-            raise SystemExit('the list never read %s — it reads: %r' % (LIST_TIME, tab.js("document.querySelector('#app').innerText.replace(/\\s+/g,' ')")))
-        take(name, box, "document.querySelector('#app').innerText.replace(/\\s+/g,' ')", checked=True)
-
-    if want('list'):
-        step_list('list', LIST)
-    if want('late'):
-        # one goal is left undone: its row is red and stays in the list
-        print('    leave undone:', LATE, mark(LATE, 0))
-        time.sleep(1.0)
-        step_list('late', CLOSE)
-        print('    mark back   :', mark(LATE, 2))
 
     # --- «Крафт»: the block «Улучшение надетого» — what to do with every worn item and the chance of the step --------------
-    def dense(selector_js, pixels, pad=0):
-        """The density at which the box a script returns is exactly «pixels» wide; the box at that density."""
-        box = tab.js(selector_js)
-        if not box:
-            raise SystemExit('nothing to take: %s' % selector_js[:80])
-        tab.size(940, 900, scale=pixels / (box['width'] + 2 * pad), dark=True)
-        time.sleep(1.0)
-        box = tab.js(selector_js)
-        return {'x': box['x'] - pad, 'y': box['y'] - pad, 'width': box['width'] + 2 * pad, 'height': box['height'] + 2 * pad}
-
-    if want('craft'):
+    def shoot_craft(_trial):
         page('/craft', 940, 900, 2, "document.querySelector('#cr-up .cr-row')")
-        time.sleep(2.0)
-        UP = ("(function(){var r=document.querySelector('#cr-up').getBoundingClientRect();"
-              "return {x:r.left+scrollX, y:r.top+scrollY, width:r.width, height:r.height}})()")
-        take('craft', dense(UP, CRAFT), "document.querySelector('#cr-up').innerText.replace(/\\s+/g,' ')")
+        settled('#cr-up', 90)
+        block = ("(function(){var r=document.querySelector('#cr-up').getBoundingClientRect();"
+                 "return {x:r.left+scrollX, y:r.top+scrollY, width:r.width, height:r.height}})()")
+        take('craft', dense(block, CRAFT), "document.querySelector('#cr-up').innerText.replace(/\\s+/g,' ')")
 
-    # --- the fight of the step's boss on the «Игра» page: the boss, the level word, the hits against this hero --------------
-    if want('boss'):
-        page('/', 940, 900, 2, "document.querySelector('.status') && document.querySelector('details.bz > summary')")
-        calm()
-        tab.js("document.querySelector('details.bz > summary').click()")
-        tab.wait("document.querySelector('details.bz .bz-row')", 20)
-        time.sleep(1.5)
-        # from the heading above the boss's tile down to the end of the opened fight
-        FIGHT = ("(function(){var d=document.querySelector('details.bz'), c=d.previousElementSibling, h=c && c.previousElementSibling;"
-                 "if(!c||!h||h.tagName!=='H3') return null; var a=h.getBoundingClientRect(), b=d.getBoundingClientRect();"
-                 "return {x:b.left+scrollX, y:a.top+scrollY, width:b.width, height:b.bottom-a.top}})()")
-        take('boss', dense(FIGHT, BOSS, pad=10), "document.querySelector('details.bz').innerText.replace(/\\s+/g,' ')")
+    for hero, (_step, names) in SCENES.items():
+        if want(*names):
+            trial = scene(hero)
+            for name in names:
+                if want(name):
+                    globals()['shoot_' + name](trial)
 finally:
     if chrome is not None:
         chrome.stop()
-    server.terminate()
-    try:
-        server.wait(10)
-    except subprocess.TimeoutExpired:
-        server.kill()
+    stop_server()

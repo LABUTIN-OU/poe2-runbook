@@ -55,9 +55,10 @@ class V:
 # ---------- кривые
 
 class Curve:
-    """Кривая параметра: точки (время, значение, вид наклона) и разброс."""
+    """Кривая параметра: точки (время, значение, вид наклона) и разброс. bend — у точки Linear своего наклона нет (recipe 4): прямой
+    кусок только между двумя такими, а рядом с точкой, у которой наклон есть, он — парабола с этим наклоном на другом конце."""
 
-    def __init__(self, track):
+    def __init__(self, track, bend=False):
         # кривая без единой точки — множитель, который не трогали (таких в графах игры шесть): единица, а не ноль
         none = 1.0 if track.get('points') == [] else 0.0
         pts = sorted(track.get('points') or [{'time': 0.0, 'value': none}], key=lambda p: p['time'])
@@ -72,6 +73,11 @@ class Curve:
         for i in range(n - 1):
             self.left[i] = self._tangent(pts, slope, i, i, 'right_dt')
             self.right[i] = self._tangent(pts, slope, i + 1, i, 'left_dt')
+            free = [(p.get('type') or p.get('mode') or 'Linear') == 'Linear' for p in pts[i:i + 2]] if bend else (False, False)
+            if free[0] and not free[1]:
+                self.left[i] = 2 * slope[i] - self.right[i]
+            elif free[1] and not free[0]:
+                self.right[i] = 2 * slope[i] - self.left[i]
         self.dt = dt
 
     @staticmethod
@@ -89,6 +95,14 @@ class Curve:
             span = pts[i + 1]['time'] - pts[i - 1]['time']
             return (pts[i + 1]['value'] - pts[i - 1]['value']) / span if span > 1e-9 else 0.0
         return slope[seg]
+
+    def area(self, time):
+        """Площадь под кривой от нуля до time (без разброса): по ней ряд частиц растёт вдоль черты, где кривая — его скорость."""
+        if getattr(self, 'sums', None) is None:
+            x = np.linspace(0.0, 1.0, 2049)
+            v = self.at(x)
+            self.sums = x, np.concatenate([[0.0], np.cumsum((v[1:] + v[:-1]) / 2) * (x[1] - x[0])])
+        return np.interp(time, *self.sums)
 
     def at(self, time):
         """Значение без разброса; time — массив любого вида."""
@@ -202,6 +216,24 @@ def quat_between(a, b):
     return q / np.maximum(np.linalg.norm(q, axis=1, keepdims=True), 1e-12)
 
 
+def quat_basis(forward, up):
+    """Поворот, который ставит ось x вдоль forward, а ось z — против up; up берётся поперёк forward и длины не выравнивает, как в игре."""
+    a = unit(forward)
+    b = np.cross(a, unit(up))
+    c = np.cross(a, b)
+    (ax, ay, az), (bx, by, bz), (cx, cy, cz) = a.T, b.T, c.T
+    w = np.stack([bz - cy, cx - az, ay - bx, 1 + ax + by + cz], 1)
+    x = np.stack([1 + ax - by - cz, bx + ay, az + cx, bz - cy], 1)
+    y = np.stack([bx + ay, 1 + by - ax - cz, cy + bz, cx - az], 1)
+    z = np.stack([az + cx, cy + bz, 1 + cz - ax - by, ay - bx], 1)
+    pick = [ax + by + cz > 0, (ax > by) & (ax > cz), by > cz]
+    q = np.select([p[:, None] for p in pick], [w, x, y], z)
+    line = (c * c).sum(1) < 1e-4                                # up вдоль forward: боком повернуть не к чему
+    if line.any():
+        q[line] = quat_conj(quat_between(np.tile([[1.0, 0.0, 0.0]], (int(line.sum()), 1)), a[line]))
+    return unit(q)
+
+
 def quat_slerp(a, b, t):
     d = (a * b).sum(1, keepdims=True)
     b = np.where(d < 0, -b, b)
@@ -311,6 +343,35 @@ def falloff(dist, radius, factor):
     return r2 / (dist * dist * (1 / f - 1) + r2)
 
 
+def compose(p, turn, size):
+    """Матрица 4×4 строками: повороты осей, умноженные на размер, и место."""
+    out = np.zeros((len(p), 16), p.dtype)
+    for i in range(3):
+        out[:, 4 * i:4 * i + 3] = turn[:, 3 * i:3 * i + 3] * size[:, i:i + 1]
+    out[:, 12:15], out[:, 15] = p, 1.0
+    return out
+
+
+def refracted(ray, n, index):
+    """Луч взгляда за поверхностью прозрачного: закон преломления; показатель меньше единицы игра считает единицей."""
+    k = 1.0 / np.maximum(index, 1.0)
+    c = -(ray * n).sum(1, keepdims=True)
+    left = 1.0 - k * k * (1.0 - c * c)
+    return np.where(left > 0.0, k * ray + (k * c - np.sqrt(np.maximum(left, 0.0))) * n, ray)
+
+
+def under_uv(m, uv, ray, deep):
+    """Где луч ray доходит до глубины deep под поверхностью — в развёртке; ray_scale — сколько он прошёл."""
+    far = deep / np.maximum(-(m[:, 6:9] * ray).sum(1, keepdims=True), 1e-7)
+    return {'out_uv': uv + np.stack([(m[:, 3 * i:3 * i + 3] * ray).sum(1) for i in range(2)], 1) * far, 'ray_scale': far}
+
+
+def scattered(path, back, own, absorb):
+    """Свет в толще длиной path: сколько отдала она сама своим цветом own, сколько прошло насквозь и на сколько свет огибает форму."""
+    k = np.maximum(absorb * back, 1e-8)
+    return {'intrinsic_color': own * absorb * (1.0 - np.exp(-k * path)) / k, 'absorb_mult': np.exp(-path * absorb), 'translucency': path / np.maximum(absorb, 1e-8)}
+
+
 def _full(a, n):
     return np.broadcast_to(a, (n, a.shape[1])) if len(a) == 1 and n > 1 else a
 
@@ -362,7 +423,7 @@ def _pow(a, b):
 
 simple([
     ('Add', 'a:N b:N', lambda a, b: a + b), ('Subtract', 'a:N b:N', lambda a, b: a - b),
-    ('MultiplyAdd', 'a b c', lambda a, b, c: a * b + c), ('Divide', 'a:N b:N', _div), ('Max', 'a:N b:N', np.maximum), ('Min', 'a:N b:N', np.minimum),
+    ('MultiplyAdd', 'a b c', lambda a, b, c: a * b + c), ('Max', 'a:N b:N', np.maximum), ('Min', 'a:N b:N', np.minimum),
     ('Fmod', 'a:N b:N', lambda a, b: np.fmod(a, np.where(b == 0, 1, b))),
     ('Abs', 'input:N', np.abs), ('Negate', 'input:N', np.negative), ('OneMinus', 'input:N', lambda a: 1.0 - a),
     ('Saturate', 'input:N', lambda a: np.clip(a, 0.0, 1.0)), ('Sign', 'input:N', np.sign), ('Floor', 'input:N', np.floor),
@@ -384,6 +445,9 @@ simple([
     ('Or', 'a b', lambda a, b: _yes(a) | _yes(b)), ('XOr', 'a b', lambda a, b: _yes(a) ^ _yes(b)), ('Not', 'a', lambda a: ~_yes(a)),
     ('SigmoidCurve', 'input center steepness', lambda x, c, s: 1.0 / (1.0 + np.exp(np.clip((c - x) * s, -60, 60)))),
     ('SmoothStep', 'in_value center steepness', lambda x, c, s: {'out_value': smooth_step(x, c, s)}),
+    ('Step', 'val threshold', lambda v, t: {'res': np.where(t >= v, 1.0, 0.0)}),           # вырез по порогу: тающее тело, руны в полу
+    ('CoordsToFloat2', 'x y', lambda x, y: np.concatenate(_even(x, y), 1)),
+    ('FieldConstNormFromInput', 'const_val', lambda v: {'field': np.concatenate([v, v * 0, v * 0], 1)}),
     ('CheapSmoothstep', 'min_value max_value value', lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip(_div(x - a, b - a), 0, 1))),
     ('RampNorm', 'value center', lambda x, c: {'out_value': ramp_norm(x, c)}),
     ('FitRangeFromInput', 'value in_min in_max out_min out_max',
@@ -394,10 +458,13 @@ simple([
     ('RotateVecByQuat', 'in_vec:3 quat:4', lambda v, q: {'out_vec': quat_rotate(*_even(_wide(v, 3), q))}),
     ('QuatSLerp', 'a:4 b:4 alpha', lambda a, b, t: quat_slerp(*_even(a, b, np.clip(t, 0, 1)))),
     ('GetQuatFromTwoVecs', 'from_vec:3 to_vec:3', lambda a, b: {'quat': quat_between(*_even(a, b))}),
+    ('GetQuatFromBasis', 'forward:3 up:3', lambda a, b: {'quat': quat_basis(*_even(_wide(a, 3), _wide(b, 3)))}),
     ('MakeAngularVelocity', 'axis:3 angle', lambda a, g: {'angular_velocity': np.where(np.linalg.norm(a, axis=1, keepdims=True) > 1e-3, unit(a) * g, 0.0)}),
     ('RowsToFloat3x3', 'row0:3 row1:3 row2:3', lambda a, b, c: {'mat': np.concatenate(_even(_wide(a, 3), _wide(b, 3), _wide(c, 3)), 1)}),
     ('Float3x3ToRows', 'mat:9', lambda m: {'row0': m[:, :3], 'row1': m[:, 3:6], 'row2': m[:, 6:]}),
     ('Compose3x3', 'rotation_quat:4 scale:3', lambda q, s: (lambda r, k: r * np.repeat(_wide(k, 3), 3, 1))(*_even(quat_rows(q), s))),
+    ('Compose4x4', 'position:3 rotation_quat:4 scale:3', lambda p, q, s: compose(*_even(_wide(p, 3), quat_rows(q), _wide(s, 3)))),
+    ('Float4x4ToRows', 'mat:16', lambda m: {'row%d' % i: m[:, 4 * i:4 * i + 4] for i in range(4)}),
     ('Inverse3x3', 'in_matrix:9', lambda m: {'out_matrix': _invert(m)}),
     ('TransposeMatrix', 'input:9', lambda m: m.reshape(-1, 3, 3).transpose(0, 2, 1).reshape(-1, 9)),
     ('Transform', 'input:3 inmatrix:9', lambda v, m: by_matrix(*_even(_wide(v, 3), m))),
@@ -413,6 +480,7 @@ simple([
     ('MovePlane', 'plane:4 offset', lambda p, o: {'plane': (lambda p, o: np.concatenate([p[:, :3], p[:, 3:] - o], 1))(*_even(p, o))}),
     ('ClosestPointOnPlane', 'in_point:3 plane:4', lambda x, p: x - ((x * p[:, :3]).sum(1, keepdims=True) + p[:, 3:]) * p[:, :3]),
     ('GetPlaneNormal', 'plane:4', lambda p: {'normal': p[:, :3]}),
+    ('PlaneSignedDistance', 'plane:4 pos:3', lambda p, x: {'distance': (lambda p, x: (x * p[:, :3]).sum(1, keepdims=True) + p[:, 3:])(*_even(p, _wide(x, 3)))}),
     ('Hash33Stable Hash3i3fStable Noise33', 'pos:3', lambda p: {'noise': hash3(_wide(p, 3))}),
     ('Hash2', 'plane_point:2', lambda p: {'hash': hash3(np.concatenate([_wide(p, 2), p[:, :1] * 0 + 0.5], 1))[:, :2]}),
     ('HashUInt11', 'input', lambda a: hash3(np.concatenate([a, a * 0 + 7.0, a * 0 + 3.0], 1))[:, :1]),
@@ -428,7 +496,6 @@ simple([
     ('Vibrance', 'val color:3', lambda v, c: {'emission': np.power(np.clip(3 * v * v - 2 * v ** 3, 0, 1), 1.0 / (c + 1e-6))}),
     ('Rotate', 'angle in_uv:2', lambda a, u: {'out_uv': turn2(a, _wide(u, 2))}),
     ('Rotate3', 'angle:3 in_pos:3', lambda a, p: {'out_pos': (lambda a, p: _spin(p, a, np.linalg.norm(a, axis=1, keepdims=True)))(*_even(_wide(a, 3), _wide(p, 3)))}),
-    ('MakeLine2', 'point0:2 point1:2 value', lambda p, q, x: _on_line(*_even(_wide(p, 2), _wide(q, 2), x))),
     ('CoordsToFloat3', 'x y z', lambda x, y, z: np.concatenate(_even(x, y, z), 1)),
     ('NormalizeTBN', 'in_tbn_basis:9', lambda m: {'out_tbn_basis': np.concatenate([unit(m[:, :3]), -unit(m[:, 3:6]), unit(m[:, 6:])], 1)}),
     ('GetRayEdgeFactor', 'surface_normal:3 view_dir:3 ray_dir:3', lambda n, v, r: {'ray_edge_factor': ray_edge(*_even(_wide(n, 3), _wide(v, 3), _wide(r, 3)))}),
@@ -437,10 +504,14 @@ simple([
     ('CombineTbnNormalsFromInput', 'scale1 scale2 tbn_normal1:3 tbn_normal2:3', lambda a, b, n, m: {'tbn_normal': add_tbn(n, m, a, b)}),
     ('RGBToTbn', 'rgb_vec:3', lambda c: {'tbn_vec': c * 2 - 1}),
     ('NormalVarianceToRoughness', 'glossiness_in', lambda g: {'glossiness_out': g}),
+    ('RefractionDir', 'in_ray_dir:3 surface_normal:3 refraction_index', lambda v, n, k: {'out_ray_dir': refracted(*_even(_wide(v, 3), _wide(n, 3), k))}),
+    ('SubsurfaceUV', 'tbn_basis:9 in_uv:2 view_vec:3 subsurface_dist', lambda m, u, v, d: under_uv(*_even(m, _wide(u, 2), _wide(v, 3), d))),
+    ('GetSingleScatteredLight', 'optical_path_length roundtrip_path_mult albedo_color:3 absorb_coef:3', lambda p, r, c, a: scattered(*_even(p, r, _wide(c, 3), _wide(a, 3)))),
     ('FixNormalTBN', 'normal_tbn_basis:9', lambda m: {'fixed_tbn_basis': m * [[1, 1, 1, -1, -1, -1, 1, 1, 1]]}),
     ('FieldUvFromFloat2', 'uv:2', lambda u: {'uv_field': np.concatenate([u[:, :1], u[:, :1] * 0 + 1, u[:, :1] * 0, u[:, 1:2], u[:, :1] * 0, u[:, :1] * 0 + 1], 1)}),
     ('FieldUvScaleMove', 'in_uv_field:6 scale:2 offset:2', lambda f, s, o: {'out_uv_field': _field_move(f, _wide(s, 2), _wide(o, 2))}),
     ('FieldDissolve', 'value:3 alpha:3', lambda v, a: {'res_field': _field_dissolve(*_even(v, a))}),
+    ('FieldRampNorm', 'value:3 center:3', lambda v, c: {'res_field': _field_ramp(*_even(v, c))}),
     ('FieldLinearToSpherical', 'linear_field:3', lambda f: {'sphere_field': _field_sphere(f)}),
     ('FieldToTbnNormalYFix', 'value:3 height_mult', lambda f, h: {'tbn_normal': unit(np.concatenate(_even(-f[:, 1:2] * h, f[:, 2:3] * h, f[:, :1] * 0 + 1), 1)), 'height': f[:, :1]}),
 ])
@@ -453,6 +524,20 @@ def _yes(a):
 def _on_line(p, q, x):
     """Значение в x на прямой через две точки."""
     return p[:, 1:] + _div(q[:, 1:] - p[:, 1:], q[:, :1] - p[:, :1]) * (x - p[:, :1])
+
+
+@op('Divide', 'a:N b:N')
+def _shared(run, node, a, b):
+    """На ноль игра не делит, а отвечает нулём (recipe 5). Маска камня меряет только высоту, у двух других сторон размер — ноль: с огромным
+    числом вместо нуля камни химеры и Тариэля светились сверху, а в игре светится низ у самой земли."""
+    return np.where(np.abs(b) > 0, _div(a, b), 0.0) if run.lib.recipe > 4 else _div(a, b)
+
+
+@op('MakeLine2', 'point0:2 point1:2 value')
+def _through(run, node, p, q, x):
+    """Прямая через две точки; когда вторая не правее первой, у игры это отвес (recipe 5)."""
+    p, q, x = _even(_wide(p, 2), _wide(q, 2), x)
+    return _on_line(p, q, x) if run.lib.recipe < 5 else p[:, 1:] + (q[:, 1:] - p[:, 1:]) / np.maximum(q[:, :1] - p[:, :1], x.dtype.type(1e-5)) * (x - p[:, :1])
 
 
 def ray_edge(n, view, ray):
@@ -507,6 +592,14 @@ def _field_dissolve(value, alpha):
     res = _field_mul(np.where(low[:, :1] < 0, low, 0.0), steep) + one
     res = res - np.where(a < eps, (one * eps - alpha) / eps * 2.0, 0.0)
     return np.where(res[:, :1] < 0, np.array([[-1e-5, 0.0, 0.0]], value.dtype), res)
+
+
+def _field_ramp(value, center):
+    """Подъём ramp_norm у поля: число — по той же кривой, наклон — по её производной."""
+    v, c = value[:, :1], np.clip(center[:, :1], 1e-3, 1 - 1e-3)
+    flip = c >= 0.5
+    k, x = (2 * np.where(flip, 1 - c, c)) ** 2, np.where(flip, 1 - v, v)
+    return np.concatenate([ramp_norm(v, center[:, :1]), value[:, 1:] * k / np.maximum(k * (1 - x) + x, 1e-5) ** 2], 1)
 
 
 def _field_sphere(f):
@@ -568,6 +661,14 @@ def _rotate_uv(run, n, a, u):
     return {'out_uv': turn2(a, _wide(u, 2) - c) + c}
 
 
+@op('RotateUVMaya', 'angle in_uv:2')
+def _rotate_uv_maya(run, n, a, u):
+    """Поворот рисунка вокруг точки, названной в осях Maya: по второй оси она считается с другого края."""
+    p = number(n, 0, [0.5, 0.5])
+    c = np.array([[p[0], 1.0 - p[1]]], run.dtype)
+    return {'out_uv': turn2(a, _wide(u, 2) - c) + c}
+
+
 @op('ScaleUVMaya', 'in_uv:2 scale:2')
 def _scale_uv(run, n, u, s):
     p = np.array(number(n, 0, [0.0, 0.0]), float)
@@ -595,6 +696,16 @@ def _single(v):
 
 SINCE = {n: 3 for n in ('SelectFloat4x4', 'SelectInt', 'Decompose4x4', 'AttachedBindTransform', 'SampleAlbedoTexture', 'SampleNormalTexture', 'SceneCollidersLineOfSight', 'EpkFloat', 'DynamicBool', 'DefineGroupSize16', 'Normalize4', 'Multiply3x3', 'VertexDeform',
                            'FixZPrepassPrecision', 'SceneColliderCollisionPlane', 'DynamicFloat4', 'Hash3i3fStable', 'SampleDispersedTexture')}      # узлы, разобранные позже: связки с меньшим recipe сняты без них
+SINCE.update({n: 4 for n in ('DefineGroupSize32', 'DefineGroupSize64', 'DefineGroupSize128', 'Compose4x4', 'Float4x4ToRows', 'RefractionDir', 'SubsurfaceUV',
+                           'GetSingleScatteredLight', 'DynamicFloat3', 'EpkFloat3', 'NodeID', 'DynamicCullingAggression', 'BroadcastParticleGroupBoolAny', 'SampleInputTriplanar',
+                           'ReadDiffusedGBufferColor', 'ReadSubsurfaceLight', 'WriteSubsurfaceLight', 'SubsurfaceRefraction', 'MaskedContactFade', 'AttachedObjectTransform',
+                           'TransformToWorld', 'GroundEffectShape', 'EffectValues', 'CombineGroundNormals', 'AttachedObjectSeed',      # …и на близнецах из залов патриарха и матриарха
+                           'RotateUVMaya', 'SampleFlipbook', 'SampleFlipbookLooping2', 'GetEmitterTransform')})      # …и на Бахлаке: ветер крыльев, искры, мыши, рассечения
+
+
+SINCE.update({n: 5 for n in ('ReadParticleEmitterInverseTransform', 'SampleInputTextureGradUv', 'SampleFlowMaterial3',      # …и на химере: горящая и ядовитая земля, след яда
+                           'Step', 'FieldConstNormFromInput', 'FieldRampNorm', 'MuddleTex2', 'SampleSpline5Area',
+                           'SampleFlowTextureEx2', 'ParallaxUvSpace', 'CoordsToFloat2')})      # …и на волке Жеонора (тело тает в кровь, ряд шипов растёт), Дориани (руны в полу, солнца) и Тавакаи
 
 
 @lazy('SelectFloat4x4')
@@ -692,6 +803,13 @@ def _spline(run, inst, key, k):
     return V(time.d, _curve(run, curves, time.a, None))
 
 
+@lazy('SampleSpline5Area')
+def _spline_area(run, inst, key, k):
+    d, (t, s) = run.same(run.arg(inst, key, 'time', 1), run.arg(inst, key, 'random_seed', 1))
+    t = np.clip(t, 0.0, 1.0)
+    return V(d, np.concatenate([c.area(t) + (s - 0.5) * 2.0 * c.variance * t for c in run.raw(inst, key, 'track')], 1).astype(run.dtype))
+
+
 EMPTY = 'пусто'                                  # картинка, которую никто не назвал
 
 
@@ -705,15 +823,18 @@ def _texture_param(run, inst, key):
     return _picture(run, inst.param(key)[0])
 
 
-EDGES = {'SamplerLinearWrapClampWrap': (False, True), 'SamplerLinearClamp': (True, True), 'SamplerLinearClampNoBias': (True, True), 'SamplerPointClamp': (True, True)}
+BARE = 'пусто'                                  # за краем рисунка нет ничего: ноль во всех каналах
+EDGES = {'SamplerLinearWrapClampWrap': (False, True), 'SamplerLinearClamp': (True, True), 'SamplerLinearClampNoBias': (True, True), 'SamplerPointClamp': (True, True),
+         'SamplerLinearBorder': (BARE, BARE)}
 
 
 def _edges(run, inst, key):
     """По каким осям за краем рисунка тянется его крайняя точка: (u, v); None — рисунок повторяется. Кольцо волны на земле
-    читает одну полосу рисунка, а с повтором лучи тянулись бы из самой его середины. Правила с recipe 1 сняты с повтором."""
+    читает одну полосу рисунка, а с повтором лучи тянулись бы из самой его середины. Правила с recipe 1 сняты с повтором. BARE —
+    за краем пусто (recipe 4): маска проходит по ветру крыла один раз, а с повтором возвращалась бы."""
     names = [p['value'] for p in inst.param(key) if isinstance(p, dict) and isinstance(p.get('value'), str)]
     edges = EDGES.get(names[0]) if names else None
-    return edges if edges and run.lib.recipe > 1 else None
+    return edges if edges and run.lib.recipe > (3 if BARE in edges else 1) else None
 
 
 def _look(run, tex, uv, d, lod=None, edges=None):
@@ -764,6 +885,124 @@ def _sample_input(run, inst, key, k):
     return _rgba(_look(run, _picture(run, p), uv.a, uv.d, lod, _edges(run, inst, key)))
 
 
+@lazy('SampleInputTextureGradUv')
+def _sample_by(run, inst, key, k):
+    """Рисунок, чья мелкость — по другой развёртке (grad_uv): его собственная, полярная, на шве рвётся."""
+    d, (uv, by) = run.same(run.arg(inst, key, 'uv', 2), run.arg(inst, key, 'grad_uv', 2))
+    tex = _picture(run, run.raw(inst, key, 'in_texture'))
+    if tex is None or tex is EMPTY:
+        return _rgba(_look(run, tex, uv, d))
+    return _rgba(V(d, run.env.sample(run, tex, _wide(uv, 2), d, None, _edges(run, inst, key) or (False, False), by=_wide(by, 2))))
+
+
+def scraps_at(at):
+    """Плоскость, покрытая лоскутами внахлёст: середины — углы сетки из правильных треугольников со стороной 1/√3. Для каждой точки —
+    три ближние середины и доли: в самой середине лоскута он один, к соседней сходит на нет, вместе всегда единица."""
+    x, y = at[:, :1], at[:, 1:2]
+    s, t = 2.0 * x, math.sqrt(3.0) * y - x                                      # точка в шагах вдоль двух сторон треугольника
+    i, j = np.floor(s), np.floor(t)
+    s, t = s - i, t - j
+    far = s + t > 1.0
+    a, b = np.where(far, 1.0 - s, s), np.where(far, 1.0 - t, t)
+    corner = lambda u, v: np.concatenate([u * 0.5, (u * 0.5 + v) / math.sqrt(3.0)], 1)
+    return [(corner(i + far, j + far), 1.0 - a - b), (corner(i + ~far, j + far), a), (corner(i + far, j + ~far), b)]
+
+
+@lazy('SampleFlowMaterial3')
+def _poured(run, inst, key, k):
+    """Рисунок жидкости, которая течёт: поверхность покрыта лоскутами, у каждого — своё течение с карты потока (направление и быстрота),
+    вдоль него рисунок лоскута повёрнут и за phase сдвигается. Смесь трёх лоскутов бледнее самого рисунка — размах ей возвращают."""
+    links = inst.graph.links.get(key) or {}
+    d, (uv, phase, freq, often, fast, wind) = run.same(run.arg(inst, key, 'uv', 2), *(run.arg(inst, key, n, 1) for n in ('phase', 'grid_freq', 'flow_uv_mult', 'flow_speed_mult')),
+                                                       run.arg(inst, key, 'const_flow', 2))
+    uv, phase, freq, often, fast, wind = _even(_wide(uv, 2), phase, freq, often, fast, _wide(wind, 2))
+    art = {n: _picture(run, run.raw(inst, key, n)) if n in links else EMPTY for n in ('flow_tex', 'color_tex', 'nm_ao_gloss_tex')}
+    seen = lambda n, at, lod=None: _wide(np.asarray(run.env.sample(run, art[n], at.astype(run.dtype), d, lod, by=uv) if art[n] not in (None, EMPTY) else np.full((1, 4), 0.5), float), 4)
+    slope = lambda c: (lambda n: np.concatenate([n[:, :1], -n[:, 1:2]], 1) / np.maximum(n[:, 2:3], 1e-3))(tbn_of(c[:, :1], c[:, 1:2], 1.0))
+    whole, over, colour, rest = np.zeros((len(uv), 2)), 0.0, 0.0, 0.0
+    for middle, part in scraps_at(uv * np.maximum(freq, 1e-6)):
+        middle = middle / np.maximum(freq, 1e-6)
+        flow = (seen('flow_tex', middle * often, 0.0)[:, :2] - 0.5) * 2.0 * fast + wind
+        size = np.sqrt((flow * flow).sum(1, keepdims=True))
+        c, s = np.split(flow / np.maximum(size, 1e-6), 2, 1)
+        q = uv - middle
+        q = np.concatenate([q[:, :1] * c - q[:, 1:2] * s + size * phase, q[:, :1] * s + q[:, 1:2] * c], 1) + hash3(np.concatenate([middle, middle[:, :1] * 0], 1))[:, :2]
+        m = seen('nm_ao_gloss_tex', q)
+        g = slope(m)
+        whole = whole + np.concatenate([g[:, :1] * c + g[:, 1:2] * s, g[:, 1:2] * c - g[:, :1] * s], 1) * part
+        colour, rest, over = colour + seen('color_tex', q) * part, rest + m[:, 2:4] * part, over + part * part
+    mean, grain = seen('nm_ao_gloss_tex', uv, 10.0), 1.0 / np.sqrt(over)
+    fresh = lambda v, m: m + (v - m) * grain
+    tilt, rest, colour = fresh(whole, slope(mean)), fresh(rest, mean[:, 2:4]), fresh(colour, seen('color_tex', uv, 10.0))
+    n = unit(np.concatenate([tilt[:, :1], -tilt[:, 1:2], np.ones((len(tilt), 1))], 1))
+    return {'tbn_normal': V(d, n.astype(run.dtype)), 'ao': V(d, rest[:, :1].astype(run.dtype)), 'glossiness': V(d, rest[:, 1:2].astype(run.dtype)), 'color': V(d, colour.astype(run.dtype))}
+
+
+@lazy('SampleFlowTextureEx2')
+def _drifting(run, inst, key, k):
+    """Рисунок, который течёт вдоль flow_vec: два хода со сдвигом в полпериода, каждый гаснет к своему возврату. Смесь двух ходов бледнее самого
+    рисунка — разброс возвращён к его собственному."""
+    d, (uv, loose, late, flow, phase, seed) = run.same(run.arg(inst, key, 'uv', 2), *(run.arg(inst, key, n, m) for n, m in (
+        ('uv_randomization', 1), ('phase_offset', 1), ('flow_vec', 2), ('phase', 1), ('seed', 1))))
+    uv, loose, late, flow, phase, seed = _even(_wide(uv, 2), loose, late, _wide(flow, 2), phase, seed)
+    tex, mix, over = _picture(run, run.raw(inst, key, 'tex')), 0.0, 0.0
+    seen = lambda at, lod=None: _wide(np.asarray(_look(run, tex, at.astype(run.dtype), d, lod).a, float), 4)
+    for n, shift in enumerate((0.5, 0.0)):
+        turn = shift + phase * 0.5
+        part = turn - np.floor(turn)
+        at = uv - flow * (part * 2.0 - 1.0 + late)
+        if loose.any():
+            at = at + hash3(np.concatenate([np.floor(turn) * 2.0 + n, seed, seed * 0], 1))[:, :2] * loose
+        w = np.minimum(part, 1.0 - part) * 2.0
+        mix, over = mix + seen(at) * w, over + w * w
+    mean = seen(uv * 0 + 0.5, 10.0)
+    return {'color': V(d, (mean + (mix - mean) / np.sqrt(np.maximum(over, 1e-6))).astype(run.dtype))}
+
+
+@lazy('ParallaxUvSpace')
+def _under_surface(run, inst, key, k):
+    """Рельеф под поверхностью: взгляд идёт в осях развёртки (третья — вглубь на depth), пока не упрётся в рельеф картинки, — видна та её точка.
+    Место встречи уточняет хорда между последней точкой над рельефом и первой под ним."""
+    tex = _picture(run, run.raw(inst, key, 'height_tex'))
+    d, (basis, depth, offset, uv, pos, ray, line, more) = run.same(*(run.arg(inst, key, n, m) for n, m in (
+        ('uv_to_world', 9), ('depth', 1), ('offset', 1), ('in_uv', 2), ('in_world_pos', 3), ('in_world_dir', 3), ('lin_steps_count', 1), ('ref_steps_count', 1))))
+    basis, depth, offset, uv, pos, ray = _even(np.asarray(_wide(basis, 9), float), depth, offset, _wide(uv, 2), _wide(pos, 3), _wide(ray, 3))
+    if tex is None or tex is EMPTY:
+        return {'out_uv': V(d, uv), 'out_world_pos': V(d, pos)}
+    a, b, c = basis[:, :3], basis[:, 3:6], basis[:, 6:9]
+    c = c / (np.linalg.norm(c, axis=1, keepdims=True) + 1e-7) * depth
+    sides = np.cross(b, c), np.cross(c, a), np.cross(a, b)
+    whole = (a * sides[0]).sum(1, keepdims=True)
+    go = np.concatenate([(ray * x).sum(1, keepdims=True) for x in sides], 1) / np.where(np.abs(whole) > 1e-12, whole, 1e-12)
+    deep = np.where(np.abs(go[:, 2:]) > 1e-7, go[:, 2:], 1e-7)
+    start, far = uv + go[:, :2] * (offset / deep), -1.0 / deep
+    n, m = int(line.flat[0]), int(more.flat[0])
+    low, high = (np.zeros_like(far), -np.ones_like(far)), (np.ones_like(far), np.ones_like(far))          # (доля пути, насколько рельеф выше взгляда)
+    chord, met = np.zeros_like(far), np.zeros(far.shape, bool)
+    for i in range(n + m + 2):
+        x = np.where(met, chord, i / (n + 1.0))
+        tall = _wide(np.asarray(run.env.sample(run, tex, (start + go[:, :2] * far * x).astype(run.dtype), d, None, by=start.astype(run.dtype)), float), 4)[:, :1]
+        y = tall - (1.0 + go[:, 2:] * far * x)
+        under = y > 0.0
+        met = met | under
+        high, low = (np.where(under, x, high[0]), np.where(under, y, high[1])), (np.where(under, low[0], x), np.where(under, low[1], y))
+        chord = low[0] + (high[0] - low[0]) * np.clip(-low[1] / np.maximum(high[1] - low[1], 1e-7), 0.0, 1.0)
+    way = chord * far + offset / deep
+    return {'out_uv': V(d, (uv + go[:, :2] * way).astype(run.dtype)), 'out_world_pos': V(d, (pos + ray * way).astype(run.dtype))}
+
+
+@lazy('SampleInputTriplanar')
+def _sample_three(run, inst, key, k):
+    """Рисунок с трёх сторон: по осям x, y и z, каждая сторона — насколько поверхность к ней повёрнута."""
+    p = run.raw(inst, key, 'in_texture')
+    d, (at, n) = run.same(run.arg(inst, key, 'uv', 3), run.arg(inst, key, 'world_normal', 3))
+    at, n = _even(_wide(at, 3), unit(_wide(n, 3)))
+    part, total = n * n / np.maximum((n * n).sum(1, keepdims=True), 1e-5), 0.0
+    for i, axes in enumerate(([1, 2], [0, 2], [0, 1])):
+        total = total + _look(run, _picture(run, p), at[:, axes], d, None, _edges(run, inst, key)).a * part[:, i:i + 1]
+    return _rgba(V(d, np.asarray(total, run.dtype)))
+
+
 def _ripple(run, uv, speed, freq, amount):
     """Дрожь рисунка волной по каждой оси."""
     d, (u, v, f, a) = run.same(uv, speed, freq, amount)
@@ -800,6 +1039,21 @@ def _muddle_flow(run, inst, key, k):
                                                  run.arg(inst, key, 'flow_scroll', 2), run.arg(inst, key, 'flow_intensity', 1))
     t = _look(run, run.env.texture(p.get('path'), p.get('srgb', False)), u * freq + _wide(scroll, 2) * run.dtype(run.env.time) + var, d)
     return {'out_uv': V(d, u + (_wide(t.a, 4)[:, :2] - run.dtype(0.5)) * amount)}
+
+
+@lazy('MuddleTex2')
+def _muddle_twice(run, inst, key, k):
+    """Дрожь двумя ходами одной картинки: у каждого своя частота, бег и сила."""
+    ps = inst.param(key)
+    uv = run.arg(inst, key, 'in_uv', 2)
+    d, (u,) = run.same(uv)
+    out = u
+    for q in ps[2:4]:
+        freq, x, y, amount = (q.get('value') or [1.0, 0.0, 0.0, 0.0])[:4]
+        if amount:
+            t = _look(run, run.env.texture(ps[0].get('path'), ps[0].get('srgb', False)), u * run.dtype(freq) + run.dtype(run.env.time) * np.array([[x, y]], run.dtype), d)
+            out = out + (_wide(t.a, 4)[:, :2] - run.dtype(0.5)) * run.dtype(amount)
+    return {'out_uv': V(d, out)}
 
 
 @lazy('MuddleTex')
@@ -851,6 +1105,30 @@ def _looped(frame, size):
     return a, np.mod(a + 1, count), f - a
 
 
+@lazy('SampleFlipbookLooping2')
+def _flipbook_round(run, inst, key, k):
+    """Лист кадров по кругу: за последним — снова первый. Кадр виден чистым посреди своей доли круга, а не в её начале."""
+    p = run.raw(inst, key, 'tex')
+    tex = run.env.texture(p.get('path'), p.get('srgb', False))
+    d, (uv, frame, size) = run.same(run.arg(inst, key, 'uv', 2), run.arg(inst, key, 'frame', 1), run.arg(inst, key, 'size', 2))
+    uv, frame, size = _even(uv, frame, _wide(size, 2))
+    count = size[:, :1] * size[:, 1:2]
+    turn = lambda f: np.minimum((f - np.floor(f)) * count, count - 1e-3)
+    a, b = turn(frame - 0.5 / count), np.floor(turn(frame + 0.5 / count))
+    w = a - np.floor(a)
+    return _rgba(V(d, _look(run, tex, flip_uv(uv, size, np.floor(a)), d).a * (1 - w) + _look(run, tex, flip_uv(uv, size, b), d).a * w))
+
+
+@lazy('SampleFlipbook')
+def _flipbook_step(run, inst, key, k):
+    """Один кадр листа, без перехода к следующему; размер листа записан в самом узле."""
+    size = np.array([number({'params': inst.param(key)}, 2, [4.0, 4.0])], run.dtype)
+    d, (uv, frame) = run.same(run.arg(inst, key, 'uv', 2), run.arg(inst, key, 'frame', 1))
+    at = np.floor(size[:, :1] * size[:, 1:2] * (frame - np.floor(frame)) * run.dtype(0.999))
+    uv, at, size = _even(_wide(uv, 2), at, size)
+    return _rgba(_look(run, _texture_param(run, inst, key), flip_uv(uv, size, at), d))
+
+
 @lazy('SampleMotionVecFlipbookOnce2 SampleMotionVecFlipbookLooping2')
 def _flipbook_moving(run, inst, key, k):
     links = inst.graph.links.get(key) or {}                  # второй картинки у огня нет: графу нужна только первая
@@ -885,6 +1163,18 @@ def _node_hash(run, node):
     return V(UNI, np.full((1, 1), node['hash'], run.dtype))
 
 
+@source('NodeID')
+def _node_number(run, node):
+    """Номер узла: в игре его раздаёт сборка шейдеров, и нужен он только как своё случайное начало."""
+    return run.uniform(float(math.floor(node['hash'] * 65536)))
+
+
+@source('DynamicCullingAggression')
+def _crowded(run, node):
+    """Насколько игра прореживает частицы, когда не справляется: здесь рисуются все."""
+    return {'aggression': run.uniform(0.0), 'last_aggression': run.uniform(0.0)}
+
+
 @source('GraphIDHash')
 def _graph_hash(run, node):
     return V(UNI, np.full((1, 1), node['inst'].hash, run.dtype))
@@ -907,6 +1197,12 @@ def _own_random(run, inst, key, k):
 def _object_seed(run, node):
     """Случайное число вещи — одно на все её вершины и точки."""
     return run.uniform(run.env.seed)
+
+
+@source('AttachedObjectSeed')
+def _attached_seed(run, node):
+    """Случайное число той вещи, на которой висит эта: второе из пары SyncedRandomSeed."""
+    return run.uniform(run.env.synced[1])
 
 
 @source('AnimationData')
@@ -932,7 +1228,7 @@ def _time(run, node):
     return run.uniform(run.env.time)
 
 
-@source('TimelineFloat DynamicFloat DynamicFloat4 EpkFloat')
+@source('TimelineFloat DynamicFloat DynamicFloat3 DynamicFloat4 EpkFloat EpkFloat3')
 def _timeline(run, node):
     """Величина, которой управляет анимация (добавка к телу, сама игра): пока её никто не меняет — значение из графа."""
     return run.uniform(run.env.lines.get(node.get('line'), node.get('dynamic', 0.0)))
@@ -1006,6 +1302,13 @@ def _group_sum(run, n, a):
     a = _full(_wide(a, 4), c)
     s = np.add.reduceat(a, np.arange(0, c, g), axis=0)
     return {'output': np.repeat(s, g, 0)[:c], '@d': PART}
+
+
+@op('BroadcastParticleGroupBoolAny', 'data')
+def _group_any(run, n, a):
+    """Верно хотя бы у одной частицы группы — верно у всей группы."""
+    c, g = run.env.count, run.env.group
+    return {'output': np.repeat(np.logical_or.reduceat(_full(_yes(a), c), np.arange(0, c, g), axis=0), g, 0)[:c], '@d': PART}
 
 
 @op('RandomDirectionInCone', 'direction:3 cone_size seed:2')
@@ -1115,6 +1418,7 @@ op('TerrainHeightMap', 'world_pos:3')(lambda run, n, p: {'projected_world_pos': 
 source('TerrainHeightUpDir')(lambda run, node: {'up_dir': run.uniform([0.0, 0.0, -1.0])})
 source('TerrainHeightMapNormal')(lambda run, node: {'world_normal': run.uniform([0.0, 0.0, -1.0])})
 source('TileGroundVelocity')(lambda run, node: {'velocity': run.uniform([0.0, 0.0, 0.0]), 'height_threshold': run.uniform(0.0)})
+source('SpecificObjectPosition')(lambda run, node: {'output': run.uniform([1e6, 0.0, 0.0])})      # тот, к кому тянет ленты души: задаётся только духам при всасывании, иначе он далеко и не тянет
 source('SceneColliders')(lambda run, node: {'walkability': run.uniform(1e4), 'projectile': run.uniform(1e4)})      # до ближайшей стены: пол съёмки пуст
 source('SceneColliderCollisionPlane')(lambda run, node: {'plane': run.uniform([0.0, 0.0, 1.0, 0.0]), 'collision': run.uniform(0.0), 'valid': run.uniform(0.0)})
 source('SubSceneToWorld')(lambda run, node: {'transform': run.uniform([1.0, 0, 0, 0, 1.0, 0, 0, 0, 1.0])})
@@ -1145,7 +1449,7 @@ def _ground_colour(run, node):
     return {'rgba': V(PIX, np.concatenate([own, np.ones((len(own), 1), run.dtype)], 1)), 'spec_color': run.uniform([0.0] * 3), 'metallic': run.uniform(0.0)}
 
 
-source('DustColor')(lambda run, node: {'color': run.uniform(tuple(run.lib.dust) + (1.0,))})
+source('DustColor')(lambda run, node: {'color': run.uniform(tuple(run.lib.fair if run.lib.recipe > 3 else run.lib.dust) + (1.0,))})
 
 
 @lazy('Transform4')
@@ -1160,6 +1464,15 @@ def _transform4(run, inst, key, k):
 
 
 # ---------- камера
+
+EYE = 2075.0                                                   # от камеры игры до середины экрана, единиц
+
+
+def eye_of_game(camera):
+    """Где стояла бы камера игры, глядя туда же: графы CameraFade гасят слой по расстоянию до неё — от 750 до 1500 единиц, — а камера петли
+    ближе и гасила бы то, что в бою видно целиком."""
+    return np.asarray(camera.pos, float) - np.asarray(camera.forward, float) * (EYE - camera.dist)
+
 
 source('CameraPos')(lambda run, node: {'cam_pos': run.uniform(run.env.camera.pos)})
 source('CameraForwardDirection')(lambda run, node: {'dir': run.uniform(run.env.camera.forward)})
@@ -1178,12 +1491,38 @@ def _sized(run):
     return run.env.scale * (np.ones(3) if grow is None else np.asarray(grow, float))
 
 
-source('ObjectTransform')(lambda run, node: run.uniform([x for row in _turned(run) * _sized(run)[:, None] for x in (*row, 0.0)] + [*run.env.origin, 1.0]))
+OBJECT = lambda run, node: run.uniform([x for row in _turned(run) * _sized(run)[:, None] for x in (*row, 0.0)] + [*run.env.origin, 1.0])
+source('ObjectTransform')(OBJECT)
+source('AttachedObjectTransform')(lambda run, node: OBJECT(run, node))      # тот же предмет: чужого, к которому он бы крепился, на съёмке нет
 source('SceneCollidersLineOfSight')(lambda run, node: run.uniform(1.0))      # на полу съёмки стен нет: частицу от испускателя ничто не заслоняет
 source('AttachedBindTransform')(lambda run, node: run.uniform(np.eye(4).ravel()))      # точки тела и так в его осях, в позе сборки
+source('GetEmitterTransform')(lambda run, node: {'transform': OBJECT(run, node)})      # матрица того, за чем тянется лента следа
 source('StartTime')(lambda run, node: run.uniform(run.env.time - run.env.t1))
-source('ModelTransformDecompose')(lambda run, node: {'rotation': run.uniform(_turned(run).ravel()), 'scale': run.uniform(_sized(run) if run.lib.recipe > 1 else [1.0] * 3),
-                                                              'translation': run.uniform(run.env.origin)})
+@source('ModelTransformDecompose')
+def _model_parts(run, node):
+    """Поворот, размер и место предмета; у частиц — их испускателя (recipe 4): по его росту графы BeamUvFix не дают рисунку луча вытянуться."""
+    p = getattr(run.env, 'holder', None) if run.lib.recipe > 3 else None
+    turn, size = (_turned(run).ravel(), _sized(run) if run.lib.recipe > 1 else [1.0] * 3) if p is None else (quat_rows(p.rot[None])[0], p.scale)
+    return {'rotation': run.uniform(turn), 'scale': run.uniform(size), 'translation': run.uniform(run.env.origin)}
+
+
+@op('BeamUvFix', 'in_uv:2')
+def _beam_uv(run, node, uv):
+    """Рисунок вдоль луча повторяется во столько раз, во сколько вытянут сам предмет, — иначе он растянулся бы вместе с ним. То же, что графы
+    BeamUvFix делают через ModelTransformDecompose. До recipe 5 узел был неизвестен: рисунок остаётся как есть."""
+    p = getattr(run.env, 'holder', None)
+    size = (_sized(run) if p is None else p.scale)[1] if run.lib.recipe > 4 else 1.0
+    return {'out_uv': uv * np.array([[abs(float(size)), 1.0]], run.dtype)}
+
+
+@op('TransformToWorld', 'input:4')
+def _to_world(run, node, p):
+    """Место вершины в мире. Вершины частиц художник и так ставит сразу в мир; тело и предметы до мировых ступеней стоят в своих осях."""
+    if hasattr(run.env, 'grow'):
+        raise ValueError('TransformToWorld у тела или предмета — такого ещё не было')
+    return p
+
+
 op('ViewDir', 'world_pos:3')(lambda run, n, p: {'world_view_dir': unit(p - np.array([run.env.camera.pos], run.dtype))})
 op('Project', 'world_pos:3')(lambda run, n, p: {'projected_pos': run.env.camera.project(p)})
 op('FresnelFactor', 'world_pos:3 world_normal:3')(lambda run, n, p, m: {'fresnel_factor': (lambda c: np.clip(number(n, 0) + (1 - number(n, 0)) * np.power(np.clip(1 - c, 0, 1), 5), 1e-5, 1 - 1e-5))(
@@ -1202,6 +1541,16 @@ def _world_normals(run, n, a, b, wa, wb, m):
         return -t[:, :2] / np.where(np.abs(t[:, 2:]) > 1e-7, t[:, 2:], 1e-7)
     g = slope(a) * wa + slope(b) * wb
     return {'res_world_normal': by_matrix(unit(np.concatenate([-g, g[:, :1] * 0 + 1], 1)), m)}
+
+
+@op('CombineGroundNormals', 'world_normal0:3 world_normal1:3 weight0 weight1')
+def _ground_normals(run, n, a, b, wa, wb):
+    """То же на земле: её «вверх» — против z."""
+    return _world_normals(run, n, a, b, wa, wb, np.array([[1.0, 0, 0, 0, 1.0, 0, 0, 0, -1.0]], run.dtype))
+
+
+source('GroundEffectShape')(lambda run, node: {'output': run.uniform(getattr(run.env, 'shape', None) or getattr(run.env.place, 'shape', None) or [1.0, 1.0, 0.0])})      # пятно на земле — целый круг, если удар не назвал своё: доля его угла и радиуса
+source('EffectValues')(lambda run, node: {'output': run.uniform([0.0, 0.0, 0.0, 0.0])})      # волна, что делает из пятна другое (середина, радиус, сколько прошло), не идёт
 
 
 @op('HeightmapProject', 'in_pos:4')
@@ -1297,8 +1646,19 @@ def _read_index(run, n, i):
 for _t in ('EnableNonOrthonormalTBN', 'HDR', 'DisableGINormalOutput', 'ForceAccurateLighting', 'UseBentNormalContactShadows'):
     source(_t)(lambda run, node: {'connection': run.uniform(0.0)})
 for _t in ('OutputBentNormal', 'OutputBentNormalShadowSharpness', 'MultiplyIndirectLight3', 'OutCustomDepth', 'WriteScreenspaceShadows',
-           'AlphaTest', 'DisableEarlyZOpt', 'TBNScaledTransform', 'WriteSubsurfacePos'):
+           'DisableEarlyZOpt', 'TBNScaledTransform', 'WriteSubsurfacePos'):
     source(_t)(lambda run, node: {'connection': run.uniform(0.0)})
+
+
+@lazy('AlphaTest')
+def _alpha_test(run, inst, key, k):
+    """Точку, чья непрозрачность ниже порога, игра не рисует вовсе: в картинке молнии пусто почти всё, а цвет материал даёт и пустому,
+    и без порога молния — цветная плашка. До recipe 5 узел ничего не менял."""
+    if run.lib.recipe > 4:
+        run.drop(*run.same(run.arg(inst, key, 'alpha', 1), run.arg(inst, key, 'threshold', 1)))
+    return {'connection': run.uniform(0.0)}
+
+
 source('ReadBayerNoise')(lambda run, node: {'bayer_noise': run.uniform(0.5)})       # сетка точек экрана: нужна только теням
 
 
@@ -1350,8 +1710,8 @@ class Graph:
 class Inst:
     """Граф в материале: свои значения параметров и память постоянных узлов."""
 
-    def __init__(self, graph, values, order):
-        self.graph, self.order = graph, order
+    def __init__(self, graph, values, order, bend=False):
+        self.graph, self.order, self.bend = graph, order, bend      # bend — как читать кривые (Curve)
         self.values = {c['name']: c['parameters'] for c in values or []}
         self.hash = float(hash3(np.array([[order, 11.0, 0.5]]))[0, 0])
         self.fixed, self._records = {}, {}
@@ -1381,7 +1741,7 @@ class Inst:
             r = {'params': ps, 'inst': self, 'hash': float(hash3(np.array([[self.order * 17.0 + 1, n, 2.5]]))[0, 0])}
             if key[0] in ('Spline5', 'SplineGrayscale', 'SplineColour'):
                 p = ps[0]
-                r['curves'] = [Curve(p[c]) for c in ('RGBA' if 'R' in p else 'A' if 'A' in p else '')] or [Curve(p)]
+                r['curves'] = [Curve(p[c], self.bend) for c in ('RGBA' if 'R' in p else 'A' if 'A' in p else '')] or [Curve(p, self.bend)]
             d = self.graph.nodes[key].get('custom_dynamic')
             if d:
                 own = isinstance(d[0], dict)                  # {имя, значение по умолчанию} или только имя
@@ -1407,10 +1767,10 @@ STEADY = {'ConstantFloat', 'ConstantPixel', 'ConstantVertex', 'ConstantInt', 'Co
           'ConstantFloat3', 'ConstantPixel3', 'ConstantVertex3', 'ConstantFloat4', 'ConstantPixel4', 'ConstantVertex4', 'ConstantBool', 'ConstantPixelBool', 'Zero', 'ZeroUInt', 'One', 'OneUInt', 'Two',
           'TwoUInt', 'Half', 'Pi', 'Tau', 'Epsilon', 'True', 'False', 'IsTool', 'NodeIDHash', 'GraphIDHash', 'TerrainHeightUpDir',
           'TerrainHeightMapNormal', 'Spline5', 'SplineGrayscale', 'SplineColour'}
-NEVER = {'FadeByTime', 'SetRandomSeed', 'RecordCollision', 'WriteParticleData', 'ReadParticleGroupAtOffset', 'ReadParticleGroupAtIndex', 'SampleTexture',
-         'UniqueRandomValue', 'SampleMotionVecFlipbookLooping2', 'ParallaxDecal', 'SampleTextureAtlas2', 'SampleInputTexture', 'SampleInputTextureLod', 'SampleTextureLod', 'MuddleTex', 'FieldSample', 'SampleFlipbookOnce2', 'SampleMotionVecFlipbookOnce2',
+NEVER = {'AlphaTest', 'FadeByTime', 'SetRandomSeed', 'RecordCollision', 'WriteParticleData', 'ReadParticleGroupAtOffset', 'ReadParticleGroupAtIndex', 'SampleTexture',
+         'UniqueRandomValue', 'SampleMotionVecFlipbookLooping2', 'ParallaxDecal', 'SampleTextureAtlas2', 'SampleInputTexture', 'SampleInputTextureLod', 'SampleInputTextureGradUv', 'SampleTextureLod', 'MuddleTex', 'FieldSample', 'SampleFlipbookOnce2', 'SampleMotionVecFlipbookOnce2', 'SampleFlipbook', 'SampleFlipbookLooping2',
          'DepthDistance', 'DepthProjection', 'Project', 'ViewDir', 'FresnelFactor', 'Transform4', 'BroadcastParticleGroup1Float4AtIndex',
-         'BroadcastParticleGroup1UInt4AtIndex', 'BroadcastParticleGroup1Float4AtOffset', 'BroadcastParticleGroupFloat4Sum'}
+         'BroadcastParticleGroup1UInt4AtIndex', 'BroadcastParticleGroup1Float4AtOffset', 'BroadcastParticleGroupFloat4Sum', 'BroadcastParticleGroupBoolAny', 'SampleInputTriplanar', 'SampleFlowMaterial3'}
 
 
 RELIEF = 'Art/Textures/Environment/Woods/GroundMaterials/G_MDB_Mud01_normal_BC7.dds'      # рельеф земли, если правило связки не называет свой
@@ -1429,6 +1789,8 @@ def _as_is(part):
         elif isinstance(p, (dict, list)):
             _as_is(p)
 
+AIR = 4                                       # вещество частиц ObjectPreset, которое весит как воздух: ветер несёт его со своей скоростью
+
 
 class Library:
     """Материалы и графы из файлов игры (files — с методом text(путь))."""
@@ -1439,11 +1801,17 @@ class Library:
         self.files = files
         self.graphs = {}
         self.skipped = {}                     # (граф, чего не хватило) → сколько раз пропущен
+        self.fell = 0                         # сколько графов выбыло посреди счёта (skip): кадр, на котором это случилось, считают заново
         self.gain = {}                        # (материал, граф или пусто) → доля его свечения (effects.glow правила)
         self.shade = {}                       # материал → доля света съёмки, которая ему достаётся (effects.shade правила)
         self.matt = {}                        # материал → доля блика, которая ему достаётся (gloss записей effects.shade)
+        self.soft = {}                        # материал → на сколько уровней мягче его рисунки (soft записей effects.shade)
+        self.lamp = {}                        # материал → доля света ламп, которая ему достаётся (lamps записей effects.shade)
         self.bright = {}                      # материал → во сколько раз он на записи боя ярче (effects.bright правила)
         self.raw = frozenset()                # материалы, чьи картинки берутся как есть, без пересчёта из sRGB (effects.raw правила)
+        self.airy = frozenset()               # законы частиц, которые ветер подхватывает сразу (effects.airy правила)
+        self.tint = {}                        # материал → свой оттенок света (hue записей effects.shade)
+        self.hue = None                       # во сколько раз свет места ярче в красном, зелёном и синем (hue записи effects.dust); None — ровный
         self.dim = {}                         # материал тела → (доля света съёмки, пока он светит сам, и что ведёт его свечение) (effects.dim правила)
         self.veil = {}                        # материал → дымка, которой он на записи боя затянут (effects.veil правила)
         self.away = {}                        # материал → сколько единиц от начала карты до арены (effects.away правила)
@@ -1459,6 +1827,7 @@ class Library:
         во сколько раз пыль этого места ярче обычной против своей земли (effects.dust правила)."""
         mean = max(sum(dust) / 3.0, 1e-3)
         self.dust, self.stone, self.soil = (tuple(k * x / mean for x in dust) for k in (DUST * times, STONE, SOIL))
+        self.fair, self.hall = tuple(dust), DUST * times / mean      # recipe 4: цвет пыли как в файле, а темнее — свет места, один на всё
 
     def graph(self, path):
         g = self.graphs.get(path)
@@ -1472,14 +1841,19 @@ class Library:
         j = json.loads(text[text.index('{'):])
         if path in self.raw:
             _as_is(j)
-        return [Inst(self.graph(g['parent']), g.get('custom_parameters'), start + i) for i, g in enumerate(j.get('graphinstances') or [])]
+        out = [Inst(self.graph(g['parent']), g.get('custom_parameters'), start + i, self.recipe > 3) for i, g in enumerate(j.get('graphinstances') or [])]
+        for x in out if path in self.airy else ():
+            if x.graph.path.endswith('/ObjectPreset.fxgraph'):
+                x.values = dict(x.values, Material=[dict(p, value=AIR) for p in x.values['Material']])
+        return out
 
     def engine(self, *names):
         """Основные графы движка: рождение, жизнь, движение, поворот к камере."""
-        return [Inst(self.graph(self.ENGINE + n + '.fxgraph'), None, i) for i, n in enumerate(names)]
+        return [Inst(self.graph(self.ENGINE + n + '.fxgraph'), None, i, self.recipe > 3) for i, n in enumerate(names)]
 
     def skip(self, inst, why):
         inst.dead = True
+        self.fell += 1
         k = (inst.graph.path, why)
         self.skipped[k] = self.skipped.get(k, 0) + 1
 
@@ -1493,6 +1867,7 @@ class Run:
         self.memo = {}
         self.held = {}                        # прочитанное на своём этапе
         self.field = {}                       # точка, в которой сейчас считают высоту (FieldGroup)
+        self.gone = None                      # какие точки кадра графы велели не рисовать (AlphaTest)
 
     def uniform(self, v):
         return V(UNI, np.atleast_1d(np.asarray(v, self.dtype)).reshape(1, -1))
@@ -1517,6 +1892,11 @@ class Run:
         if d == VERT and self.phase == PIX:
             d = PIX
         return d, [self.lift(v, d) for v in vs]
+
+    def drop(self, d, pair):
+        """Не рисовать точки, где первое меньше второго; у нескольких узлов — любой из них."""
+        less = self.lift(V(d, pair[0] < pair[1]), PIX)[:, 0]
+        self.gone = less if self.gone is None else self.gone | less
 
     def to_pixels(self, r):
         """Величину по вершинам — в точки кадра."""
@@ -1636,6 +2016,8 @@ class Run:
                 r = self.read(t[5:])
         elif t in SOURCES:
             r = SOURCES[t](self, inst.record(key))
+            if t == 'CameraPos' and self.lib.recipe > 4 and 'camerafade' in inst.graph.path.lower():
+                r = {'cam_pos': self.uniform(eye_of_game(self.env.camera))}
         elif t in self.env.nodes:
             r = self.env.nodes[t](self, inst, key)
         else:

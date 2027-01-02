@@ -560,6 +560,9 @@ class BuildTest(unittest.TestCase):
             a, b, node = ({'unique': 'A', 'by': 'keystone', 'radius': 1000}, {'unique': 'B', 'by': 'socket', 'rings': [[1, 650, 950], [2, 800, 1100]]},
                           {'lines': [line], 'by': 'taken', 'radius': 1500})
             self.assertEqual(build.loose_rules(hand, mods, tmp), ({'src': 'проба', 'from': [a, b, node]}, []))
+            # константа игры: самоцвет достаёт на 84/100 своего числа — в единицах дерева все радиусы и кольца
+            tree = [dict(a, radius=840), dict(b, rings=[[1, 546, 798], [2, 672, 924]]), dict(node, radius=1260)]
+            self.assertEqual(build.loose_rules(hand, mods, tmp, 0.84), ({'src': 'проба', 'from': tree}, []))
             say(line.replace('Very Large', 'Gigantic'))                                   # такого размера в таблице игры нет
             rules, notes = build.loose_rules(hand, dict(mods, Key={'stats': []}), tmp)
             self.assertEqual((rules['from'], [re.search('без пути: (.+?) —', n).group(1) for n in notes]), ([b], ['A', 'around_keystones']))
@@ -567,6 +570,25 @@ class BuildTest(unittest.TestCase):
             rules, notes = build.loose_rules(hand, mods, tmp)
             self.assertEqual((rules['from'], len(notes)), ([a], 2))
         self.assertEqual(build.loose_rules(None, mods, None), ({'from': []}, []))
+
+    def test_the_reach_of_a_jewel_on_the_tree(self):
+        """Константа игры PassiveTreeJewelDistanceMultiplier — из таблицы GameConstants; таблицы или строки нет — числа свойств как есть
+        и замечание. Целый радиус остаётся целым."""
+        import gzip
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / 'dat').mkdir()
+
+            def put(*rows):
+                cols = {c: [r[i] for r in rows] for i, c in enumerate(('Id', 'Value', 'Divisor'))}
+                (Path(tmp) / 'dat' / 'GameConstants.json.gz').write_bytes(gzip.compress(json.dumps({'rows': len(rows), 'columns': cols}).encode('utf-8')))
+            self.assertEqual((build.reach_scale(tmp)[0], len(build.reach_scale(tmp)[1]), build.reach_scale(None)[0]), (1, 1, 1))
+            put(['Other', 5, 1])
+            self.assertEqual((build.reach_scale(tmp)[0], len(build.reach_scale(tmp)[1])), (1, 1))
+            put(['Other', 5, 1], [build.REACH, 84, 100])
+            self.assertEqual(build.reach_scale(tmp), (0.84, []))
+        got = [build.on_tree(v, by) for v, by in ((1000, 0.84), (1150, 0.84), (1010, 0.84), (1000, 1))]
+        self.assertEqual(got, [840, 966, 848.4, 1000])
+        self.assertEqual([type(v) for v in got], [int, int, float, int])
 
     def test_ring_lines(self):
         """Строка каждого размера кольца — по номеру размера, как бы ни стояли варианты в описании игры; вариант без номера — не размер."""
@@ -732,6 +754,10 @@ class BuildTest(unittest.TestCase):
                 'name': 'Full Plate', 'item_class': 'Body Armour', 'domain': 'item', 'release_state': 'released',
                 'tags': ['str_armour', 'armour'], 'drop_level': 33, 'implicits': [],
                 'properties': prop(armour={'min': 270, 'max': 270}, movement_speed=-500)},
+            'Metadata/Items/Armours/Shields/Buckler': {
+                'name': 'Leather Buckler', 'item_class': 'Buckler', 'domain': 'item', 'release_state': 'released',
+                'tags': ['buckler', 'shield', 'armour'], 'drop_level': 5, 'implicits': [],
+                'properties': prop(evasion={'min': 16, 'max': 16}, block=20, movement_speed=-150)},
             'Metadata/Items/Amulets/Blood': {
                 'name': 'Bloodstone Amulet', 'item_class': 'Amulet', 'domain': 'item', 'release_state': 'released',
                 'tags': ['amulet'], 'drop_level': 1, 'implicits': ['AmuletLife', 'Gone'], 'properties': prop(),
@@ -741,6 +767,7 @@ class BuildTest(unittest.TestCase):
         bases = build.build_bases(items)
         self.assertEqual((bases['Armours/Body/Plate']['props'], bases['Armours/Body/Plate']['speed']), ({'armour': 270}, -5))
         self.assertEqual(bases['Armours/Body/PlateVerisium']['props'], {'armour': 135, 'ward': 70})    # рунический барьер базы
+        self.assertEqual(bases['Armours/Shields/Buckler']['props'], {'evasion': 16, 'block': 20})      # шанс блока выгрузка пишет числом, не броском
         self.assertNotIn('implicits', bases['Armours/Body/Plate'])
         self.assertEqual(bases['Amulets/Blood']['implicits'], ['AmuletLife', 'Gone'])
         self.assertNotIn('props', bases['Amulets/Blood'])
@@ -1786,6 +1813,18 @@ class HandsTest(unittest.TestCase):
         ex = h['exceptions'][0]
         self.assertEqual((ex['mods'], ex['lines']), (['M1'], ['You can equip a Focus while wielding a Staff']))
         self.assertEqual(build.build_hands({}, bases), {})
+
+    def test_banned_skills_by_the_kinds_of_the_game(self):
+        """Правило bans: умения — по меткам игры у главного умения камня; у патронов арбалета — у выстрела; что срабатывает само — не судим."""
+        act = lambda *types, **more: {'active_skill': dict({'types': list(types)}, **more)}       # noqa: E731
+        skills = {'Throw': act('Attack', 'Projectile', weapons=['Spear']), 'Ammo': act('Attack', 'CrossbowAmmoSkill'), 'Shot': act('Attack', 'Projectile', weapons=['Crossbow']),
+                  'Cry': act('Warcry'), 'CryShot': act('Attack', 'Projectile', 'Triggered'), 'Own': act('Attack', 'Projectile', 'Triggered'), 'Spark': act('Spell', 'Projectile')}
+        gem = lambda name, *ids, **more: dict({'name': name, 'type': 'active', 'skills': list(ids)}, **more)     # noqa: E731
+        gems = {str(n): g for n, g in enumerate((gem('Throw', 'Throw'), gem('Rounds', 'Ammo', 'Shot'), gem('Cry', 'Cry', 'CryShot'), gem('Own', 'Own'), gem('Spark', 'Spark'),
+                                                 gem('Caltrops', 'Throw', type='support'), gem('Empty')))}
+        self.assertEqual(build.banned_skills({'types': ['Attack', 'Projectile']}, gems, skills), {'Rounds': ['Crossbow'], 'Throw': ['Spear']})
+        self.assertEqual(build.banned_skills({'types': ['Warcry']}, gems, skills), {'Cry': []})
+        self.assertEqual((build.banned_skills({}, gems, skills), build.banned_skills({'types': ['Warcry']}, None, None)), ({}, {}))
 
     def test_hand_rules_that_change_another_place(self):
         """Свойство из нескольких строк — два правила: первая строка («You can wield …») и та, что названа в says («Triple
@@ -2996,9 +3035,9 @@ class JewelTest(unittest.TestCase):
                                        'у правила «quality» нет src'])
 
     def test_jewel_craft_pages(self):
-        """Кусок 3: страница весов на каждую простую базу самоцвета — того же вида, что страницы poe2db: обычные свойства по
+        """Кусок 3: страница весов на каждую базу самоцвета — того же вида, что страницы poe2db: обычные свойства по
         меткам базы (вес — данных игры: 1, равные — оценка), очернённые (варианты черепа; владык нет), строки эмоций базы;
-        утерянный и база, которой обычным предметом не бывает (drop d), страниц не получают; места — правило класса."""
+        база, которой обычным предметом не бывает (drop d), страницы не получает; места — правило класса."""
         info = self.info()
         texts, formats = dict(J_TEXTS), dict(J_FORMATS)
         hand = {'slots': {'magic': {'prefix': 1, 'suffix': 1}, 'rare': {'prefix': 2, 'suffix': 2}, 'src': 'рук.'},
@@ -3011,7 +3050,7 @@ class JewelTest(unittest.TestCase):
         jw = build.build_jewels(hand, J_ITEMS, J_MODS, texts, formats, info, bound, more)
         pages, notes = build.jewel_pages(bases, J_MODS, fams, jw)
         self.assertEqual(notes, [])
-        self.assertEqual(sorted(pages), ['Jewel_Emerald', 'Jewel_Sapphire'])
+        self.assertEqual(sorted(pages), ['Jewel_Emerald', 'Jewel_Sapphire', 'Jewel_Time-Lost_Sapphire'])
         sap = pages['Jewel_Sapphire']
         self.assertEqual((sap['class'], sap['bases'], sap['equal'], sap['reveal'], sap['slots']),
                          ('Jewel', ['Sapphire'], True, 'desecrated', {'magic': 1, 'rare': 2}))
@@ -3026,11 +3065,22 @@ class JewelTest(unittest.TestCase):
         self.assertEqual((sap['essence'], sap['perfect_essence']), ([], []))
         # Изумруд: свойства Сапфира на нём не бывают (вес — первая метка базы, как gamedata.fits)
         self.assertEqual(pages['Jewel_Emerald']['normal'], [])
+        # утерянный: свойство узлов в радиусе — с обёрткой и в статах, и в строке (rad — каких узлов), свойство самого радиуса — без неё
+        lost = pages['Jewel_Time-Lost_Sapphire']
+        self.assertEqual((lost['bases'], lost['slots'], lost['reveal'], lost['crafted']), (['Time-Lost Sapphire'], sap['slots'], 'desecrated', []))
+        self.assertEqual([(m['id'], m.get('rad'), m['lines']) for m in lost['normal'] + lost['desecrated']], [
+            ('JewelRadiusCold', 'small', ['radius_small:cold_damage_+%']),
+            ('JewelRadiusMedium', None, ['local_jewel_display_radius_change']),
+            ('JewelRadiusLarge', None, ['local_jewel_display_radius_change']),
+            ('JewelRadiusLargeWeaker', None, ['local_jewel_display_radius_change', 'local_jewel_small_passive_in_radius_effect_+%']),
+            ('AbyssRadiusCold', 'notable', ['radius_notable:cold_damage_+%'])])
+        self.assertEqual(lost['normal'][0]['st'], [['radius_small:cold_damage_+%', 1, 2]])
+        self.assertFalse([m for p in (sap, pages['Jewel_Emerald']) for part in ('normal', 'desecrated', 'crafted') for m in p[part] if 'rad' in m])
         self.assertEqual(build.weight_on([['dexjewel', 1], ['intjewel', 3], ['default', 0]], ['jewel', 'intjewel', 'default']), 3)
         self.assertEqual(build.weight_on([['default', 0]], ['jewel']), 0)
         # база, что обычным предметом не бывает (признак d), — без страницы
         bases['Jewels/JewelInt']['drop'] = 'd'
-        self.assertEqual(sorted(build.jewel_pages(bases, J_MODS, fams, jw)[0]), ['Jewel_Emerald'])
+        self.assertEqual(sorted(build.jewel_pages(bases, J_MODS, fams, jw)[0]), ['Jewel_Emerald', 'Jewel_Time-Lost_Sapphire'])
 
     def test_drop_flags_of_another_source(self):
         """Признак «падает обычным предметом» из другого источника (drops.json → more, свой src): база, которой в таблице вики
@@ -3136,20 +3186,23 @@ class JewelRealDataTest(unittest.TestCase):
         jw = cat['jewels']
         self.assertEqual(jw['notes'], [])
         self.assertEqual((len(jw['desecrated']), len(jw['crafted']), len(jw['corruption']), len(jw['upgraded'])), (42, 96, 11, 7))
-        self.assertEqual(jw['radius']['base'], 1000)
-        self.assertEqual([s['add'] for s in jw['radius']['sizes']], [150, 300, 300])
+        # числа свойств игры — 1000, +150, +300 и +300 — в единицах дерева: × 0,84 (reach_scale); вневременной — 1500
+        self.assertEqual(jw['radius']['base'], 840)
+        self.assertEqual([s['add'] for s in jw['radius']['sizes']], [126, 252, 252])
+        self.assertEqual({r['within'] for r in cat['stats']['conquered'].values()}, {1260})
         self.assertEqual({k: v['drop'] for k, v in jw['tools'].items() if k in ('corrupt', 'desecrate')},
                          {'corrupt': 35, 'desecrate': 65})
         self.assertEqual({v['drop'] for v in jw['catalysts'].values()}, {50})
 
     def test_jewel_craft_pages_and_tools(self):
-        """Кусок 3: страницы весов четырёх простых баз (наборы по меткам вида — файл фактов, раздел 2), очернённые 27 + 3,
-        признак выпадения по poe2db, средства самоцветов в таблице уровней выпадения «Крафта». Числа — таблиц игры
+        """Страницы весов четырёх простых баз и четырёх утерянных (наборы по меткам вида — файл фактов, раздел 2), очернённые 27 + 3
+        и 12, признак выпадения по poe2db, средства самоцветов в таблице уровней выпадения «Крафта». Числа — таблиц игры
         1.0.0.2 (в 0.5.5.10: Рубин 29 + 21, Изумруд 30 + 44, Сапфир 23 + 35, Алмаз 70 + 90, очернённых 29 + 3). Те же строки
         на страницах poe2db с данными 1.0, сверено в обе стороны 11.12.2026: Изумруд 34 + 42, Рубин 29 + 24, Сапфир
-        26 + 34, Алмаз 75 + 83; очернённых у Рубина, Сапфира и Алмаза — 27 + 3."""
+        26 + 34, Алмаз 75 + 83; очернённых у Рубина, Сапфира и Алмаза — 27 + 3. Утерянные — таблицы игры 1.0.1.2.2."""
         cat = self.cat
         pages = {k: p for k, p in cat['craft']['pages'].items() if p['class'] == 'Jewel'}
+        lost = {k: pages.pop(k) for k in [k for k in pages if 'Time' in k]}
         self.assertEqual(sorted(pages), ['Jewel_Diamond', 'Jewel_Emerald', 'Jewel_Ruby', 'Jewel_Sapphire'])
         side = lambda p, part: tuple(sum(1 for m in p[part] if m['side'] == s) for s in 'PS')     # noqa: E731
         self.assertEqual({k: side(p, 'normal') for k, p in pages.items()},
@@ -3157,6 +3210,9 @@ class JewelRealDataTest(unittest.TestCase):
         self.assertEqual({side(p, 'desecrated') for p in pages.values()}, {(27, 3)})
         self.assertEqual({k: len(p['crafted']) for k, p in pages.items()},
                          {'Jewel_Ruby': 15, 'Jewel_Emerald': 15, 'Jewel_Sapphire': 15, 'Jewel_Diamond': 35})
+        named = {b: (side(p, 'normal'), len(p['desecrated']), len(p['crafted'])) for p in lost.values() for b in p['bases']}
+        self.assertEqual(named, {'Time-Lost Ruby': ((31, 25), 12, 14), 'Time-Lost Emerald': ((35, 43), 12, 14),
+                                 'Time-Lost Sapphire': ((28, 35), 12, 14), 'Time-Lost Diamond': ((76, 82), 12, 34)})
         drop = {b['name']: b['drop'] for b in cat['bases'].values() if b['class'] == 'Jewel'}
         self.assertEqual(drop, {'Ruby': 'n', 'Emerald': 'n', 'Sapphire': 'n', 'Diamond': 'r', 'Time-Lost Diamond': 'r',
                                 'Timeless Jewel': 'd', 'Time-Lost Ruby': '-', 'Time-Lost Emerald': '-', 'Time-Lost Sapphire': '-'})
@@ -3164,6 +3220,13 @@ class JewelRealDataTest(unittest.TestCase):
         # эмоции — только из Делириума, механики карт: пол 65 у тех, кому таблица игры пишет 1 (dropFloor, источник — src)
         self.assertEqual((drops['Preserved Cranium'], drops['Diluted Liquid Ire'], drops['Concentrated Liquid Isolation']),
                          (65, 65, 77))
+        ancient = {n: lv for n, lv in drops.items() if n.startswith('Ancient ') and 'Liquid' in n}
+        self.assertEqual((len(ancient), min(ancient.values()), ancient['Ancient Concentrated Liquid Isolation']), (13, 65, 77))
+        # древние и густые эмоции падают с узлами атласа; древняя густая — с обоими
+        atlas = cat['craft']['rules']['dropAtlas']
+        self.assertEqual(set(atlas['AtlasDeliriumNotable16']), set(ancient))
+        self.assertEqual({n.replace('Ancient ', '') for n in atlas['AtlasDeliriumNotable17']},
+                         {'Potent Liquid Ferocity', 'Potent Liquid Contempt', 'Potent Liquid Melancholy'})
         self.assertIn('https://poe2db.tw/us/Liquid_Emotions', cat['craft']['rules']['src']['dropFloor'])
         self.assertEqual(cat['craft']['rules']['bones']['cranium'], {'classes': ['Jewel'], 'preserved': 'Preserved Cranium'})
 
@@ -4772,6 +4835,124 @@ class FlaskRealDataTest(unittest.TestCase):
         self.assertEqual(self.cat['lang']['ru']['copy']['flask']['consumes'], ['Расходует {0} из {1} зарядов при использовании'])
         self.assertEqual(self.cat['lang']['en']['copy']['flask']['lasts'], ['Lasts {0} Second', 'Lasts {0} Seconds'])
         self.assertTrue(all((layer.get('copy') or {}).get('flask', {}).get('life') for layer in self.cat['lang'].values()))
+
+
+class AffinityTest(unittest.TestCase):
+    """Родство — бонусы самоцвета за надетые предметы со свойством нужной метки: таблицы игры Affinities, AffinityTypes, Tags и
+    Stats вместе со свойствами предметов."""
+
+    @staticmethod
+    def put(tmp, name, columns):
+        import gzip
+        (Path(tmp) / 'dat').mkdir(exist_ok=True)
+        rows = len(next(v for v in columns.values() if isinstance(v, list)))
+        doc = {'table': name, 'rows': rows, 'columns': columns}
+        (Path(tmp) / 'dat' / (name + '.json.gz')).write_bytes(gzip.compress(json.dumps(doc).encode('utf-8')))
+
+    def tables(self, tmp, skip=None):
+        got = {
+            'Affinities': {'Id': {'en': ['Lesser Vitae Affinity', 'Greater Molten Affinity'], 'de': ['Geringe Affinität', 'Große Affinität']},
+                           'AffinityTier': [0, 2], 'AffinityType': [1, 0],
+                           **{'Stat%d' % i: v for i, v in enumerate(([0, 3], [2, 1], [None, 0], [None] * 2, [None] * 2, [None] * 2, [None] * 2), 1)},
+                           **{'Value%d' % i: v for i, v in enumerate(([40, 5], [120, 7], [0, 9], [0, 0], [0, 0], [0, 0], [0, 0]), 1)}},
+            'AffinityTypes': {'Tag': [2, 1]},
+            'Tags': {'Id': ['ring', 'life', 'fire'], 'DisplayString': {'en': ['', 'Life', 'Fire'], 'ru': ['', 'Здоровье', 'Огонь'],
+                                                                       'de': ['', 'Leben', 'Feuer']}},
+            'Stats': {'Id': ['life', 'burn', 'regen_per_minute', 'dummy_fire']}}
+        for name, columns in got.items():
+            if name != skip:
+                self.put(tmp, name, columns)
+
+    def test_bonuses_come_one_by_one(self):
+        """n-й бонус — n-й стат строки таблицы, со своим числом: у «в минуту» — числом строки (в секунду); пустых мест нет. Метка —
+        та, что у вида родства."""
+        with tempfile.TemporaryDirectory() as tmp:
+            self.tables(tmp)
+            got = build.build_affinities(tmp, {}, {'regen_per_minute': (60, None)})
+            self.assertEqual(got['kinds'], {
+                'Lesser Vitae Affinity': {'tier': 0, 'tag': 'life', 'gives': [['life', 40], ['regen_per_minute', 2]]},
+                'Greater Molten Affinity': {'tier': 2, 'tag': 'fire', 'gives': [['dummy_fire', 5], ['burn', 7], ['life', 9]]}})
+            self.assertEqual(got['lines'], list(build.AFFINITY_LINES))
+            self.assertEqual(got['tags'], {})
+
+    def test_tags_of_a_property(self):
+        """Метки свойства — самые частые среди свойств предметов с одним этим статом; нет таких — среди тех, где он не один.
+        Самоцветы не в счёт (они не надеты), чужие метки и свойства без нужной метки — тоже."""
+        def one(stats, tags, domain='item'):
+            return dict(mod('x', 1, [(i, 1, 2) for i in stats], [], domain=domain), implicit_tags=tags)
+        mods = {'a': one(['life'], ['life', 'resource']), 'b': one(['life'], ['life']), 'c': one(['life', 'armour'], ['fire']),
+                'd': one(['burn', 'armour'], ['fire'], 'desecrated'), 'e': one(['shine'], ['fire'], 'misc'), 'f': one(['armour'], ['defences']),
+                'g': one(['dummy_fire'], ['fire'])}
+        with tempfile.TemporaryDirectory() as tmp:
+            self.tables(tmp)
+            self.assertEqual(build.build_affinities(tmp, mods, {})['tags'], {'life': ['life'], 'burn': ['fire']})
+
+    def test_how_many_jewels_of_a_name(self):
+        """«Limited to: 1» — таблица UniqueJewelLimits по именам Words; «исторические» самоцветы — один на героя, по базе."""
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(build.build_jewel_limits(tmp), {})
+            self.put(tmp, 'UniqueJewelLimits', {'JewelName': [2, 0], 'Limit': [3, 1]})
+            self.assertEqual(build.build_jewel_limits(tmp), {})
+            self.put(tmp, 'Words', {'Text': ['A', 'B', 'C'], 'Text2': {'en': ['One', 'Two', 'Three'], 'ru': ['Один', 'Два', 'Три']}})
+            self.assertEqual(build.build_jewel_limits(tmp), {'Three': 3, 'One': 1, 'Timeless Jewel': 1})
+
+    def test_no_table_no_affinities(self):
+        for skip in ('Affinities', 'AffinityTypes', 'Tags', 'Stats'):
+            with self.subTest(skip), tempfile.TemporaryDirectory() as tmp:
+                self.tables(tmp, skip)
+                self.assertEqual(build.build_affinities(tmp, {}, {}), {})
+        self.assertEqual((build.build_affinities(None, {}, {}), build.affinity_names(None, 'ru', {})), ({}, {}))
+
+    def test_words_of_the_client(self):
+        """Метки — словами заголовка подробной копии; названия родства — только у клиента, который их перевёл."""
+        with tempfile.TemporaryDirectory() as tmp:
+            self.tables(tmp)
+            part = build.build_affinities(tmp, {}, {})
+            self.assertEqual(build.affinity_names(tmp, 'ru', part), {'tags': {'Здоровье': 'life', 'Огонь': 'fire'}})
+            self.assertEqual(build.affinity_names(tmp, 'en', part), {'tags': {'Life': 'life', 'Fire': 'fire'}})
+            self.assertEqual(build.affinity_names(tmp, 'de', part), {
+                'tags': {'Leben': 'life', 'Feuer': 'fire'},
+                'names': {'Lesser Vitae Affinity': 'Geringe Affinität', 'Greater Molten Affinity': 'Große Affinität'}})
+
+
+@unittest.skipUnless((build.current(REAL) / 'mods.json').is_file() and (build.current(REAL) / 'dat' / 'Affinities.json.gz').is_file(),
+                     'нужны catalog/sources (с dat/Affinities)')
+class AffinityRealDataTest(unittest.TestCase):
+    """Родство на таблицах игры 1.0.1.2.2."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.cat = real_catalogue()
+
+    def test_every_kind_has_its_bonuses_and_words(self):
+        part, langs = self.cat['jewels']['affinity'], self.cat['lang']
+        by_tier = {n: [k for k in part['kinds'].values() if k['tier'] == n] for n in range(3)}
+        self.assertEqual({n: (len(x), {len(k['gives']) for k in x}) for n, x in by_tier.items()}, {0: (19, {3}), 1: (59, {5}), 2: (19, {7})})
+        wanted = {k['tag'] for k in part['kinds'].values()}
+        self.assertEqual(len(wanted), 19)
+        self.assertEqual({t for x in part['tags'].values() for t in x}, wanted)
+        self.assertEqual({lang: set(langs[lang]['affinity']['tags'].values()) for lang in ('ru', 'en')}, {'ru': wanted, 'en': wanted})
+        self.assertNotIn('names', langs['ru']['affinity'])        # русский клиент пишет названия по-английски
+        # строка самоцвета и каждый бонус — словами клиента; у одного бонуса игра фразы не написала
+        bonuses = {gid for k in part['kinds'].values() for gid, _v in k['gives']}
+        for lang in ('ru', 'en'):
+            with self.subTest(lang):
+                self.assertEqual([x for x in part['lines'] if not langs[lang]['stats'].get(x)], [])
+                self.assertEqual([x for x in sorted(bonuses) if not langs[lang]['stats'].get(x)], ['attack_speed_+%_while_totem_active'])
+
+    def test_limits_of_unique_jewels(self):
+        got = self.cat['jewels']['limits']
+        self.assertEqual({n: got.get(n) for n in ("Pale Sovereign's Demand", 'Heart of the Well', 'Grand Spectrum', 'Timeless Jewel')},
+                         {"Pale Sovereign's Demand": 1, 'Heart of the Well': 1, 'Grand Spectrum': 3, 'Timeless Jewel': 1})
+        self.assertEqual(len(got), 14)
+
+    def test_known_kinds(self):
+        kinds, tags = self.cat['jewels']['affinity']['kinds'], self.cat['jewels']['affinity']['tags']
+        self.assertEqual(kinds['Lesser Elusion Affinity'], {'tier': 0, 'tag': 'evasion', 'gives': [
+            ['evasion_rating_+%', 12], ['base_evasion_rating', 100], ['base_deflection_rating_%_of_evasion_rating', 12]]})
+        self.assertIn(['life_regeneration_rate_per_minute_%', 1], kinds['Greater Vitae Affinity']['gives'])        # строка: «1% … в секунду»
+        self.assertEqual([tags[x] for x in ('base_maximum_life', 'base_fire_damage_resistance_%', 'attack_speed_+%')],
+                         [['life'], ['fire', 'resistance'], ['attack', 'speed']])
 
 
 if __name__ == '__main__':

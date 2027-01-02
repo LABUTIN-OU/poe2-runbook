@@ -16,8 +16,13 @@
       дрожь в пяти единицах, «0,2» — лёгкое покачивание полы. Нет ни того, ни другого — предела нет;
   animation_force_factor, animation_velocity_factor — пружина к анимации: ускорение на единицу отхода и доля разницы
       скоростей в секунду (частая пара 100 и 10 — пружина с затуханием); animation_max_velocity — предел этой скорости;
-  normal_viscosity_multiplier, tangent_viscosity_multiplier — сопротивление воздуха поперёк ткани и вдоль неё, доли AIR.
-Капсулы тела ткань не пропускают (enable_collisions = false — пропускают), пол тоже.
+  normal_viscosity_multiplier, tangent_viscosity_multiplier — сопротивление воздуха поперёк ткани и вдоль неё, доли AIR;
+  bend_stiffness, bend_allowed_angle (закон 2) — на сколько радиан два соседних треугольника гнутся свободно, а дальше их
+      распрямляет ускорение на единицу отхода, как у пружины к анимации: без него плащ Азинии складывался книжкой.
+  bend_to_animation — пишет не игра, а правило связки (springs): сгиб распрямляется к форме, которую вещи даёт её анимация в этот миг, а не
+      к позе сборки. Щупальца Яманры стоят над головой кольцом; к позе сборки они ломались проволокой.
+Капсулы тела ткань не пропускают (enable_collisions = false — пропускают), пол тоже. По закону 2 (поле правила "cloth": 2)
+пол не держит то, что под него уводит сама анимация: Азиния в «Обмене местами» уходит под пол вместе с юбкой.
 
 Петля повторяется, поэтому ткань считается LAPS кругов подряд, босс при этом идёт дальше, и берётся последний круг; к его
 концу подмешан предыдущий, и шва нет."""
@@ -42,6 +47,34 @@ def number(told, key, other):
     return other if v is None else float(v)
 
 
+def angle(x, hinge):
+    """Как согнута ткань на общей стороне a–b: угол между треугольниками abc и bad (радианы, 0 — ровно), их нормали, высоты вершин
+    c и d над стороной и места этих высот на ней (0 — у a, 1 — у b). Сдвиг c или d по нормали на h·δ убавляет угол на δ."""
+    a, b, c, d = (x[hinge[:, i]] for i in range(4))
+    side = b - a
+    long = np.maximum(np.linalg.norm(side, axis=1), 1e-6)[:, None]
+    axis = side / long
+    one, two = np.cross(axis, c - a), np.cross(-axis, d - b)
+    high = np.stack([np.linalg.norm(one, axis=1), np.linalg.norm(two, axis=1)])
+    one, two = one / np.maximum(high[0], 1e-6)[:, None], two / np.maximum(high[1], 1e-6)[:, None]
+    foot = np.stack([((c - a) * axis).sum(1), ((d - a) * axis).sum(1)]) / long[:, 0]
+    return np.arctan2((np.cross(one, two) * axis).sum(1), (one * two).sum(1)), (one, two), high, foot
+
+
+def straighten(x, w, slack, to=None):
+    """Куда распрямляется согнутая ткань: сдвиг каждой точки до угла позы сборки (to — вместо неё форма, которую даёт анимация), slack радиан — даром."""
+    bent, face, high, foot = angle(x, w.hinge)
+    off = (bent - (w.fold if to is None else angle(to, w.hinge)[0]) + math.pi) % (2 * math.pi) - math.pi
+    off = np.sign(off) * np.maximum(np.abs(off) - slack, 0.0)
+    out = np.zeros_like(x)
+    for k in (0, 1):
+        push = face[k] * (high[k] * off)[:, None]
+        np.add.at(out, w.hinge[:, 2 + k], push)
+        np.add.at(out, w.hinge[:, 0], -push * (1 - foot[k])[:, None])
+        np.add.at(out, w.hinge[:, 1], -push * foot[k][:, None])
+    return out
+
+
 class Weave:
     """Нити вещи: стороны треугольников, пары точек через общую сторону (чтобы ткань не складывалась вдвое), и у каждой
     свободной точки — её крепление (ближайшее по нитям) и длина пути до него."""
@@ -51,13 +84,16 @@ class Weave:
         n = len(rest)
         self.sides = np.unique(np.sort(np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]]), axis=1), axis=0)
         self.size = np.linalg.norm(rest[self.sides[:, 0]] - rest[self.sides[:, 1]], axis=1)
-        over, far = {}, set()
+        over, far, hinge = {}, set(), []
         for t in tri.tolist():
             for i in range(3):
                 key = tuple(sorted((t[i], t[(i + 1) % 3])))
                 if key in over:
                     far.add(tuple(sorted((over[key], t[(i + 2) % 3]))))
+                    hinge.append(key + (over[key], t[(i + 2) % 3]))
                 over[key] = t[(i + 2) % 3]
+        self.hinge = np.array(hinge, dtype=int).reshape(-1, 4)     # общая сторона и две вершины напротив неё
+        self.fold = angle(rest, self.hinge)[0]
         self.far = np.array(sorted(far), dtype=int).reshape(-1, 2)
         self.wide = np.linalg.norm(rest[self.far[:, 0]] - rest[self.far[:, 1]], axis=1)
         near = {}
@@ -133,9 +169,10 @@ def enclose(x, goal, room):
     return goal + off * np.minimum(1.0, room / np.maximum(n, 1e-6))[:, None]
 
 
-def sway(cloth, goals, travel, balls, told, fps, laps=LAPS):
+def sway(cloth, goals, travel, balls, told, fps, laps=LAPS, law=1):
     """Движение одной вещи. goals — (кадров, точек, 3): куда точки ставит анимация, в осях игры вместе с ходом босса; travel —
-    сдвиг босса за круг; balls — для каждого кадра [(a, ra, b, rb)]; told — свойства из .ao. -> такой же массив: где точки ткани."""
+    сдвиг босса за круг; balls — для каждого кадра [(a, ra, b, rb)]; told — свойства из .ao; law — закон ткани (поле
+    правила cloth): 2 — ткань держит изгиб, а под пол уходит вслед за анимацией. -> такой же массив: где точки ткани."""
     w = Weave(cloth)
     n, dt = len(goals), 1.0 / fps / STEPS
     if not w.free.any():
@@ -149,6 +186,8 @@ def sway(cloth, goals, travel, balls, told, fps, laps=LAPS):
     fast = number(told, 'animation_max_velocity', 1e9)
     across, along = (AIR * number(told, k + '_viscosity_multiplier', 0.05) for k in ('normal', 'tangent'))
     weight = np.array([0.0, 0.0, number(told, 'gravity', WEIGHT)])
+    stiff = number(told, 'bend_stiffness', 0.0) if law > 1 and len(w.hinge) else 0.0
+    slack = number(told, 'bend_allowed_angle', 0.0)
     solid = balls if number(told, 'enable_collisions', 1.0) else []
     if solid:
         first = np.array([[b[0] for b in row] for row in solid]).reshape(n, -1, 3)
@@ -172,6 +211,8 @@ def sway(cloth, goals, travel, balls, told, fps, laps=LAPS):
             v = out * math.exp(-across * dt) + (v - out) * math.exp(-along * dt)
         v = v + (lead - v) * (1 - math.exp(-follow * dt))
         v = v + (weight + force * (goal - x)) * dt
+        if stiff:
+            v = v + straighten(x, w, slack, goal if told.get('bend_to_animation') else None) * (stiff * dt)
         x, was = np.where(w.free[:, None], x + v * dt, goal), x
         for _ in range(ROUNDS):
             x = pull(x, w.sides, w.size, tight, w.shares[0], free, 1.0)
@@ -185,7 +226,8 @@ def sway(cloth, goals, travel, balls, told, fps, laps=LAPS):
         if solid:
             a, b = between(first, travel, at), between(last, travel, at)
             x = keep_out(x, free, [(a[i], ra, b[i], rb) for i, (ra, rb) in enumerate(thick)])
-        x[:, 2] = np.where(w.free, np.minimum(x[:, 2], -SKIN), x[:, 2])       # пол — z игры 0, вверх — меньше нуля
+        floor = np.maximum(goal[:, 2], -SKIN) if law > 1 else -SKIN
+        x[:, 2] = np.where(w.free, np.minimum(x[:, 2], floor), x[:, 2])       # пол — z игры 0, вверх — меньше нуля
     out = seen[-1]
     m = min(SEAM, n // 3)
     for i in range(m):
@@ -206,7 +248,7 @@ def drape(rows, root, travel, fps):
         return boss_model.transform(x, r['up']) if r['up'] is not None else x
     goals = np.array([seat(r) + s for r, s in zip(rows, root)])
     balls = [[(a + s, ra, b + s, rb) for a, ra, b, rb in r['balls']] for r, s in zip(rows, root)]
-    x = sway(cloth, goals, np.asarray(travel, float), balls if rows[0]['balls'] else [], told, fps)
+    x = sway(cloth, goals, np.asarray(travel, float), balls if rows[0]['balls'] else [], told, fps, law=r.get('law', 1))
     out = []
     for r, at, s in zip(rows, x, root):
         up = r['up'] if r['up'] is not None else np.eye(4)

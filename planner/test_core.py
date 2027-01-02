@@ -2347,6 +2347,17 @@ class RouteTest(unittest.TestCase):
         _, view, _ = build(full + [reward('21:30:00', '+10% к сопротивлению холоду')], plan=plan)
         self.assertEqual(goal(view, 'draught')['urgency'], 'due')
 
+    def test_a_reward_in_percent_reaches_the_model_once(self):
+        """«25% повышение скорости регенерации маны» суммой статов не сложить: цель, которую отметил игрок, отдаёт модели строку награды (gainedRows) —
+        свойство игры и число; строку, что написал лог, модель читает из него самого."""
+        goal = {'id': 'draught', 'title': 'Вытяжка: 25% повышение скорости регенерации маны', 'need': 'grelwood', 'reward': 'mana_regeneration_rate_+%',
+                'gift': {'keys': ['mana_regeneration_rate_+%'], 'text': '25% повышение скорости регенерации маны'}}
+        plan = dict(PLAN, goals=PLAN['goals'] + [goal])
+        rows = lambda lines, *marks: build(RUN_LINES + lines, marks, plan=plan)[1]['gainedRows']       # noqa: E731
+        self.assertEqual(rows([]), [])
+        self.assertEqual(rows([], ('draught', 2)), [{'type': 'reward', 'keys': ['mana_regeneration_rate_+%'], 'text': '25% повышение скорости регенерации маны'}])
+        self.assertEqual(rows([reward('21:30:00', '25% повышение скорости регенерации маны')]), [])
+
     def test_reward_is_recognised_in_any_client_language(self):
         # Награда в плане — код свойства игры; строку лога английского клиента он узнаёт так же, как русскую
         en = logtext.LogText({'msg': {'ReceivedStatBonusWithName': '{0} has received {1}.'},

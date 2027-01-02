@@ -42,7 +42,7 @@ PITCH = float(argv[7])
 CAMERA = json.loads(Path(argv[8]).read_text(encoding='utf-8'))
 OPTS = set(argv[9].split(',')) if argv[9] != '-' else set()
 CHECK = len(argv) > 10 and argv[10] == 'check'
-YAW = 200.0
+YAW = float(CAMERA.get('yaw', 200.0))       # поворот камеры связки (boss_clips.yaw_of)
 HALF = math.tan(math.atan(18.0 / 50.0))          # полуширина кадра на единицу глубины (объектив 50 мм, кадр 36 мм)
 CHECK_SIDE = 160
 
@@ -53,11 +53,66 @@ cutout = list(d['cutout'])
 PULSE = d['pulse']
 FPS = float(d['fps'])
 ROOT = d['root']
+EYE = d['eye'] if 'eye' in d.files else ROOT             # путь камеры: вплотную за телом или с запаздыванием (boss_clips.lagged)
+CLIMB = d['climb'] if 'climb' in d.files else None      # подъём камеры за взлетевшим телом (boss_clips.climb_of)
 TV, TA, TF, TV_OFF, TF_OFF = d['tv'], d['ta'], d['tf'], d['tv_off'], d['tf_off']
 CUT = 'cut' in d.files and bool(d['cut'])
 LOOK = [int(x) for x in d['look']] if 'look' in d.files else [0, len(frames) // 2]
 TRAIL_COLOR = [float(x) for x in d['tcol']] if 'tcol' in d.files else (0.86, 0.82, 0.74)
 PULSE_NODES = []
+RIM = 3.0                                       # сила света сзади (только у тел с материалами, coat)
+COATS = json.loads(str(d['coat'])) if 'coat' in d.files else []      # материалы тела: металл, блеск, рельеф, порог (boss_coat.py)
+
+
+def coat_on(nt, bsdf, tn, own):
+    """Материал тела из boss_coat.dress: шероховатость и металл, рельеф, порог прозрачности, блик волос своего цвета."""
+    def picture(name, raw=True):
+        n = nt.nodes.new('ShaderNodeTexImage')
+        n.image = bpy.data.images.load(str(folder / name))
+        n.image.alpha_mode = 'NONE'
+        if raw:
+            n.image.colorspace_settings.name = 'Non-Color'
+        return n
+    if 'edge' in own:                       # как в игре: точка плотнее порога — сплошная, реже — её нет
+        cut = nt.nodes.new('ShaderNodeMath')
+        cut.operation = 'GREATER_THAN'
+        nt.links.new(tn.outputs['Alpha'], cut.inputs[0])
+        cut.inputs[1].default_value = own['edge']
+        nt.links.new(cut.outputs[0], bsdf.inputs['Alpha'])
+    if 'rm' in own:
+        two = nt.nodes.new('ShaderNodeSeparateColor')
+        nt.links.new(picture(own['rm']).outputs['Color'], two.inputs['Color'])
+        nt.links.new(two.outputs['Red'], bsdf.inputs['Roughness'])
+        nt.links.new(two.outputs['Green'], bsdf.inputs['Metallic'])
+    bump = None
+    if 'normal' in own:
+        bump = nt.nodes.new('ShaderNodeNormalMap')
+        bump.uv_map = 'UV'
+        nt.links.new(picture(own['normal']).outputs['Color'], bump.inputs['Color'])
+        nt.links.new(bump.outputs['Normal'], bsdf.inputs['Normal'])
+    if 'spec' in own:
+        out = next(n for n in nt.nodes if n.type == 'OUTPUT_MATERIAL')
+        shine = nt.nodes.new('ShaderNodeBsdfAnisotropic')
+        nt.links.new(picture(own['spec'], False).outputs['Color'], shine.inputs['Color'])
+        nt.links.new(two.outputs['Red'], shine.inputs['Roughness'])
+        shine.inputs['Anisotropy'].default_value = 0.6
+        if bump:
+            nt.links.new(bump.outputs['Normal'], shine.inputs['Normal'])
+        both = nt.nodes.new('ShaderNodeAddShader')
+        nt.links.new(bsdf.outputs[0], both.inputs[0])
+        nt.links.new(shine.outputs[0], both.inputs[1])
+        holes = nt.nodes.new('ShaderNodeMixShader')
+        clear = nt.nodes.new('ShaderNodeBsdfTransparent')
+        if 'edge' in own:
+            nt.links.new(cut.outputs[0], holes.inputs['Fac'])
+            bsdf.inputs['Alpha'].default_value = 1.0
+            for link in list(bsdf.inputs['Alpha'].links):
+                nt.links.remove(link)
+        else:
+            holes.inputs['Fac'].default_value = 1.0
+        nt.links.new(clear.outputs[0], holes.inputs[1])
+        nt.links.new(both.outputs[0], holes.inputs[2])
+        nt.links.new(holes.outputs[0], out.inputs['Surface'])
 
 
 def cut_at_floor(nt):
@@ -109,6 +164,8 @@ for i, name in enumerate(textures):
     else:
         img.alpha_mode = 'NONE'
     bsdf.inputs['Roughness'].default_value = 0.8
+    if COATS:
+        coat_on(nt, bsdf, tn, COATS[i])
     if PULSE.size:
         # метка «нельзя заблокировать»: красное свечение по краям силуэта (френель), разовое, 1 с — как skin_pulse игры
         out = next(n for n in nt.nodes if n.type == 'OUTPUT_MATERIAL')
@@ -140,7 +197,7 @@ for i, name in enumerate(textures):
         em.inputs['Color'].default_value = (1.0, 0.03, 0.02, 1.0)
         nt.links.new(mul.outputs[0], em.inputs['Strength'])
         add = nt.nodes.new('ShaderNodeAddShader')
-        nt.links.new(bsdf.outputs[0], add.inputs[0])
+        nt.links.new(out.inputs['Surface'].links[0].from_socket, add.inputs[0])
         nt.links.new(em.outputs[0], add.inputs[1])
         nt.links.new(add.outputs[0], out.inputs['Surface'])
         PULSE_NODES.append((pw, mul))
@@ -161,6 +218,9 @@ gob = bpy.data.objects.new('ground', ground)
 gob.location = (float(centre.x), float(centre.y), 0.0)
 if CUT:                                 # босс стоит в земле у края кадра, вперёд бьёт дальше: пятно — между ним и целью
     gob.location = (float(centre.x) / 2, float(centre.y) / 2, 0.0)
+OVAL = None if CUT else CAMERA.get('spot')      # босс бьёт далеко вперёд и под круглым пятном стоял бы в темноте (boss_clips.light_spot)
+if OVAL:
+    gob.location = (float(OVAL['at'][0]), float(OVAL['at'][1]), 0.0)
 FLOOR_FADE = None
 gob.is_shadow_catcher = 'floor' not in OPTS
 bpy.context.scene.collection.objects.link(gob)
@@ -196,6 +256,11 @@ if 'floor' in OPTS:
     FADE = 0.85 * HALF * dist
     mp2.inputs['Scale'].default_value = (1.0 / FADE, 1.0 / FADE, 1.0)
     FLOOR_FADE = (mp2, FADE)
+    if OVAL:
+        mp2.vector_type = 'TEXTURE'     # сдвиг, поворот и полуоси самого пятна, а не точек пола
+        mp2.inputs['Scale'].default_value = (float(OVAL['long']), FADE, 1.0)
+        mp2.inputs['Rotation'].default_value = (0.0, 0.0, float(OVAL['turn']))
+        FLOOR_FADE = (mp2, -1.0)
     fnt.links.new(mp2.outputs['Vector'], gr.inputs['Vector'])
     fnt.links.new(gr.outputs['Fac'], fb.inputs['Alpha'])
     ground.materials.append(fm)
@@ -220,6 +285,29 @@ world.use_nodes = True
 world.node_tree.nodes['Background'].inputs['Color'].default_value = (0.35, 0.35, 0.38, 1)
 world.node_tree.nodes['Background'].inputs['Strength'].default_value = 0.8 * light
 scene.world = world
+if COATS:
+    # железу нужно что отражать: в отражениях вместо ровного серого — тёмный низ и свет сверху; на саму окраску тел это не влияет
+    wnt = world.node_tree
+    was = wnt.nodes['Background']
+    way = wnt.nodes.new('ShaderNodeTexCoord')
+    up = wnt.nodes.new('ShaderNodeSeparateXYZ')
+    wnt.links.new(way.outputs['Generated'], up.inputs['Vector'])
+    ramp = wnt.nodes.new('ShaderNodeValToRGB')
+    span = wnt.nodes.new('ShaderNodeMapRange')
+    wnt.links.new(up.outputs['Z'], span.inputs['Value'])
+    span.inputs['From Min'].default_value, span.inputs['From Max'].default_value = -1.0, 1.0
+    wnt.links.new(span.outputs['Result'], ramp.inputs['Fac'])
+    ramp.color_ramp.elements[0].position, ramp.color_ramp.elements[0].color = 0.45, (0.02, 0.02, 0.025, 1)
+    ramp.color_ramp.elements[1].position, ramp.color_ramp.elements[1].color = 0.95, (0.9, 0.92, 1.0, 1)
+    seen = wnt.nodes.new('ShaderNodeBackground')
+    wnt.links.new(ramp.outputs['Color'], seen.inputs['Color'])
+    seen.inputs['Strength'].default_value = 0.8 * light
+    ray = wnt.nodes.new('ShaderNodeLightPath')
+    pick = wnt.nodes.new('ShaderNodeMixShader')
+    wnt.links.new(ray.outputs['Is Glossy Ray'], pick.inputs['Fac'])
+    wnt.links.new(was.outputs[0], pick.inputs[1])
+    wnt.links.new(seen.outputs[0], pick.inputs[2])
+    wnt.links.new(pick.outputs[0], next(n for n in wnt.nodes if n.type == 'OUTPUT_WORLD').inputs['Surface'])
 
 sun = bpy.data.lights.new('sun', 'SUN')
 sun.energy = 4.0 * light
@@ -237,6 +325,16 @@ co.location = centre + Vector((math.sin(a) * math.cos(p), -math.cos(a) * math.co
 CAM0 = co.location.copy()
 co.rotation_euler = (centre - co.location).to_track_quat('-Z', 'Y').to_euler()
 so.rotation_euler = (math.radians(45), 0, a + math.radians(30))
+if COATS:
+    # свет сзади-сверху очерчивает тёмную шерсть и железо на тёмном полу; светит только телу — пол тот же, что у всех боссов
+    back = bpy.data.lights.new('rim', 'SUN')
+    back.energy, back.color, back.angle = RIM * light, (0.80, 0.90, 1.0), math.radians(12)
+    bo = bpy.data.objects.new('rim', back)
+    scene.collection.objects.link(bo)
+    bo.rotation_euler = (math.radians(62), 0, a + math.radians(155))
+    only = bpy.data.collections.new('body')
+    only.objects.link(ob)
+    bo.light_linking.receiver_collection = only
 
 out_dir.mkdir(parents=True, exist_ok=True)
 trail_ob = None
@@ -299,10 +397,12 @@ def pose(i):
     me.vertices.foreach_set('co', frames[i].astype(np.float32).ravel())
     me.update()
     if 'follow' in OPTS:
-        co.location = CAM0 + Vector(ROOT[i].astype(np.float64).tolist())     # камера едет за боссом: пол бежит
+        co.location = CAM0 + Vector(EYE[i].astype(np.float64).tolist())     # камера едет за боссом: пол бежит
+        if CLIMB is not None:
+            co.location.z += float(CLIMB[i])
         if FLOOR_FADE is not None:
             fm2, fr = FLOOR_FADE
-            fm2.inputs['Location'].default_value = (-float(ROOT[i][0]) / fr, -float(ROOT[i][1]) / fr, 0.0)
+            fm2.inputs['Location'].default_value = (-float(EYE[i][0]) / fr, -float(EYE[i][1]) / fr, 0.0)
     if trail_ob is not None:
         trail_frame(i)
     if PULSE_NODES:

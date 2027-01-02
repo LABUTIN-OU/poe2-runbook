@@ -87,6 +87,21 @@ def gem_index(gems):
     return exact, prefix
 
 
+def chosen(gem, name):
+    """Монстр, которого игрок выбрал для камня: «Companion: {0}» и «Companion: Plague Harvester» -> Plague Harvester; не выбрал — ''. Камень
+    без выбора — None."""
+    head, hole, _rest = ((gem or {}).get('name') or '').partition('{0}')
+    return None if not hole else name[len(head):].strip() if name.startswith(head) else ''
+
+
+def summons(goal, gem):
+    """Сколько приспешников у умения, где каждый занимает свою цену: сколько назвал автор плана (minions), иначе — как ставит игра; у
+    остальных — один вызов (limits.Prep.count — то же правило для духа)."""
+    res = (gem or {}).get('reserve') or {}
+    own = (goal or {}).get('minions') if 'MultipleReservation' in (res.get('types') or ()) else None
+    return own if core.is_int(own) and own >= 1 else res.get('count') or 1
+
+
 def gem_key(index, name, prefer=None):
     """Ключ камня по английскому названию (у одноимённых — тот, в чьём ключе есть prefer, иначе первый)."""
     exact, prefix = index
@@ -108,14 +123,19 @@ def item_stats(cat, item, own=False):
     if not item:
         return out, lost
     by_id, layers, nums = itemstats.stat_index(cat), itemstats.layer_index(cat), itemstats.whose(cat, item)
+    opens = (item.get('around') or {}).get('opens') or {}
 
     def line(shape, text, values, allowed=None):
+        for sid, v in opens.get(text) or ():        # родство: бонусы, что открыли надетые предметы (affinity)
+            out[sid] = out.get(sid, 0) + v
+        if text in opens:
+            return
         got = itemstats.read_line(cat, item.get('lang'), shape, values, allowed, by_id, layers=layers, **nums)
         if got is None:
             lost.append(text)
             return
         # строка утерянного самоцвета — столько раз, сколько узлов у него в радиусе (itemstats.in_radius)
-        key, values = itemstats.in_radius(item, got[0], got[1]) or ('', ())
+        key, values = itemstats.in_radius(cat, item, got[0], got[1]) or ('', ())
         for sid, v in zip(key.split(), values):
             if (sid.startswith('local_') and not own) or v is None:
                 continue
@@ -126,6 +146,9 @@ def item_stats(cat, item, own=False):
         allowed = set(fam['lines']) if fam and fam.get('lines') else None
         for shape, text, values in zip(m.get('shapes') or (), m.get('lines') or (), m.get('values') or ()):
             line(shape, text, values, allowed)
+    # сколько самоцвет в гнезде прибавляет самим узлам вокруг него сверх посчитанного у героя (jewelradius.seated)
+    for sid, v in (item.get('around') or {}).get('nodes') or ():
+        out[sid] = out.get(sid, 0) + v
     return out, lost
 
 
@@ -228,6 +251,8 @@ def _skill_rows(view):
             continue
         have = (r.get('base') or {}).get('have')
         if not have:
+            if r.get('had'):        # выключено надетым предметом: сейчас его урон — ноль, а без предмета — нет
+                out.append((r['had']['have'], r['had']['supports'], r['had']['level']))
             continue
         sups, level = [], None
         for p in r.get('parts') or []:
@@ -243,9 +268,11 @@ def _skill_rows(view):
     return out
 
 
-def skills_of(cat, gems, view, plan, asc_nodes, hero_level, gear):
+def skills_of(cat, gems, view, plan, asc_nodes, hero_level, gear, planned=None):
     """Умения героя для herodamage.hero_sources: ([{gem, level, supports, count, title, how, levels}], unknown).
-    levels — из чего уровень: own (камень, предмет или уровень героя), items (строки вещей), how — откуда own."""
+    levels — из чего уровень: own (камень, предмет или уровень героя), items (строки вещей), how — откуда own; planned(цель) —
+    уровень камня по плану: им идёт камень, чей уровень игрок не отметил (levels.plan). У камня, чьего монстра выбирает игрок, —
+    ещё и monster (chosen)."""
     index = gem_index(gems)
     goals = {g.get('id'): g for g in (plan or {}).get('goals') or [] if isinstance(g, dict)}
     grants = (plan or {}).get('ascGrants') or {}
@@ -264,6 +291,11 @@ def skills_of(cat, gems, view, plan, asc_nodes, hero_level, gear):
             unknown.append({'what': title, 'why': 'уровень камня не отмечен', 'low': lo, 'high': hi})
         row = {'gem': key, 'title': title, 'how': how, 'supports': sups, 'count': count, 'goal': goal,
                'levels': {'own': own, 'items': bonus, 'used': used}}
+        whom = chosen(gem, english(title))
+        if whom is not None:
+            row['monster'] = whom
+        if own is None and planned and goals.get(goal):
+            row['levels']['plan'] = planned(goals[goal])
         if how == 'item' and bonus:
             # «+N к уровню …» вещей на умение самого предмета: в окнах игры подтверждено у Восхождения (Келари) и у камня
             # (снайпер), у умения предмета — нет; в ширину диапазона
@@ -297,20 +329,24 @@ def skills_of(cat, gems, view, plan, asc_nodes, hero_level, gear):
         if not key:
             unknown.append({'what': have.get('title'), 'why': 'камня в каталоге нет — урон не в счёте'})
             continue
-        add(key, have.get('title'), own, how, sups, goal=have.get('id'))
+        add(key, have.get('title'), own, how, sups, summons(goal, gems.get(key)), goal=have.get('id'))
+    # умения не из плана: поддержки — что вставил игрок (run.sockets)
+    extra = [(gem_key(index, english(x.get('title'))), x, [k for k in (gem_key(index, english(s)) for s in x.get('supports') or ()) if k])
+             for x in (view or {}).get('itemSkills') or []]
+    put = {key: sups for key, _x, sups in extra if sups}
     # умения взятых узлов Восхождения, которых нет среди целей плана (приказ «Обман Келари»): уровень — по герою
     for nid in asc_nodes or ():
         g = grants.get(nid) or {}
         key = gem_key(index, g.get('skill') or '')
         if key and key not in seen:
-            add(key, g.get('title') or g.get('skill'), asc_level(cat, hero_level), 'ascendancy', [])
+            add(key, g.get('title') or g.get('skill'), asc_level(cat, hero_level), 'ascendancy', put.get(key, []))
     # умения надетых вещей не из плана (itemSkills): уровень — от предмета; поддержки — что вставил игрок (run.sockets)
     for x in (view or {}).get('itemSkills') or []:
         key = gem_key(index, english(x.get('title')))
         if not key or key in seen:
             continue
         sups = [k for k in (gem_key(index, english(s)) for s in x.get('supports') or ()) if k]
-        add(key, x.get('title'), x.get('level'), 'item', sups)
+        add(key, x.get('title'), x.get('level'), 'item', sups, summons(None, gems.get(key)))
     return out, unknown
 
 
@@ -321,6 +357,26 @@ def spent(cat, gems, view, plan, nodes):
         return set()
     rows, _unknown = skills_of(cat, gems, view, plan, nodes, None, {})
     return {sid for s in rows for key in [s['gem']] + s['supports'] for sid in (gems.get(key) or {}).get('spends') or ()}
+
+
+def companion(cat, gems, view, plan, nodes):
+    """Есть ли у героя компаньон: среди его умений одно держит его при герое (CreatesCompanion в reserve камня: «Компаньон: {0}», «Стая
+    волков»)."""
+    keeps = {key for key, g in (gems or {}).items() if 'CreatesCompanion' in ((g.get('reserve') or {}).get('types') or ())}
+    return bool(keeps) and any(s['gem'] in keeps for s in skills_of(cat, gems, view, plan, nodes, None, {})[0])
+
+
+def stages(cat, gems, view, plan, nodes):
+    """Ступени защиты, которые копят постоянные умения героя (itemstats.STAGES: «Танцующий с ветром»): [(стат, на сколько процентов «больше»
+    за ступень, сколько ступеней, за сколько секунд ступень)]. Уровень камня не отмечен — счёт по первому."""
+    known = itemstats.stages(cat)
+    keeps = {key for key, g in (gems or {}).items() if known.keys() & set(g.get('skills') or ())}
+    out = []
+    for s in skills_of(cat, gems, view, plan, nodes, None, {})[0] if keeps else ():
+        for skill in gems[s['gem']].get('skills') or () if s['gem'] in keeps else ():
+            for sid, pct, most, every in known.get(skill) or ():
+                out.append((sid, pct, most, every[max([n for n in every if n <= (s['level'] or 1)], default=min(every))]))
+    return out
 
 
 def life_held(cat, gems, view, plan, nodes, tree_values=None):
@@ -354,11 +410,11 @@ def persistent_types(gems, skills):
     return len({s['gem'] for s in skills if {'minion', 'persistent'} <= set((gems.get(s['gem']) or {}).get('tags') or ())})
 
 
-def hero_input(cat, gems, view, plan, events, worn, tree_values, anoint=()):
+def hero_input(cat, gems, view, plan, events, worn, tree_values, anoint=(), planned=None):
     """Вход счёта урона: {skills, mods, context, unknown, gear, nodes, heroLevel} — и строки предметов по местам (rows) с
     узлами, что меняют доли их бонусов (boosts): по ним invest меряет замену предмета. view — состояние «Игры» (core.derive),
     plan — план героя (ascGrants, цели), events — события лога забега, worn — надетое (run.worn), tree_values —
-    treevalues.json, anoint — узлы зачарования амулета."""
+    treevalues.json, anoint — узлы зачарования амулета, planned — уровень камня по плану (skills_of)."""
     import wearcheck
     main, asc = wearcheck.taken(events or [])
     nodes = list(main) + list(asc) + [n for n in anoint or () if n and n not in main]
@@ -372,10 +428,10 @@ def hero_input(cat, gems, view, plan, events, worn, tree_values, anoint=()):
     for sid, v in gear.items():
         mods[sid] = mods.get(sid, 0) + v
     hero_level = ((view or {}).get('hero') or {}).get('level')
-    skills, unknown = skills_of(cat, gems, view, plan, asc, hero_level, gear)
+    skills, unknown = skills_of(cat, gems, view, plan, asc, hero_level, gear, planned)
     unknown += [{'what': x['slot'], 'why': 'строку вещи «%s» каталог не знает — не в счёте' % x['text']} for x in lost]
-    unknown.append({'what': 'сколько приспешников у призыва', 'why': 'игрок выбирает в окне умений; программа не знает — '
-                                                                     'взят 1'})
+    unknown.append({'what': 'сколько приспешников у призыва', 'why': 'игрок выбирает в окне умений; взято число плана, а без него — '
+                                                                     'как ставит игра'})
     # самоцветы во взятых гнёздах — в надетом (server._worn_counted): их строки в счёте, как у вещей
     unknown.append({'what': 'качество камней', 'why': 'программа их не знает — не в счёте'})
     context = {'persistentTypes': persistent_types(gems, skills),

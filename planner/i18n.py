@@ -206,6 +206,20 @@ def _node_line(value, nid, at, count, en):
     return self
 
 
+class GameLine(str):
+    """Строка игры без числа, которая помнит себя на языках клиента (said: {язык: строка}): «Не может использовать атаки снарядами». Язык
+    без своей строки — английская."""
+    __slots__ = ('said',)
+
+    def __new__(cls, said):
+        self = str.__new__(cls, said.get(SOURCE) or said.get('en') or '')
+        self.said = said
+        return self
+
+    def __reduce__(self):
+        return (GameLine, (self.said,))
+
+
 def find_node_line(en, nid=None):
     """Строка узла (NodeLine) по её английскому тексту: узла nid, если она у него есть, а нет — первого узла, у которого она есть
     (правило таблицы статов называет строку без узла: «Maximum Life is 1»). Ни у одного узла такой строки нет — текст как дан."""
@@ -663,6 +677,8 @@ def to(x, lang, names=None):
         return names.item(x) if names is not None else x.en
     if isinstance(x, Thing):
         return names.thing(x) if names is not None else str.__str__(x)
+    if isinstance(x, GameLine):
+        return x.said.get(lang) or x.said.get('en') or str.__str__(x)
     if isinstance(x, NodeLine):
         # строка узла — строкой игры языка страницы по id узла и её месту; нет такой — английская
         return (node_line_in(lang, x.nid, x.at, x.count) if lang != 'en' else None) or x.en
@@ -736,7 +752,7 @@ def render(obj, lang, names=None, plain=False):
         return obj
 
     def walk(x, key=None):
-        if isinstance(x, (Text, Thing, NodeName, ItemName, NodeLine, PropName, StatValue, Bound)):
+        if isinstance(x, (Text, Thing, NodeName, ItemName, NodeLine, GameLine, PropName, StatValue, Bound)):
             # текст программы, название и строка узла по его id — на языке страницы и в ответе редактору, под любым ключом
             return to(x, lang, names)
         if isinstance(x, Raw):
@@ -762,6 +778,7 @@ def render(obj, lang, names=None, plain=False):
 # «Русское (English)»: в скобках латиница без кириллицы. Перед парой — начало строки или один из разделителей.
 _PAIR = re.compile(r' \(([^()]*)\)')
 _LATIN = re.compile('[A-Za-z]')
+_PLACE = re.compile(r'([^()]*[А-Яа-яЁё][^()]*) \(([^()А-Яа-яЁё]+)\)')      # «Кладка (Hatchery)» — вся строка
 _EDGE = re.compile(r': | → | · | — |(?<=\)), |; ')
 _SPLIT = re.compile(r'(: | → | · | — )')
 # Имена перед парой, которые английскими оставил и русский клиент: «Greatwolf's Bane, Кратер (Crater)», «Blazing Glare / Кратер
@@ -894,6 +911,12 @@ class Names:
         self.marks, self.both = {}, frozenset()
         if lang != 'en' and cat:
             self.marks, self.both = gamedata.map_marks(cat, lang, pack)
+        # Место, которое игра отмечает только на миникарте («Кладка (Hatchery)»): имени его в каталоге нет, и оно стоит парой среди слов
+        # плана файла языка. Такая пара — та же метка: и внутри строки, и в редакторе (game_names).
+        for key, shown in (tab.get('plan') or {}).items() if lang != 'en' else ():
+            place = _PLACE.fullmatch(key)
+            if place:
+                self.marks.setdefault(place.groups(), shown.removesuffix(' (%s)' % place.group(2)))
         # Уникальный предмет — именем этого языка, как база. Английское слово, которое носит и другая вещь игры («Briarpatch» — и
         # предмет, и умение), — отдельно: {(русское имя предмета, English): его имя на этом языке}. По русской половине пары
         # «Терновники (Briarpatch)» — предмет, «Колючие кусты (Briarpatch)» — умение; половина одна на двоих («Быстрина (Riptide)») —
@@ -930,6 +953,10 @@ class Names:
                 loc = there.get(en)
                 if ru == en and '[' not in en and isinstance(loc, str) and loc not in ('', en):
                     self.bare.setdefault(en, '%s (%s)' % (loc, en))
+        # Метка карты мира — тоже («Gnawing Alcove: Алый амулет»): русский клиент оставил её английской, а карта этого языка — нет
+        for (ru, en), loc in self.marks.items():
+            if ru == en and loc != en and (ru, en) not in self.both:
+                self.bare.setdefault(en, '%s (%s)' % (loc, en))
         # союзы этого языка между названиями перечня: русские к этому месту переведены (_pairs)
         self.unions = re.compile('( (?:%s) )' % '|'.join(re.escape(self.texts.get(w, w)) for w in ('и', 'или', 'вместо')))
         # Классы предметов: слово клиента («Сапоги») и название из таблицы классов игры («Обувь») -> по-английски
@@ -1228,7 +1255,8 @@ class Names:
             if ', ' not in en:
                 start = _BEFORE.match(s, start, m.start()).end()
             opens = _OPENS.match(s, start, m.start())
-            start = opens.end() if opens else start
+            if opens:                      # закрытая ещё до скобки кавычка — часть самого названия: ««Любезная Марлена» (The Fair Marylene)»
+                start = opens.end() - (s[m.start() - 1] in '»”')
             ru = s[start:m.start()]
             if ru != en and (not CYR.search(ru) or ru != ru.strip()):
                 continue

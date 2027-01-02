@@ -1,0 +1,536 @@
+{
+ "format": 1,
+ "game": "1.0.1.2.2",
+ "bundle": "baronphase2",
+ "pages": [
+  "count-geonor",
+  "count-geonor-map"
+ ],
+ "accepted": {
+  "date": "2026-12-31",
+  "game": "1.0.1.2.2"
+ },
+ "frame": {
+  "side": 480,
+  "bg": "#1b1e21",
+  "glow": {
+   "rgb": [
+    127,
+    178,
+    255
+   ],
+   "alpha": 0.07,
+   "to": 0.8
+  }
+ },
+ "files": {
+  "av1": "{file}.av1.mp4",
+  "h264": "{file}.h264.mp4"
+ },
+ "stances": [
+  {
+   "key": "phase-1",
+   "names": {
+    "ru": "Граф",
+    "en": "Count",
+    "de": "Graf",
+    "es": "Conde",
+    "fr": "Comte",
+    "pt": "Conde",
+    "ja": "伯爵",
+    "ko": "백작",
+    "th": "เคานต์",
+    "tr": "Kont"
+   },
+   "phase": 0
+  },
+  {
+   "key": "phase-2",
+   "names": {
+    "ru": "Граф в облике волка",
+    "en": "Count in Wolf Form",
+    "de": "Graf in Wolfsgestalt",
+    "es": "Conde en forma de lobo",
+    "fr": "Comte en forme de loup",
+    "pt": "Conde em Forma de Lobo",
+    "ja": "狼形態の伯爵",
+    "ko": "늑대 형상의 백작",
+    "th": "เคานต์ในร่างหมาป่า",
+    "tr": "Kurt Biçimindeki Kont"
+   },
+   "phase": 1
+  },
+  {
+   "key": "phase-3",
+   "names": {
+    "ru": "Порочный волк",
+    "en": "Putrid Wolf",
+    "de": "Verderbter Wolf",
+    "es": "Lobo pútrido",
+    "fr": "Loup putride",
+    "pt": "Lobo Pútrido",
+    "ja": "堕落した狼",
+    "ko": "악취 나는 늑대",
+    "th": "หมาป่าสาบสาง",
+    "tr": "Kokuşmuş Kurt"
+   },
+   "phase": 2
+  }
+ ],
+ "hits": {
+  "blood-tele-slam": {
+   "loops": [
+    {
+     "stance": "phase-3",
+     "file": "pfar-blood_teleport_slam_01-rest",
+     "len": 4.767,
+     "hits": [
+      2.54
+     ]
+    }
+   ]
+  },
+  "charge-cleave": {
+   "loops": [
+    {
+     "stance": "phase-1",
+     "file": "round-charge_end_slash_02",
+     "len": 1.233,
+     "hits": [
+      0.529
+     ]
+    }
+   ]
+  },
+  "cold-breath": {
+   "loops": [
+    {
+     "stance": "phase-3",
+     "file": "pbreath-breath_full_01-rest-rest",
+     "len": 5.0,
+     "hits": [
+      0.866
+     ]
+    }
+   ]
+  },
+  "corrupt-wolf-moonbeam-red": {
+   "loops": [
+    {
+     "stance": "phase-1",
+     "file": "beams-beams-rest",
+     "len": 3.233,
+     "hits": []
+    }
+   ]
+  },
+  "endgame-basic": {
+   "loops": [
+    {
+     "stance": "phase-1",
+     "file": "main-attack_01",
+     "len": 1.267,
+     "hits": [
+      0.483
+     ]
+    },
+    {
+     "stance": "phase-1",
+     "file": "main-attack_02",
+     "len": 1.267,
+     "hits": [
+      0.433,
+      0.773
+     ]
+    },
+    {
+     "stance": "phase-1",
+     "file": "main-combo_01",
+     "len": 2.867,
+     "hits": [
+      0.431,
+      1.018,
+      1.603,
+      2.231
+     ]
+    },
+    {
+     "stance": "phase-1",
+     "file": "main-combo_02",
+     "len": 2.433,
+     "hits": [
+      0.426,
+      0.903,
+      1.456
+     ]
+    }
+   ]
+  },
+  "epic-thrust": {
+   "loops": [
+    {
+     "stance": "phase-1",
+     "file": "stab-ice_stab_01",
+     "len": 2.8,
+     "hits": [
+      1.384
+     ]
+    }
+   ]
+  },
+  "fog-dash": {
+   "loops": [
+    {
+     "stance": "phase-3",
+     "file": "clone-jump_from_fog_02",
+     "len": 1.333,
+     "hits": []
+    }
+   ]
+  },
+  "frontal-charge-cleave": {
+   "loops": [
+    {
+     "stance": "phase-1",
+     "file": "main-charge_end_slash_01",
+     "len": 1.433,
+     "hits": [
+      0.454
+     ]
+    }
+   ]
+  },
+  "hand": {
+   "loops": [
+    {
+     "stance": "phase-3",
+     "file": "putrid-attack_01",
+     "len": 1.0,
+     "hits": [
+      0.451
+     ]
+    }
+   ]
+  },
+  "howl-charge-out": {
+   "loops": [
+    {
+     "stance": "phase-3",
+     "file": "putrid-howl-run_01",
+     "len": 6.867,
+     "hits": []
+    }
+   ]
+  },
+  "ice-breath": {
+   "loops": [
+    {
+     "stance": "phase-3",
+     "file": "pbreath-breath_full_01-rest-rest",
+     "len": 5.0,
+     "hits": [
+      1.0,
+      1.165,
+      1.33,
+      1.495,
+      1.66,
+      1.825,
+      1.99,
+      2.155
+     ]
+    }
+   ]
+  },
+  "icicles": {
+   "loops": [
+    {
+     "stance": "phase-3",
+     "file": "pfar-pepperoni_slam_01-rest-rest",
+     "len": 8.7,
+     "hits": [
+      6.431
+     ]
+    }
+   ]
+  },
+  "impale": {
+   "loops": [
+    {
+     "stance": "phase-1",
+     "file": "main-charge_start_01-charge_loop_01-charge_end_01",
+     "len": 2.6,
+     "hits": []
+    }
+   ]
+  },
+  "impaling-sword": {
+   "loops": [
+    {
+     "stance": "phase-1",
+     "file": "sword-transform_to_wolf_01-transform_from_wolf_01",
+     "len": 5.433,
+     "hits": [
+      4.233
+     ]
+    }
+   ]
+  },
+  "jump": {
+   "loops": [
+    {
+     "stance": "phase-3",
+     "file": "pleap-attack_jump_01",
+     "len": 2.233,
+     "hits": [
+      1.499
+     ]
+    }
+   ]
+  },
+  "lacerate-slam": {
+   "loops": [
+    {
+     "stance": "phase-1",
+     "file": "far-ice_lacerate_01",
+     "len": 5.133,
+     "hits": [
+      1.26,
+      1.646,
+      3.604
+     ]
+    }
+   ]
+  },
+  "melee-at-animation-speed": {
+   "loops": [
+    {
+     "stance": "phase-1",
+     "file": "main-attack_01",
+     "len": 1.267,
+     "hits": [
+      0.483
+     ]
+    },
+    {
+     "stance": "phase-1",
+     "file": "main-attack_02",
+     "len": 1.267,
+     "hits": [
+      0.433,
+      0.773
+     ]
+    },
+    {
+     "stance": "phase-1",
+     "file": "main-combo_01",
+     "len": 2.867,
+     "hits": [
+      0.431,
+      1.018,
+      1.603,
+      2.231
+     ]
+    },
+    {
+     "stance": "phase-1",
+     "file": "main-combo_02",
+     "len": 2.433,
+     "hits": [
+      0.426,
+      0.903,
+      1.456
+     ]
+    }
+   ]
+  },
+  "moonbeam": {
+   "loops": [
+    {
+     "stance": "phase-3",
+     "file": "pfar-moon_beam_01-rest",
+     "len": 7.867,
+     "hits": [
+      2.366,
+      3.699,
+      5.033,
+      6.37
+     ]
+    }
+   ]
+  },
+  "mouth": {
+   "loops": [
+    {
+     "stance": "phase-3",
+     "file": "putrid-attack_03",
+     "len": 0.9,
+     "hits": [
+      0.305
+     ]
+    },
+    {
+     "stance": "phase-3",
+     "file": "putrid-attack_04",
+     "len": 0.9,
+     "hits": [
+      0.339
+     ]
+    }
+   ]
+  },
+  "slash": {
+   "loops": [
+    {
+     "stance": "phase-3",
+     "file": "pfar-attack_180_01-back",
+     "len": 2.433,
+     "hits": [
+      0.572,
+      1.772
+     ]
+    }
+   ]
+  },
+  "sword": {
+   "loops": [
+    {
+     "stance": "phase-3",
+     "file": "pfar-attack_02",
+     "len": 1.6,
+     "hits": [
+      0.498,
+      0.995
+     ]
+    }
+   ]
+  },
+  "sword-danger-rectangle": {
+   "loops": [
+    {
+     "stance": "phase-1",
+     "file": "sword-transform_to_wolf_01-transform_from_wolf_01",
+     "len": 5.433,
+     "hits": [
+      4.233
+     ]
+    }
+   ]
+  },
+  "sword-explosion": {
+   "loops": [
+    {
+     "stance": "phase-1",
+     "file": "sword-transform_to_wolf_01-transform_from_wolf_01",
+     "len": 5.433,
+     "hits": [
+      3.133
+     ]
+    }
+   ]
+  },
+  "wolf-blood-ball-dash": {
+   "loops": [
+    {
+     "stance": "phase-2",
+     "file": "dash-blood_dash_01-rest",
+     "len": 4.567,
+     "hits": [
+      3.247
+     ]
+    }
+   ]
+  },
+  "wolf-blood-burst": {
+   "loops": [
+    {
+     "stance": "phase-2",
+     "file": "dash-blood_dash_01-rest",
+     "len": 4.567,
+     "hits": [
+      3.247
+     ]
+    }
+   ]
+  },
+  "wolf-blood-tele-slam": {
+   "loops": [
+    {
+     "stance": "phase-2",
+     "file": "blood-blood_teleport_slam_01-rest",
+     "len": 4.067,
+     "hits": [
+      2.5
+     ]
+    }
+   ]
+  },
+  "wolf-dash-danger-rectangle": {
+   "loops": [
+    {
+     "stance": "phase-2",
+     "file": "wolf-leap_attack_01",
+     "len": 1.2,
+     "hits": [
+      0.472
+     ]
+    },
+    {
+     "stance": "phase-2",
+     "file": "wolf-leap_attack_02",
+     "len": 1.2,
+     "hits": [
+      0.472
+     ]
+    }
+   ]
+  },
+  "wolf-leap": {
+   "loops": [
+    {
+     "stance": "phase-2",
+     "file": "wolf-leap_attack_01",
+     "len": 1.2,
+     "hits": []
+    },
+    {
+     "stance": "phase-2",
+     "file": "wolf-leap_attack_02",
+     "len": 1.2,
+     "hits": []
+    },
+    {
+     "stance": "phase-2",
+     "file": "wolf-leap_left_01",
+     "len": 1.0,
+     "hits": []
+    },
+    {
+     "stance": "phase-2",
+     "file": "wolf-leap_right_01",
+     "len": 1.0,
+     "hits": []
+    }
+   ]
+  },
+  "wolf-melee": {
+   "loops": [
+    {
+     "stance": "phase-2",
+     "file": "wolf-attack_01",
+     "len": 1.2,
+     "hits": [
+      0.649
+     ]
+    },
+    {
+     "stance": "phase-2",
+     "file": "wolf-attack_02",
+     "len": 1.2,
+     "hits": [
+      0.649
+     ]
+    }
+   ]
+  }
+ }
+}

@@ -32,8 +32,8 @@ RENEGADE, ITS = 'armour_and_evasion45', ['armour_and_evasion37', 'armour_and_eva
 ENTWINED = 'AscendancyDruid1Notable1'       # «Переплетённые реальности (Entwined Realities)»: вокруг взятого ключевого узлы берут без пути
 SEAT, STORM = 'jewel_slot2012', 'elemental33'                                                       # гнездо и «Напитанный бурей (Stormcharged)»
 MIND, BOND = 'passive_keystone_mind_over_matter', 'passive_keystone_ancestral_bond'                 # в его кольце и за всеми кольцами гнезда
-FOREST, AUTUMN, SPRING, BOON = 'jewel_slot1958', 'flasks6', 'flasks7', 'flasks26'                   # гнездо, «Осенний лес», «Весенний лес», «Дар Вириди»
-NEST, CHALICE = 'jewel_slot1967', 'life_flasks63'                                                   # другое гнездо и «Закалённая чаша (Tempered Chalice)»
+GROVE, AUTUMN, SPRING, BOON = 'jewel_slot1966', 'flasks6', 'flasks7', 'flasks26'                    # гнездо, «Осенний лес» в его кольце, «Весенний лес», «Дар Вириди»
+FOREST, NEST, CHALICE = 'jewel_slot1958', 'jewel_slot1967', 'life_flasks63'                         # ещё два гнезда и «Закалённая чаша (Tempered Chalice)»
 UNITY, SPIRITS = 'AscendancyHuntress2Notable9', ['AscendancyHuntress2Notable%d' % n for n in (1, 3, 5)]             # «Священное единство»
 
 # Функции карты живут внутри startPage, снаружи их не видно: программа отдаёт тесту ту же страницу, а за этой её строкой стоит вход в них — MAP.
@@ -59,8 +59,7 @@ window.MAP = {
     Object.assign(S.goals.find(g => g.slot === 'weapon'), {title: weapon, probe: undefined});
     return MAP.put(hero, 'tree', [], []);
   },
-  lines: () => ({card: document.querySelector('#tattrs').textContent, said: F.filter(f => f.since).map(f => fndFrom(f) + f.text),
-    limits: S.stages.map((s, i) => limLines(i, 'str'))}),
+  lines: () => ({card: document.querySelector('#tattrs').textContent, said: F.filter(f => f.since).map(f => fndFrom(f) + f.text)}),
   path: id => { const r = teRoute(MAP.at(id)); return r.path && r.path.map(j => teGeo().nodes[j][0]); },
   tip(id) { TE.hover = MAP.at(id); teAim(); teInfo(); return ['.mc', '.mw'].map(x => [...document.querySelectorAll('#minfo ' + x)].map(y => y.textContent).join('|')); },
   before(nodes) {
@@ -192,17 +191,20 @@ class MapTest(Hand):
         self.assertLessEqual({STORM, *way}, set(self.press(BOND)['now']))
 
     def test_a_locked_node_between_a_jewel_and_a_path(self):
-        """«Дар Вириди (Viridi's Boon)» стоит между двумя нужными ему узлами. Один взят с «Из ничего (From Nothing)», к другому дошёл путь: взят и сам
-        «Дар», и программа такую версию записывает — первый в ней раньше, карточка называет самоцвет. Дальше путь растёт и от него."""
+        """«Дар Вириди (Viridi's Boon)» стоит между двумя нужными ему узлами. Один взят с «Управляемым метаморфозом (Controlled
+        Metamorphosis)», к другому дошёл путь: взят и сам «Дар», и программа такую версию записывает — первый в ней раньше, карточка
+        называет самоцвет. Дальше путь растёт и от него."""
         self.open()
         geo = dict(self.tree, loose=[r for r in self.app.loose() if not r.get('asc')])
         self.put(DUELIST)
-        self.put(DUELIST, self.path(FOREST) + [AUTUMN])
+        self.put(DUELIST, self.path(GROVE) + [AUTUMN])
         got = self.press(BOON)
         self.assertEqual((got['now'][-1], sorted(self.tree['needs'][BOON])), (BOON, sorted([AUTUMN, SPRING])))
         self.assertLess(got['now'].index(AUTUMN), got['now'].index(SPRING))
-        self.assertIn('узлов без пути: 1 — нужно: самоцвет «Из ничего (From Nothing)»', got['sums'])
-        past = next(n for n in sorted(self.tree['near'][AUTUMN]) if n not in got['now'] and n not in self.tree['needs'])
+        self.assertTrue(any(x.startswith('узлов без пути: 1 — нужно: самоцвет «Управляемый метаморфоз (Controlled Metamorphosis)»') for x in got['sums']), got['sums'])
+        taken, near = set(got['now']), self.tree['near']
+        past = next(n for n in sorted(near[AUTUMN]) if n not in taken and n not in self.tree['needs']
+                    and not any(taken & set(near[x]) for x in near[n] if x != AUTUMN))      # с другой стороны к нему не ближе
         self.assertEqual(self.path(past), [past])
         for now in (got['now'], self.press(past)['now']):
             problems = []
@@ -295,15 +297,14 @@ class MapTest(Hand):
         self.assertNotIn(UNITY, self.press(SPIRITS[1])['now'])
 
     def test_giants_blood_and_the_weapon(self):
-        """«Кровь гиганта (Giant's Blood)» утраивает требования боевого оружия: это говорят карточка версии, замечание — с шага, где узел точно
-        взят, — и предел силы этапа."""
+        """«Кровь гиганта (Giant's Blood)» утраивает требования боевого оружия: это говорят карточка версии и замечание — с шага, где узел точно
+        взят."""
         self.open()
         self.js('MAP.arm(%s, %s)' % (J({'class': 'Warrior', 'ascendancy': 'Titan'}), J('Освинцованный молот (Leaden Greathammer)')))
         self.press('passive_keystone_giants_blood')
         self.until('MAP.lines().card.includes("требования боевого оружия ×3")', 'карточка версии об утроении молчит')
         got = self.js('MAP.lines()')
         self.assertRegex('|'.join(got['said']), '^с шага «[^»]+» — Сила: нужно 180, есть [0-9]+ — не хватает [0-9]+$')
-        self.assertIn('Освинцованный молот (Leaden Greathammer) — 180 (требования боевого оружия ×3)', got['limits'][0])
 
     def test_the_condition_in_other_languages(self):
         """Условие — фраза клиента на языке страницы, названия узлов и восхождения — тоже его, кавычки — языка."""

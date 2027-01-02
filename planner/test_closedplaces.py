@@ -142,7 +142,7 @@ class Window(unittest.TestCase):
         return {k: str(e['item']['name']) for k, e in app.run.worn.items()}
 
     def refused(self, row, line):
-        """Место закрыто: слово строки, причина и проверка надевания — те же, что у рук («НЕ НАДЕТЬ», строка под словом)."""
+        """Место закрыто: слово строки, причина и проверка надевания — те же, что у рук («НЕ НУЖНО», строка под словом)."""
         hand = row.get('hand') or {}
         self.assertEqual((row['answer']['kind'], str(row['answer']['why']), hand.get('state'), str(hand.get('line'))), ('no', line, 'no', line))
         self.assertEqual((row['keep'], row['empty'], row['verdict']), (False, False, 'unknown'))
@@ -177,7 +177,7 @@ class WindowTest(Window):
         self.put(app, RAIN, 'helmet')
         answer, rows = self.ask(app, BODY)
         self.refused(rows['body'], 'место закрывает «Несущий дождь»')
-        self.assertEqual((answer['kind'], answer['why']), ('nowear', None))
+        self.assertEqual((answer['kind'], answer['why']), ('nowear', 'место закрывает «Несущий дождь»'))
         self.assertEqual([i18n.to(rows['body']['hand']['line'], lang).split('«')[0].split('“')[0] for lang in ('ru', 'en')], ['место закрывает ', 'blocked by '])
         # ни кнопка, ни клавиша не надевают
         self.assertFalse(app.wear({'row': 'slot:body:'}))
@@ -185,7 +185,7 @@ class WindowTest(Window):
         self.assertEqual(self.worn(app), {'helmet/': 'Несущий дождь'})
         # «Крафт» в закрытое место ничего не ищет и говорит почему
         done = self.craft(app, 'body')
-        self.assertEqual((str(done['done']['answer']), str(done['done']['why'])), ('Не вкладывать', 'пока: место закрывает «Несущий дождь»'))
+        self.assertEqual((str(done['done']['answer']), str(done['done']['why'])), ('Готово', 'пока: место закрывает «Несущий дождь»'))
         # с обычным шлемом место снова открыто
         self.put(app, HELMET, 'helmet')
         answer, rows = self.ask(app, BODY)
@@ -451,14 +451,14 @@ class NodeTest(Window):
         self.put(app, BELT, 'belt')
         answer, rows = self.ask(app, CHARMS[0])
         self.refused(rows['charms'], NO_CHARMS)
-        self.assertEqual((answer['kind'], answer['why'], list(rows)), ('nowear', None, ['charms']))
+        self.assertEqual((answer['kind'], answer['why'], list(rows)), ('nowear', NO_CHARMS, ['charms']))
         self.assertTrue(i18n.to(rows['charms']['hand']['line'], 'en').startswith('blocked by '))
         self.assertFalse(any(app.wear({'row': 'charm:%s' % n}) for n in ('', 1, 2)) or app.hotkey_wear())
         # без узла тот же оберег встаёт в пустую ячейку пояса
         app = self.app()
         self.put(app, BELT, 'belt')
         answer = self.ask(app, CHARMS[0])[0]
-        self.assertEqual((answer['kind'], str(answer['why']).split(' · ')[0], app.wear({'row': 'charm:1'})), ('keep', 'в пустую ячейку 1', True))
+        self.assertEqual((answer['kind'], str(answer['why']), app.wear({'row': 'charm:1'})), ('keep', 'с 12 уровня героя: в пустую ячейку 1', True))
 
     def test_a_charm_worn_before_the_node(self):
         """Оберег надет, потом взят «Оазис»: цель снова не закрыта, но искать её негде; все ячейки закрыты, запись цела — узел можно вернуть."""
@@ -484,16 +484,16 @@ class NodeTest(Window):
         for text in (MAGIC, BODY, FAMED):
             answer, rows = self.ask(app, text)
             self.refused(rows['body'], NORMAL)
-            self.assertEqual((answer['kind'], answer['why']), ('nowear', None))
+            self.assertEqual((answer['kind'], answer['why']), ('nowear', NORMAL))
             self.assertFalse(app.wear({'row': 'slot:body:'}) or app.hotkey_wear())
         self.assertEqual(i18n.to(rows['body']['hand']['line'], 'en'), 'Can only use a Normal Body Armour')
         # «Крафт» в этом месте ничего не делает и говорит почему
         done = self.craft(app, 'body')['done']
-        self.assertEqual((str(done['answer']), str(done['why'])), ('Не вкладывать', 'пока: ' + NORMAL))
+        self.assertEqual((str(done['answer']), str(done['why'])), ('Готово', 'пока: ' + NORMAL))
         answer, rows = self.ask(app, PLAIN)
         self.assertEqual((answer['kind'], str(answer['why']), app.wear({'row': 'slot:body:'})), ('wear', 'слот пуст', True))
         done = self.craft(app, 'body')['done']
-        self.assertEqual((str(done['answer']), str(done['why'])), ('Готово на сейчас', 'пока: ' + NORMAL))
+        self.assertEqual((str(done['answer']), str(done['why'])), ('Готово', 'пока: ' + NORMAL))
         # другие места узел не трогает, а без него и редкий — как прежде
         self.assertEqual(self.ask(app, HELMET)[0]['kind'], 'wear')
         self.assertEqual([self.ask(self.app(), x)[0]['kind'] for x in (PLAIN, MAGIC, BODY)], ['wear'] * 3)

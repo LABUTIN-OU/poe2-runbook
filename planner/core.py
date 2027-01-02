@@ -19,9 +19,11 @@ import gamedata
 import hands
 import i18n
 import itemstats
+import jewels
 import ladders
 import logtext
 import places
+import seek
 import slotwear
 from i18n import tr
 
@@ -455,9 +457,6 @@ class Run:
         self.worn = {}
         # Статы этих вещей: место -> {стат: число}; считает программа перед сборкой состояния.
         self.gear = {}
-        # Игра хоть раз написала в тексте скопированной вещи «Вы не можете использовать этот предмет»:
-        # значит, клиент эту строку пишет, и её отсутствие — тоже ответ (wearcheck.py).
-        self.told = False
         # Какой атрибут игрок взял в узле «Характеристика» на самом деле, когда это не то, что в плане
         # (или узла в плане нет): узел -> str / dex / int. Игра этого в лог не пишет — называет игрок,
         # на карте дерева (wearcheck.py).
@@ -1248,6 +1247,8 @@ def norm_plan(raw, catalog=None):
         # план, — сюда они идут как записаны, для страницы «Билд».
         'statDefs': [d for d in raw.get('statDefs') if isinstance(d, dict) and d.get('id')]
         if isinstance(raw.get('statDefs'), list) else [],
+        # «Ищем»: свойства, ради которых существуют места (seek.py)
+        'seek': seek.rows(raw),
     }
     problems = []
     # Заметки у цели нет, своей подписи у цели по стату — тоже (решение автора программы 2026-12-19): заметку страница
@@ -1286,6 +1287,14 @@ def norm_plan(raw, catalog=None):
             problems.append(tr('Цель «%s»: min — число, меньше которого стата быть не должно') % g['id'])
         elif stat_table is not None and g['stat'] not in stat_table:
             problems.append(tr('Цель «%s»: стата «%s» нет в таблице статов данных игры') % (g['id'], g['stat']))
+    # «Ищем»: запись о шаге, которого в маршруте нет, или о свойстве, которого не знает игра, программа не прочтёт — об этом говорится
+    known = {s['id'] for s in plan['steps']}
+    for r in plan['seek']:
+        name = seek.called(r['slot'])
+        if r.get('from') is not None and r['from'] not in known:
+            problems.append(tr('«Ищем», %s: шага «%s» в маршруте нет') % (name, r['from']))
+        problems += [tr('«Ищем», %s: свойства «%s» нет в данных игры') % (name, sid) for sid in r['stats'] if stat_table is not None and sid not in stat_table
+                     and not (sid in seek.AIMS and r['slot'] == seek.HERO)]
     # Как цель по стату названа на странице: именем стата из данных игры (слой языка каталога; свой стат билда — как его
     # назвал автор), так её называет и «Проверка». Значение — всегда за числом цели, в виде игры («от +1»: gamedata.stat_title).
     plan['statNames'] = stat_names(catalog, {g.get('stat') for g in plan['goals']})
@@ -1408,7 +1417,11 @@ def norm_plan(raw, catalog=None):
         if g['id'] in goal_ids:
             problems.append(tr('Цель «%s» записана дважды') % g['id'])
         goal_ids.add(g['id'])
-        if g.get('slot') and g['slot'] not in slot_ids:
+        if g.get('slot') == jewels.ID:
+            # самоцвет: среди слотов плана места у него нет, его место — гнездо дерева (place)
+            if not jewels.is_goal(g):
+                problems.append(tr('Цель «%s»: нет слота «%s»') % (g['id'], g.get('place') or g['slot']))
+        elif g.get('slot') and g['slot'] not in slot_ids:
             problems.append(tr('Цель «%s»: нет слота «%s»') % (g['id'], g['slot']))
         # Шаги цели: need — срок, from — с какого шага её ищут; use — с какого шага её вещь носят: до него цель
         # только собирают в запас (у умения и его частей use — шаг умения, его считает skill_steps); until —
@@ -2052,7 +2065,7 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
     только клики самого героя.
     hand_rules — правила рук героя (hands.Rules: таблица каталога и его исключения); без них руки друг друга не знают.
     spirit_price — сколько духа займёт умение, которого у героя ещё нет: (цель, уровень камня) -> число, 0 — не займёт (счёт предела духа
-    шага — limits.Prep.price); без неё — резерв камня по данным игры.
+    шага — limits.Prep.price); у приручённого зверя — доля всего духа словами («27,4%»). Без неё — резерв камня по данным игры.
     """
     ground = ground if callable(ground) else (ground or {})
     steps, goals, slots, filters = plan['steps'], plan['goals'], plan['slots'], plan['filters']
@@ -2060,6 +2073,12 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
     goal_by_id = {g['id']: g for g in goals}
     goal_order = {g['id']: i for i, g in enumerate(goals)}
     slot_name = {s['id']: s.get('name') or s['id'] for s in slots}
+    sockets = {}        # гнездо дерева -> его номер (jewels.numbers): гнёзда плана, следом — взятые героем мимо плана; заполняется, когда события прочитаны
+
+    def spot_name(g):
+        """Место цели-предмета — словом: имя слота, у самоцвета — его гнездо."""
+        return (tr('Гнездо %d') % sockets[g['place']] if g.get('place') in sockets else tr('самоцвет##место') if g['slot'] == jewels.ID
+                else slot_name.get(g['slot'], g['slot']))
     slot_by_id = {s['id']: s for s in slots}
     # Раздел маршрута каждого шага (step_acts): его открывает только шаг вперёд по сюжету — шаг-возврат в зону
     # пройденного акта (испытание с карт) стоит там, где его поставил автор. По разделу шаги идут в полном маршруте,
@@ -2838,6 +2857,9 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
     charm_cells = {} if flaskplaces.CHARMS in muted else flaskplaces.worn_cells(worn_mem)
     # монеты Просперо — так же, по ячейкам (coins): цель-монета закрыта монетой с её суффиксом в любой ячейке (coin_fit)
     coin_cells = coins.worn_cells(worn_mem)
+    # самоцветы — по гнёздам, что герой взял (jewels.live): цель-самоцвет закрыта тем, что в её гнезде
+    sockets.update(jewels.numbers(plan, tree_taken))
+    jewel_now = jewels.live(worn_mem, run.events, [{'node': n, 'key': k} for k in worn_mem for n in [jewels.node_of(k)] if n in tree_taken])
     links = slotwear.linked(plan)
     # цели одного и того же предмета, названного в нескольких периодах: {цель: все цели этого предмета}
     same = {}
@@ -2864,13 +2886,16 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
     # предмета, а нет её — база): {английское имя: {level — уровень от предмета или None, slot — слот, at — когда
     # предмет надет, title — «Русское (English)»}}. Вторая рука, закрытая двуручным оружием, не в счёт. Сняли предмет —
     # умения нет, и камней поддержки в нём больше нет (игра их вынимает): вставить их снова — дело игрока.
+    # Запреты, которые несёт надетое («Не может использовать атаки снарядами» — hands.bans_on): умение, которое они выключили, не
+    # работает, кто бы его ни давал — камень, предмет или узел (silenced)
+    bans = hands.bans_on(hand_rules.cat, [e.get('item') for sid, e in worn_now.items() if sid != shut and isinstance(e, dict)]) if hand_rules is not None else []
     item_skills = {}
     for sid, e in worn_now.items():
         it = e.get('item') if isinstance(e, dict) else None
         if sid == shut or not isinstance(it, dict):
             continue
         for gr in it.get('grants') or ():
-            if not isinstance(gr, dict) or not isinstance(gr.get('skill'), str):
+            if not isinstance(gr, dict) or not isinstance(gr.get('skill'), str) or hands.banned(gr['skill'], bans):
                 continue
             lv = gr['level'] if is_int(gr.get('level')) else None
             had = item_skills.get(gr['skill'])
@@ -2889,10 +2914,25 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
         return (item.get('base_en') in (g.get('grantBases') or ())
                 and (not item.get('base_id') or any(x.get('skill') == english_name(g.get('title')) for x in item.get('grants') or ())))
 
+    silent_memo = {}
+
+    def silenced(g):
+        """Почему умение цели g (или то, при котором она живёт: камень поддержки, уровень камня) сейчас не работает: надетый предмет его
+        выключил — «пока: «Хватка тирании» · Не может использовать атаки снарядами». Отметка «взял» при этом цела: сняли предмет — умение,
+        его камни и уровень снова у героя. None — работает."""
+        sk = (g if g.get('kind') == 'skill' else goal_by_id.get(g.get('for'))) if bans else None
+        if sk is None or g.get('slot') or sk.get('kind') != 'skill':
+            return None
+        if sk['id'] not in silent_memo:
+            hit = hands.banned(english_name(sk.get('title')), bans)
+            silent_memo[sk['id']] = hit and tr('пока: %s') % i18n.join(' · ', [
+                i18n.quoted([hands.item_name(hand_rules.cat, hit[0])]), hands.ban_line(hit[1])])
+        return silent_memo[sk['id']]
+
     def item_skill(g):
         """Умение цели g, которое сейчас даёт надетый предмет: запись item_skills или None. Узнаётся по английскому
         имени, а у умения, чьи базы известны (grantBases — gamedata.with_facts), ещё и по базе надетого предмета."""
-        if g is None or g.get('kind') != 'skill':
+        if g is None or g.get('kind') != 'skill' or silenced(g):
             return None
         if g.get('fromNode'):
             # умение узла восхождения: есть, пока узел взят; уровень — от уровня героя (у нас его нет)
@@ -2939,8 +2979,12 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
         предмет, и его уровень рукой не отмечают (их видно по надетому); камень поддержки в нём стоит, только если его
         вставили, когда предмет уже был надет: сняли предмет — камней в умении больше нет, они снова не вставлены."""
         st = status.get(g['id'], 0)
+        if silenced(g):
+            return 0        # камень на месте, а умение выключил надетый предмет
         if st == 2 and g.get('slot') in lapsed and not g.get('part'):
             return 0        # «надето» поставлено предмету, который узел носить уже не даёт
+        if g.get('slot') == jewels.ID:
+            return 0        # самоцвет вставлен или нет — говорит гнездо (jewels.closes)
         if st == 1 and of_skill(g):
             st = 2
         if g.get('fromItem') or g.get('fromNode'):
@@ -3006,6 +3050,8 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
             return g['id'] in charm_fit
         if g['slot'] == coins.ID:
             return g['id'] in coin_fit
+        if g['slot'] == jewels.ID:
+            return jewels.closes(g, jewel_now) is not None
         item = (worn_now.get(g['slot']) or {}).get('item')
         return bool(item) and slotwear.fits(g, item)
 
@@ -3030,6 +3076,9 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
         if g.get('slot') in (flaskplaces.CHARMS, coins.ID) and not g.get('part'):
             # обереги периода носят вместе, каждый в своей ячейке: у каждого своя лесенка (поздний не закрывает ранний)
             return ('slot', g['slot'], line_of(g), None, g['id'])
+        if jewels.is_goal(g):
+            # у каждого гнезда своя лесенка: поздний самоцвет гнезда закрывает ранние
+            return ('slot', g['slot'], line_of(g), None, g['place'])
         if g.get('slot'):
             return ('slot', g['slot'], line_of(g), g.get('part'))
         if g.get('for') in goal_by_id and g.get('part'):
@@ -3131,6 +3180,8 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
         """Цель пришла вместе с другой (поле grantedBy): умение — с вещью, стартовый уровень камня — с умением. Умение,
         которое база даёт сама (grantBases — gamedata.with_facts), у героя есть, пока надет предмет такой базы, в любом
         слоте, кроме закрытой второй руки, — как бы ни была названа цель слота (группа «Скипетры (Sceptre)», «любой»)."""
+        if silenced(g):
+            return False
         own = [e['item'] for sid, e in worn_now.items() if sid != shut and isinstance(e, dict)
                and (e.get('item') or {}).get('base_en') in (g.get('grantBases') or ())]
         if any(base_gives(g, it) for it in own):
@@ -3194,6 +3245,8 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
             parts.append(tr('Не получить: %s не падает ни на одном шаге маршрута') % tr('эта база'))
         if g.get('spot'):
             parts.append(tr('где: %s') % g['spot'])
+        if jewels.is_goal(g) and urg not in ('done', 'closed'):
+            parts += jewels.goal_words(g, jewel_now)
         if g.get('random'):
             # с каких монстров падает (справочник: monsters) — бить их, а не всех подряд
             who = [m for m in g.get('monsters') or () if isinstance(m, str) and m.strip()]
@@ -3218,7 +3271,7 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
                 parts.append(tr('%d-е гнездо — %s') % (sock['n'], sock['orb']))
             cost = spirit_now(g)
             if cost:
-                parts.append(tr('нужно %d духа') % cost)
+                parts.append((tr('нужно %d духа') if is_int(cost) else tr('нужно %s духа')) % cost)
             if g.get('fromItem') and g.get('grantTitles') and item_skill(g) is None:
                 # умения от предмета нет: что его даёт — первые две базы и сколько ещё
                 ts = [i18n.ItemName.short(t) for t in g['grantTitles']]
@@ -3233,8 +3286,10 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
     at_now = []
 
     def stilled(g):
-        """Почему цель места сейчас не ищут («пока: …»): место закрыто (muted) или в нём носят предмет одной редкости (plain), а его
-        цели мало (craftplan.rarity_meets). None — ищут."""
+        """Почему цель сейчас не ищут («пока: …»): её умение выключил надетый предмет (silenced), её место закрыто (muted) или в нём носят
+        предмет одной редкости (plain), а его цели мало (craftplan.rarity_meets). None — ищут."""
+        if silenced(g):
+            return silenced(g)
         sid = g.get('slot')
         if sid in muted or sid not in plain:
             return muted.get(sid)
@@ -3422,7 +3477,8 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
             fact = tr('снять %d %s') % (cut, i18n.plural(cut, 'узел|узла|узлов'))
         # Что это за цель: слот предмета, умение, камень поддержки, уровень камня, награда…
         if g.get('slot'):
-            kind = slot_name.get(g['slot'], g['slot']).lower()
+            kind = (tr('гнездо %d##самоцвет') % sockets[g['place']] if g.get('place') in sockets else tr('самоцвет##место') if g['slot'] == jewels.ID
+                    else slot_name.get(g['slot'], g['slot']).lower())
         elif reach:
             kind = tr('уровень героя')
         elif reward and not boss:
@@ -3477,9 +3533,9 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
             'source': g.get('source'), 'heroLevel': hl,
             # auto — цель умеет отмечаться сама по логу; locked — отметку уже поставил лог или сам
             # маршрут, нажатием её не снять. Награду, которой в логе ещё нет, можно отметить и рукой.
-            'auto': bool(reach or asc or respec is not None or reward_can or g.get('heard') or g.get('stat') or g.get('node')),
+            'auto': bool(reach or asc or respec is not None or reward_can or g.get('heard') or g.get('stat') or g.get('node') or jewels.is_goal(g)),
             'locked': bool(reach or asc or respec is not None or logged or walked or given or on_item is not None or by_worn
-                           or g.get('fromItem') or g.get('fromNode') or item_rung or no_skill),
+                           or g.get('fromItem') or g.get('fromNode') or item_rung or no_skill or jewels.is_goal(g)),
             # умение, которое даёт только предмет: уровень от надетого предмета, в каком слоте он и какие базы его дают
             'fromItem': bool(g.get('fromItem')), 'itemLevel': item_level(g, own) if own else None,
             'itemSlot': slot_name.get(own['slot'], own['slot']) if own else None,
@@ -3819,7 +3875,15 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
         # drop — умение снимают на этом шаге (и оно ещё не снято: снятое здесь не показывается); dropLate — на сколько
         # шагов снятие опаздывает: план снял его раньше, игрок — ещё нет
         base = ladder([g])
-        return holder_row('skill:%s' % g['id'], KIND_NAMES['skill'], base, parts,
+        # Умение выключил надетый предмет, а камень героя на месте: чего он стоит, знает счёт урона — без этого предмета умение снова
+        # бьёт (heroinput). had — (умение, вставленные камни поддержки, уровень камня)
+        had = None
+        if silenced(g) and not stash and status.get(g['id'], 0) and not g.get('fromItem') and not g.get('fromNode'):
+            levels = [int(c['title']) for c in kids if c.get('part') == 'level' and str(c.get('title')).isdigit()
+                      and (status.get(c['id'], 0) or c.get('grantedBy'))]
+            inside = {c.get('part') or c['id']: c.get('title') for c in kids if c.get('kind') == 'support' and status.get(c['id'], 0)}
+            had = {'have': {'id': g['id'], 'title': g.get('title')}, 'supports': list(inside.values()), 'level': max(levels, default=None)}
+        return holder_row('skill:%s' % g['id'], KIND_NAMES['skill'], base, parts, had=had,
                           # предел уровня врагов у камней умения: проклятие не накладывается на врагов выше уровня камня
                           caps=[] if stash else cap_rows(g, parts, base),
                           slot=None, line=line_of(g) if stash else None, stash=stash,
@@ -4101,8 +4165,12 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
     # а не по отметкам игрока.
     # gained_hand — то же, но только у целей, которые закрыла не награда из лога (отметка игрока, реплика): модель героя
     # берёт награды прямо из лога, а эти — сверх них, иначе одна награда посчиталась бы дважды.
-    gained, gained_hand = {}, {}
+    # gained_rows — награды процентами («30% увеличение глобальной брони, уклонения…»): сумме статов их не сложить, модель читает
+    # их, как строку награды из лога, — свойством игры и числом (landmarks.resolve: gift).
+    gained, gained_hand, gained_rows = {}, {}, []
     for g, gv in zip(goals, all_views):
+        if isinstance(g.get('gift'), dict) and gv['status'] == 2 and g['id'] not in reward_done:
+            gained_rows.append({'type': 'reward', 'keys': list(g['gift']['keys']), 'text': str(g['gift']['text'])})
         gives = g.get('gives') if isinstance(g.get('gives'), dict) else None
         if gives is None and flaskplaces.is_cell_reward(g):
             # награда с ячейкой оберега (Медальон): лог 1.0 её не пишет — ячейка по отметке цели (принято ведущей)
@@ -4249,7 +4317,7 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
             # слот, где вещь может быть какой угодно: названия у неё нет — «Сапоги — надето»
             text = '%s — %s' % (slot_name.get(g['slot'], g['slot']), MARK_TEXT_SLOT[m['status']])
         elif g and g.get('slot'):
-            text = '%s: %s — %s' % (slot_name.get(g['slot'], g['slot']), g.get('title'), MARK_TEXT_SLOT[m['status']])
+            text = '%s: %s — %s' % (spot_name(g), g.get('title'), MARK_TEXT_SLOT[m['status']])
         elif g and g.get('kind') == 'boss':
             text = tr('Босс: %s — %s') % (g.get('title'), MARK_TEXT_BOSS[m['status']])
         elif g and g.get('kind') == 'mechanic':
@@ -4301,7 +4369,7 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
             history.append({'ts': r['done'], 'kind': 'mark', 'text': tr('Дерево перекачано: этап «%s»') % r['name']})
     history.sort(key=lambda x: x['ts'])
 
-    return {
+    page = {
         'now': now,
         'planTitle': plan['title'],
         # свойства игры с одним местом числа: в рядах страницы (строки надетого, паспорт, окно сравнения, список над
@@ -4356,6 +4424,8 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
         # (run.sockets — факт забега: какой камень игрок вставил в такое умение и когда; стоят те, что вставлены после
         # того, как предмет надели). [{skill, title, level, slot, slotName, supports: [название]}]
         'itemSkills': item_skill_rows(),
+        # умения плана, которые выключил надетый предмет: {id цели: почему — словами}
+        'barred': {g['id']: silenced(g) for g in goals if is_skill(g) and silenced(g)},
         # когда пересчитать состояние без новых строк лога (порог идущего захода), или None
         'recheckAt': recheck,
         # дерево пассивных умений: свободные очки и очередь узлов по плану (None — плана дерева нет)
@@ -4382,6 +4452,10 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
         # server (_coin_view: ячейки героя — по взятому узлу восхождения)
         'coins': {'goals': [gview(g) for g in coin_now], 'fit': coin_fit,
                   'cells': {n: {'at': e.get('at')} for n, e in coin_cells.items()}},
+        # самоцветы, которые план назвал в гнёздах (jewels.is_goal), — «Поиску экипировки»: вид цели, гнездо, его номер и где самоцвет берут
+        'jewelAims': [dict(gview(g), nest=g['place'], n=sockets.get(g['place']), got=g.get('got'), unique=bool(g.get('unique')),
+                           base=(g.get('baseNames') or [None])[0], emotion=g['emotion'] if g.get('oil') else None)
+                      for g in goals if jewels.is_goal(g)],
         # запас: умения, которые войдут в ход позже, — по шагам, с которых их возьмут
         'stash': stash_views,
         'retired': retired,
@@ -4393,6 +4467,7 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
         # у целей, которые закрыла не награда из лога (модель героя берёт награды из лога и эти сверх них)
         'gained': gained,
         'gainedHand': gained_hand,
+        'gainedRows': gained_rows,
         # все боссы плана по порядку маршрута, со свойствами: список «Боссы» на странице
         'bosses': sorted((gview(g) for g in goals if g.get('kind') == 'boss'), key=by_route),
         'overdue': overdue,
@@ -4404,3 +4479,6 @@ def derive(plan, run, now, ground=None, selected=None, own_level=(), zone_names=
         'filter': filter_view,
         'history': history[-14:][::-1],
     }
+    # эти функции зовут друг друга, и без последней строки каждая перерисовка оставляла бы в памяти всё, что посчитано здесь, — мегабайт
+    use_phase = taken_early = lingering = worn_fits = is_given = gview = have_goal = goal_fact = build_view = None
+    return page

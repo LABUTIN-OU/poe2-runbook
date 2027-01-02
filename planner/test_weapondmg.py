@@ -92,6 +92,18 @@ class CountTest(unittest.TestCase):
         self.assertAlmostEqual(wd.number(got, ('phys', 'fire')), 37 * 1.7)
         self.assertIsNone(wd.printed(names, plain[:2]))
 
+    def test_own_numbers_for_the_hero(self):
+        """Собственные числа оружия, от которых зависит урон героя: урон вида — средний, крит — прибавкой и процентом, прочие свойства самого
+        оружия — своим кодом, чужие — нет; качество — только физическому."""
+        base = {'weapon': {'dmg': {'phys': [10, 20], 'cold': [5, 9]}, 'aps': 2.0, 'crit': 5.0}}
+        sums = {wd.PCT: 50, wd.SPEED: 10, wd.CRIT: 20, wd.CRIT_ADD: 5, 'local_minimum_added_fire_damage': 3, 'local_maximum_added_fire_damage': 5,
+                'local_accuracy_rating': 40, 'base_maximum_life': 30}
+        self.assertEqual({k: round(v, 3) for k, v in wd.numbers(base, sums, 1.2).items() if v},
+                         {'phys': 27.0, 'fire': 4.0, 'cold': 7.0, 'speed': 2.2, 'crit': 12.0, 'local_accuracy_rating': 40})
+        self.assertIsNone(wd.numbers({}, sums))
+        self.assertEqual([wd.number_of(c) for c in (wd.PCT, 'local_maximum_added_fire_damage', wd.SPEED, wd.CRIT, wd.CRIT_ADD, 'local_accuracy_rating')],
+                         ['phys', 'fire', 'speed', 'crit', 'crit', 'local_accuracy_rating'])
+
     def test_numbers_shown_to_the_player(self):
         self.assertEqual([wd.whole(v) for v in (48.76, 9.44, 9.96, 0, None, 12.5)], [49, 9.4, 10, 0, 0, 12])
         self.assertEqual([wd.seen(v) for v in (31.45, 34.2, 9.96, 0, None, 99.96, 148.76)], [31.4, 34.2, 10, 0, 0, 100, 149])
@@ -245,13 +257,14 @@ class CompareTest(World):
         self.assertEqual([self.beside(worn, equal, {'weapon_damage': 0.0107, LEVEL: v})['verdict'] for v in (0.057, 0.0)], ['better', 'same'])
 
     def test_five_percent_of_damage_is_a_difference(self):
-        """Урон 37 → 34 (−8%) и +30 к меткости: не «почти равны», хуже; 37 → 36 — равны, решает меткость."""
+        """Урон 37 → 34 (−8%) и +30 к меткости: не «почти равны», хуже; 37 → 36 (−2%) — почти так же: меткость, что стоит в «если
+        остальное равно», слова не меняет."""
         worn = self.dagger('Simple Dagger', '12-27', '1.90', '93% увеличение физического урона')
         got = []
         for dmg, aps in (('11-25', '1.90'), ('12-26', '1.90'), ('13-28', '1.90')):
             st = self.beside(worn, self.dagger('Simple Dagger', dmg, aps, '+30 к меткости'))
             got.append((st['lines'][0]['new'], st['lines'][0]['rel'], st['verdict'], st['byTie']))
-        self.assertEqual(got, [(34.2, -8, 'worse', False), (36.1, -2, 'better', True), (39, 5, 'better', False)])
+        self.assertEqual(got, [(34.2, -8, 'worse', False), (36.1, -2, 'same', False), (39, 5, 'better', False)])
 
     def test_the_percent_is_of_the_numbers_shown(self):
         """Процент у края строки сходится с числами в ней: 31,5 → 34,2 — это +9%, а «32 → 34» игрок счёл бы за +6%."""

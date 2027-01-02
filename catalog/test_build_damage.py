@@ -7,11 +7,15 @@
 
 Запуск: python -X utf8 -m unittest catalog.test_build_damage"""
 import gzip
+import importlib.util
 import json
+import shutil
 import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -59,6 +63,10 @@ class BuildTest(unittest.TestCase):
     def test_every_gem_skill_found(self):
         self.assertEqual(self.count['missing'], [])
 
+    def test_tables_without_the_beasts(self):
+        """Таблиц и столбцов, по которым узнают зверей и призраков, у этой версии нет — нет и частей."""
+        self.assertEqual([(self.body.get(part), self.count[part]) for part in ('beasts', 'spectres')], [(None, 0)] * 2)
+
     def test_levels(self):
         lv = self.body['levels']
         self.assertEqual({k: len(v) for k, v in lv.items()},
@@ -100,6 +108,97 @@ class BuildTest(unittest.TestCase):
 
 
 @unittest.skipUnless(TABLES and TABLES.is_dir() and (ROOT / 'catalog' / 'data' / VERSION / 'meta.json').is_file(), 'нет таблиц игры и каталога рядом')
+class BoundTest(unittest.TestCase):
+    """Кого герой связывает — приручённые звери и призраки (части beasts и spectres): кого из одноимённых брать — на выдуманных строках,
+    числа — на таблицах игры."""
+    GAME = '1.0.1.2.2'
+
+    def names(self, *rows, swaps=(), **lost):
+        """[{имя зверя: Id}, {имя призрака: Id}] по строкам MonsterVarieties [(Id, имя, вид, «связать нельзя», опыт, ещё столбцы)] и подменам
+        [(чей Id, кем станет)]. Умения и время атаки есть у каждого, если строка не говорит иначе."""
+        mv = [dict({'Id': i, 'Name': n, 'MonsterCategory': c, 'NotSpectre': no, 'ExperienceMultiplier': xp, 'GrantedEffects': [0], 'AttackSpeed': 1500},
+                   **dict(*more)) for i, n, c, no, xp, *more in rows]
+        no = {r['Id']: k for k, r in enumerate(mv)}
+        t = {'MonsterCategories': [{'Name': 'Humanoid'}, {'Name': 'Beast'}], 'ItemClasses': [{'Id': 'Bow'}],
+             'SpectreOverrides': [{'Monster': no[a], 'Spectre': no.get(b)} for a, b in swaps] or [{'Monster': -1, 'Spectre': None}]}
+        with mock.patch.object(build_damage, 'bound', lambda T, v: v['Id']):
+            return list(build_damage.all_bound(types.SimpleNamespace(t=dict(t, **lost), mv=mv)))
+
+    def test_who_is_tamed(self):
+        """Зверь, которого можно поднять. У одного имени несколько записей — та, кем игра подменяет пойманного, потом меньшая по опыту."""
+        self.assertEqual(self.names(('a', 'Crab', 1, False, 100), ('b', 'Priest', 0, False, 100), ('c', 'Boss', 1, True, 100), ('d', '', 1, False, 100)),
+                         [{'Crab': 'a'}, {'Priest': 'b'}])
+        pack = (('big', 'Crab', 1, False, 300), ('small', 'Crab', 1, False, 100), ('arena', 'Crab', 1, False, 50), ('pet', 'Crab', 1, True, 200))
+        self.assertEqual(self.names(*pack[:2]), [{'Crab': 'small'}, {}])
+        self.assertEqual(self.names(*pack, swaps=[('arena', 'pet')]), [{'Crab': 'pet'}, {}])
+        self.assertEqual(self.names(*pack[1:3], swaps=[('arena', None)]), [{'Crab': 'small'}, {}])
+        self.assertEqual(self.names(*pack[2:3], swaps=[('arena', None)]), [{}, {}])                # подменить нечем — не связать
+        self.assertEqual(self.names(*pack[:2], SpectreOverrides=None), [{}, {}])
+
+    def test_who_is_raised(self):
+        """Призраком поднимают монстра любого вида, и без вида тоже. Зверя тоже — и он записан один раз, пока под его именем не нашлось монстра
+        другого вида слабее его: спутником бывает только зверь."""
+        self.assertEqual(self.names(('a', 'Priest', 0, False, 100), ('b', 'Rider', None, False, 100), ('c', 'Boss', 0, True, 100)),
+                         [{}, {'Priest': 'a', 'Rider': 'b'}])
+        crab = ('beast', 'Crab', 1, False, 100)
+        for xp, raised in ((150, {}), (50, {'Crab': 'demon'})):
+            self.assertEqual(self.names(crab, ('demon', 'Crab', 0, False, xp)), [{'Crab': 'beast'}, raised])
+
+    def test_who_has_nothing_to_hit_with(self):
+        """Ни одного умения или времени атаки в таблицах нет — нет и записи: урон такого монстра был бы выдуман."""
+        for lost in ({'GrantedEffects': []}, {'GrantedEffects': None}, {'AttackSpeed': 0}):
+            idle = ('idle', 'Crab', 1, False, 50, lost)
+            self.assertEqual(self.names(idle), [{}, {}])
+            self.assertEqual(self.names(idle, ('crab', 'Crab', 1, False, 100)), [{'Crab': 'crab'}, {}])
+            self.assertEqual(self.names(('arena', 'Crab', 1, False, 100), idle, swaps=[('arena', 'idle')]), [{}, {}])       # судят того, кем он станет
+
+    def test_the_next_dump(self):
+        """Выгрузка таблиц новой версии игры (fetch.py) берёт всё, по чему зверей узнают и считают: без столбца часть молча пропала бы."""
+        path = HERE.parent / 'work' / 'site' / 'tools' / 'bosses' / 'fetch.py'
+        if not path.is_file():
+            self.skipTest('выгрузки таблиц рядом нет')
+        spec = importlib.util.spec_from_file_location('bosses_fetch', path)
+        fetch = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(fetch)
+        have = {t['name']: set(t['columns']) for t in fetch.SPEC['tables']}
+        need = {'MonsterVarieties': 'Id Name MonsterType MonsterCategory NotSpectre ExperienceMultiplier DamageMultiplier LifeMultiplier AttackSpeed '
+                                    'AttackCrit MaximumAttackDistance MainHand_ItemClass GrantedEffects Mods Special_Mods',
+                'MonsterTypes': 'Armour Evasion EnergyShieldFromLife DamageSpread BaseDamageIgnoresAttackSpeed MonsterResistances',
+                'MonsterCategories': 'Name', 'SpectreOverrides': 'Monster Spectre', 'ItemClasses': 'Id'}
+        self.assertEqual({t: sorted(set(cols.split()) - have.get(t, set())) for t, cols in need.items()}, {t: [] for t in need})
+
+    def test_the_catalogue(self):
+        """Файл каталога — свежая сборка; звери в нём — те же, кому камень «Приручение зверя» назначает долю духа."""
+        folder, tables = '%s-early' % self.GAME, ROOT and ROOT / 'work' / 'bestiary' / 'gamedata' / self.GAME
+        if not (ROOT and tables.is_dir() and (ROOT / 'catalog' / 'data' / folder / 'damage.json.gz').is_file()):
+            self.skipTest('нет таблиц игры и каталога %s рядом' % self.GAME)
+        data = ROOT / 'catalog' / 'data' / folder
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ('gems.json', 'bosses.json.gz'):
+                shutil.copyfile(data / name, Path(tmp) / name)
+            line = build_damage.build_into(ROOT, folder, Path(tmp), ROOT / 'catalog' / 'sources' / folder)
+            made = (Path(tmp) / 'damage.json.gz').read_bytes()
+        self.assertEqual(made, (data / 'damage.json.gz').read_bytes())
+        body = json.loads(gzip.decompress(made))
+        rows, raised = body['beasts'], body['spectres']
+        share = json.loads((data / 'gems.json').read_text(encoding='utf-8'))['SkillGemSummonBeast']['reserve']['share']
+        self.assertEqual(sorted(set(share) ^ set(rows)), ['Albino Rhoa', '[DNT] Spirit Vessel'])       # умений у них нет ни одного
+        # пойманного босса игра заменяет обычным зверем его вида
+        self.assertEqual({n: rows[x['name']] == x for n, x in rows.items() if x['name'] != n}, dict.fromkeys((
+            'Adelina, Guardian of the Pearl', 'Ashen Arachnid', 'Bloodgulp', 'Chameleon Drake', 'Fleshpierce', 'Rakkar, the Frozen Talon', 'The Blind Beast'), True))
+        self.assertIn('приручаемых зверей %d, призраков кроме них %d; ' % (len(rows), len(raised)), line)
+        # Siro дерётся на арене, спутником он другая запись; оружие в руке — только у тех, у кого оно есть
+        self.assertEqual((rows['Siro, the Tortured Beast']['id'], rows['Siro, the Tortured Beast']['dmg']),
+                         ('Metadata/Monsters/GemlingPetMiniboss/GemlingBossMinion2', 223))
+        self.assertEqual((rows['Alpha Primate']['hand'], 'hand' in rows['Mighty Silverfist']), ('One Hand Mace', False))
+        # призраки — монстры всех видов; одного имени у разных монстров среди зверей и остальных пока нет. Как часто бьют эти семеро, в таблицах не
+        # сказано
+        self.assertEqual((len(raised) > 500, set(raised) & set(rows), raised['Forgotten Mauler']['dmg']), (True, set(), 250))
+        self.assertEqual(set(raised) & {'Bloated Crawler', 'Boneflesh Crawler', 'Decrepit Corsair', 'Decrepit Harpooner', 'Decrepit Roustabout',
+                                        'Sightless Devotee', 'Wretched Adherent'}, set())
+
+
+@unittest.skipUnless(TABLES and TABLES.is_dir() and VERSION and (ROOT / 'catalog' / 'data' / VERSION / 'meta.json').is_file(), 'нет таблиц игры и каталога рядом')
 class RarityTest(unittest.TestCase):
     """Босс, которого игра ставит редким монстром (rarity в bosses.json.gz): та же пометка у его монстра, у прочих её нет."""
 

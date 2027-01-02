@@ -34,6 +34,7 @@ import coins
 import core
 import gamedata
 import i18n
+import jewels
 import ladders
 import planguard
 import planlib
@@ -162,6 +163,7 @@ def base():
         'version': 2, 'title': 'План проверки', 'routeId': 'campaign-0.5',
         'hero': {'class': 'Sorceress', 'ascendancy': 'Disciple of Varashta'},
         'statDefs': [{'id': 'own_stat', 'name': 'Свой стат', 'short': 'СС', 'lines': ['spell_skill_gem_level_+']}],
+        'seek': [{'slot': 'weapon', 'from': 'clearfell', 'stats': ['own_stat']}, {'slot': 'hero', 'stats': ['life']}],
         'slots': [
             {'id': 'weapon', 'name': 'Оружие', 'wear': [{'classes': ['Wands'], 'kind': 'int_armour'},
                                                      {'from': 'clearfell', 'until': 'maps', 'classes': ['Sceptres']}]},
@@ -240,6 +242,8 @@ def enrich(route, build):
         if rec.get('stat') == 'own_stat':
             rec['stat'] = 'life'
         build.setdefault('goals', []).append(rec)
+    build.setdefault('seek', []).extend(dict(moved(r, ('from',)), stats=['life']) for r in b0['seek']
+                                        if r['slot'] not in {x.get('slot') for x in build.get('seek') or []})
     for g in route['goals']:
         if g.get('grantedBy') == 'skill-a':
             g['grantedBy'] = 'zz-skill-a'
@@ -604,7 +608,8 @@ def wrong_edits(route, build, cat, marks, geos):
              {'id': 'zz26', 'kind': 'support', 'title': 'Zz'},
              {'id': 'zz27', 'kind': 'gem', 'part': 'level', 'title': 'Zz', 'for': 'zz23'},
              {'id': 'zz28', 'title': 'Zz', 'stat': 'life'}, {'id': 'zz29', 'title': 'Zz', 'rarity': 'Rare'},
-             {'id': 'zz30', 'title': 'Zz', 'fam': next(r['fam'] for r in coins.options(cat))}]
+             {'id': 'zz30', 'title': 'Zz', 'fam': next(r['fam'] for r in coins.options(cat))},
+             {'id': 'zz31', 'title': 'Zz', 'slot': jewels.ID, 'place': 'zz'}, {'id': 'zz32', 'title': 'Zz', 'slot': 'body', 'place': 'jewel_slot1'}]
     known = gamedata.affix_lines(cat)
     more = lambda k: any(gamedata.is_more(i) for i in known[k])     # noqa: E731
     one = next(k for k in known if len(known[k]) == 1 and not more(k) and len(gamedata.whole_keys(cat, [k])) == 1)
@@ -626,8 +631,9 @@ def wrong_edits(route, build, cat, marks, geos):
     route_goal = next(g['id'] for g in route['goals'] if g.get('id'))
     bare = lambda n: [{'id': 'zz%d' % i, 'name': 'Zz', 'nodes': []} for i in range(n)]               # noqa: E731
     save = [dict({'title': '', 'hero': {'class': 'Zz'}, 'statDefs': stats, 'stages': stages, 'goals': goals,
+                  'seek': [{'slot': 'body', 'from': 'zz', 'stats': ['zz']}],
                   'route': {'steps': steps, 'goals': heads}, 'ascendancy': {'versions': bare(1)}}, **trees),
-            {'title': 5, 'hero': {'class': 5}, 'statDefs': 5, 'stages': 5, 'goals': 5, 'route': {}, 'tree': 5, 'atlas': 5},
+            {'title': 5, 'hero': {'class': 5}, 'statDefs': 5, 'stages': 5, 'goals': 5, 'seek': 5, 'route': {}, 'tree': 5, 'atlas': 5},
             {'hero': {'ascendancy': 'Zz'}, 'stages': [], 'route': {'steps': [], 'goals': 5}, 'tree': {'versions': []}},
             {'hero': {'class': 'Witch', 'ascendancy': 'Zz'}, 'goals': [{'id': route_goal, 'title': 'Zz'}],
              'stages': [{'id': 'zz', 'name': 'Zz', 'from': route['steps'][1]['id']}],
@@ -721,7 +727,7 @@ def wreck(cat, marks, geos):
     sceptres = gamedata.pair(next(name for name, cls in pack['classes'].items() if cls == 'Sceptre'), 'Sceptre')     # назван класс, а не база
     # колчан — только при луке; жезл во второй руке — тоже: «Колдовскую стрельбу» последняя версия дерева взяла (zz3)
     for at, *pair in ((first, base('Sceptre'), base('Sceptre')), (early, base('Sceptre'), base('One Hand Mace')),
-                      (event, base('One Hand Mace'), base('Quiver')), (late, base('Staff'), base('Buckler')),
+                      (event, base('One Hand Mace'), base('Quiver')), (late, base('Staff'), gamedata.unique_title(cat, 'The Wailing Wall')),
                       (maps, base('Staff'), base('Focus')), (last, sceptres, base('Wand'))):
         for slot, title in zip(('weapon', 'offhand'), pair):
             add(title, slot=slot, use=at, need=at)
@@ -737,6 +743,15 @@ def wreck(cat, marks, geos):
     for fam in sorted((r['fam'] for r in coins.options(cat) if alone(r['fam'])), key=lambda x: -(coins.level(cat, x) or 0))[:3]:
         add(coins.title(cat, fam), slot=coins.ID, fam=fam, need=first)
     add('Zz', slot=coins.ID, need=last)
+    # самоцветы: гнезда нет в дереве плана, гнездо берут позже, второй такой, что у героя бывает один, — и в «зловещем» гнезде, название не из игры
+    nests = sorted(n for n in geos['tree']['kind'] if jewels.is_socket(n))
+    (far, nest), dark = [n for n in nests if jewels.fits({'rarity': 'unique'}, n)][:2], next(n for n in nests if not jewels.fits({'rarity': 'unique'}, n))
+    for title, node_, need in ((said('Ruby'), far, last), (said('Emerald'), nest, first), (said('Time-Lost Sapphire'), nest, last), ('Zz', nest, last),
+                               *((gamedata.unique_title(cat, "Pale Sovereign's Demand"), x, last) for x in (nest, dark))):
+        add(title, slot=jewels.ID, place=node_, need=need)
+    # эмоция: на этот вид не ложится; падает только с узлами атласа, которых план не берёт
+    for en, emotion in (('Diamond', 'Liquid Envy'), ('Time-Lost Ruby', 'Ancient Liquid Envy'), ('Time-Lost Diamond', 'Ancient Potent Liquid Contempt')):
+        add(said(en), slot=jewels.ID, place=nest, need=last, emotion=emotion)
     # цели по стату: без слота, без числа, стата нет, раньше срока, никогда, атрибут позже срока вещи
     add('Zz', stat='life', need=first)
     add('Zz', stat='life', slot='body', part='zz', need=first)
@@ -768,6 +783,7 @@ def wreck(cat, marks, geos):
     gem('Tectonic Ground', gem('Cast on Dodge'))
     gem('Leap Slam', gem('Elemental Invocation', need=last), last)
     gem('Stone Ward', need=last)
+    gem('Shield Charge', need=late)                         # щит того шага сам запрещает умения щитов
     gem('Mirage Deadeye', need=last)
     # второй такой камень игра не вставит и в другое умение; династических «Солипсист» разрешает три, а в плане их четыре
     auras = [gem(en, need=last) for en in ('Convalescence', 'Withering Presence', 'Grim Feast')]
@@ -795,10 +811,12 @@ def wreck(cat, marks, geos):
                      [node(n) for n in (attrs[8], 'all_attributes6', 'all_attributes7', 'armour33', 'passive_keystone_giants_blood', 'zz', *shut)],
                      **{'from': first}),
              version('zz2', [node(beside('Witch'))]),
-             version('zz3', [node(attrs[0], attr='str'), node('passive_keystone_arcane_archery'), node('passive_keystone_oasis')])]
+             version('zz3', [node(attrs[0], attr='str'), node('passive_keystone_arcane_archery'), node('passive_keystone_oasis'), node(nest), node(dark)])]
     build = {
         'version': ladders.GEMS_BY_PLAN, 'title': 'Zz', 'routeId': 'zz', 'hero': {'class': 'Shadow', 'ascendancy': 'Assassin'}, 'goals': goals,
         'gemLevels': [1, 3, 5],
+        'seek': [{'slot': 'body', 'stats': ['speed', 'zz']}, {'slot': 'body', 'from': 'zz', 'stats': ['life']}, {'slot': 'jewels', 'stats': ['life']},
+                 {'slot': 'hero', 'stats': ['base_number_of_crossbow_bolts']}],
         'stages': [
             {'id': 'zz1', 'name': 'Zz', 'from': early, 'tree': 'zz1', 'atlas': 'zz1', 'kind': 'zz', 'attrs': ['zz'],
              'stats': {'order': ['zz'], 'sum': ['life']},

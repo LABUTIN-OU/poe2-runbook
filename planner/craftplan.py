@@ -35,6 +35,7 @@ import herostats
 import i18n
 import itemcopy
 import itemstats
+import slotstats
 import weapondmg
 from i18n import tr
 
@@ -163,7 +164,7 @@ def _store(cat):
     if got is None:
         mods = cat.get('mods')
         index = {m['id']: m for fam in mods.values() for m in fam.get('mods') or ()} if isinstance(mods, dict) else {}
-        got = cat['_base_pages'] = {'index': index, 'views': {}, 'one': {}, 'among': {}, 'extras': {}}
+        got = cat['_base_pages'] = {'index': index, 'views': {}, 'one': {}, 'among': {}, 'extras': {}, 'seats': {}}
     return got
 
 
@@ -228,6 +229,53 @@ def base_page(cat, page, tag_sets):
         store['views'].clear()
     store['views'][key] = (page, view)
     return view
+
+
+def _seat_row(cat, rec, near):
+    """Строка rec глазами героя с самоцветом в гнезде (seat_page)."""
+    kind = rec.get('rad')
+    n = near.get(kind) if kind else 0
+    if not n:
+        return rec
+    ids = [itemstats.unwrap(x[0]) for x in rec['st']]
+    mine = lambda gid, v: None if v is None else itemstats.node_line(cat, gid, v, near, kind) * n        # noqa: E731
+    return dict(rec, st=[[gid, mine(gid, x[1]), mine(gid, x[2])] for gid, x in zip(ids, rec['st'])], of=rec)
+
+
+def as_on_item(rec):
+    """Строка самоцвета в гнезде (seat_page) — свойства героя те же, а числа такие, какие игрок прочтёт на самоцвете."""
+    own = rec.get('of')
+    return dict(rec, st=[[x[0], y[1], y[2]] for x, y in zip(rec['st'], own['st'])]) if own else rec
+
+
+def seat_page(cat, page, near):
+    """Страница весов page глазами самоцвета в гнезде (near — поле around предмета, jewelradius.seated): строка узлов в радиусе
+    («Малые пассивные умения в радиусе также дают …») — свойством героя и числом, какое он от неё получит: сколько даст узел ×
+    сколько таких узлов взято. Сама строка игры — в поле of: ею пишут предмет (craftdesk.line_of) и слова (Game.said). Узлов
+    этого вида в радиусе нет — строка как была: свойства в обёртке ни в один стат героя не идут. Таких строк нет — сама page.
+    Одна на страницу и числа узлов (память — _store)."""
+    if not page or not near or not any(r.get('rad') for part in PARTS for r in page.get(part) or ()):
+        return page
+    seats = _store(cat)['seats']
+    key = (id(page),) + tuple((kind, near.get(kind) or 0, (near.get('effect') or {}).get(kind) or 0) for kind in ('small', 'notable'))
+    got = seats.get(key)
+    if got is None or got[0] is not page:
+        whole, rows = class_of(page), {}
+
+        def view(src):
+            out = BasePage(src)
+            for part in PARTS:
+                if src.get(part):
+                    out[part] = [rows.get(id(r)) or rows.setdefault(id(r), _seat_row(cat, r, near)) for r in src[part]]
+            return out
+        every = view(whole)
+        every.whole = every
+        mine = view(page) if page is not whole else every
+        mine.whole = every
+        if len(seats) > 4096:
+            seats.clear()
+        got = seats[key] = (page, mine)
+    return got[1]
 
 
 def sure_essences(page, taken=frozenset()):
@@ -356,18 +404,26 @@ class Game:
                               | (set(st.get('more') or ()) if st.get('above') else set()))
         return self._ids[sid]
 
+    def _row(self, rec, sid):
+        """Первое свойство записи, которое идёт в стат билда: (его код, от, до); None — не идёт. У строки «Добавляет от N до M»
+        кодов два, и стату она даёт середину — как мера предмета (slotstats.given)."""
+        ids, st = self.ids(sid), self.stats.get(sid) or {}
+        r = next((r for r in rec.get('st') or () if r[0] in ids), None)
+        if r is None or not st.get('scale'):
+            return r
+        return (r[0], *slotstats.given(st, r[0], [x[0] for x in rec['st']], [x[1:3] for x in rec['st']]))
+
     def span(self, rec, sid):
-        """(от, до) первого свойства записи, которое идёт в стат билда; None — не идёт."""
-        ids = self.ids(sid)
-        return next(((lo, hi) for s, lo, hi in rec.get('st') or () if s in ids), None)
+        """(от, до) первого свойства записи, которое идёт в стат билда (_row); None — не идёт."""
+        r = self._row(rec, sid)
+        return None if r is None else (r[1], r[2])
 
     def gives(self, rec, sid, minimum=None):
         """Даёт ли свойство стат билда (и не ниже порога, если он задан). Порог стата, который стоит строкой самой вещи
         (щит и броня доспеха, дух скипетра, блок щита), — про итог на предмете: свойство, которое меняет саму вещь (local),
         даёт ему процент или прибавку к базе, и его число с порогом не сравнивают («101–110% увеличение энергетического
         щита» — не 100 щита)."""
-        ids = self.ids(sid)
-        r = next(((s, lo) for s, lo, _hi in rec.get('st') or () if s in ids), None)
+        r = self._row(rec, sid)
         return r is not None and (minimum is None or (r[1] is not None and r[1] >= minimum
                                                       and r[0] not in ((self.stats.get(sid) or {}).get('local') or ())))
 
@@ -379,8 +435,9 @@ class Game:
 
     def said(self, rec, key, many=False):
         """Строка игры key записи rec на языке страницы: (написание, [(от, до)]) — как её пишет игра (gamedata.worded: у
-        «меньше — лучше» — уменьшением; many — словами для многих); написания нет — None."""
-        vals = {s: (lo, hi) for s, lo, hi in rec.get('st') or ()}
+        «меньше — лучше» — уменьшением; many — словами для многих); написания нет — None. Строка самоцвета в гнезде (seat_page) —
+        своей записью игры: на предмете число одного узла."""
+        vals = {s: (lo, hi) for s, lo, hi in (rec.get('of') or rec).get('st') or ()}
         return gamedata.worded(self.cat, self.lang, key, [(s,) + vals[s] for s in key.split() if s in vals], many)
 
     def text(self, rec):
@@ -676,7 +733,8 @@ _TIERS = {}     # память _tier: (семейство по тождеств�
 def _tier(fam, mod, tags):
     """Ступень семейства, которая стоит на предмете: по диапазонам чисел из копии («28(27-32)»; у уменьшения игра пишет
     диапазон от сильного к слабому: «14(15-10)% уменьшение …»); у свойства с одним числом диапазона в копии нет («+3 к
-    уровню…») — по самому числу; иначе по номеру «Уровень: N»."""
+    уровню…») — по самому числу; иначе по номеру «Уровень: N», а у строки совсем без чисел («Улучшает радиус до среднего») — и
+    единственная ступень семейства."""
     key = (id(fam), tuple(tags or ()))
     got = _TIERS.get(key)
     if got is None or got[0] is not fam:
@@ -689,12 +747,14 @@ def _tier(fam, mod, tags):
     have = sorted((float(min(lo, hi)), float(max(lo, hi))) for line in mod.get('ranges') or () for lo, hi in line)
     if not have:
         # числа без диапазонов: ступень, у которой каждое число одно и оно же стоит на предмете
-        have = sorted((float(x), float(x)) for line in mod.get('values') or () for x in line)
+        have = sorted((float(x), float(x)) for line in mod.get('raw') or mod.get('values') or () for x in line)
     if have:
         same = [t for t, nums in got[1] if nums == have]
         if len(same) == 1:
             return same[0]
     n = mod.get('tier')
+    if not n and not have and len(got[1]) == 1:
+        return got[1][0][0]
     return next((t for t, _nums in got[1] if n and t.get('tier') == n), None)
 
 
@@ -839,7 +899,7 @@ def _aim(game, s):
     mod, sid = s.get('mod'), s.get('stat')
     if mod and sid:
         sid = weapondmg.part_for(game.cat, sid, [x[0] for x in mod.get('st') or ()])      # строка оружия — её свойством
-    r = game.span(mod, sid) if mod and sid else None
+    r = game.span(as_on_item(mod), sid) if mod and sid else None
     if r:
         lo, hi = r
         return i18n.beside(game.say(sid), _num(mod, str(lo) if lo == hi else '%s–%s' % (lo, hi)))
@@ -887,7 +947,9 @@ def best_lines(rows, places):
             if left[side] > 0 and not fams & taken and not (made and crafted):
                 top = max(top, v + go(j + 1, dict(left, **{side: left[side] - 1}), taken | fams, made or crafted))
         return top
-    return go(0, dict(zip(SIDES, places)), frozenset(), False)
+    got = go(0, dict(zip(SIDES, places)), frozenset(), False)
+    go = None                           # функция ссылалась сама на себя: счёт ссылок её бы не убрал
+    return got
 
 
 def extras(cat, cls, tags, other=None):

@@ -21,7 +21,9 @@ import i18n  # noqa: E402
 import itemstats  # noqa: E402
 import landmarks  # noqa: E402
 import planfiles  # noqa: E402
+import logtext  # noqa: E402
 import routeplan  # noqa: E402
+import test_core  # noqa: E402
 import test_routeplan  # noqa: E402
 
 # Файл справочника в том виде, в каком его пишет программа: запись — одна строка.
@@ -206,6 +208,18 @@ class ChoiceTest(unittest.TestCase):
         self.assertIsNone(landmarks.picked(CHOICE, {}))
         self.assertIsNone(landmarks.picked(marks()['boss-miller'], {'opt': 1}))
 
+    def test_a_reward_in_percent(self):
+        """Награда, что даёт герою проценты: её свойство игры и строка с числом едут в цель (gift), и модель читает их, как строку лога. У награды с
+        числом стата (gives) этого нет; общая часть вариантов («+1 ячейка …») — награда самой записи."""
+        refs = {'fin': {'id': 'fin', 'title': 'Плавник (Fin)', 'options': [{'title': '30% увеличение уклонения', 'reward': 'evasion_rating_+%'}, {'title': '+5 к ловкости', 'reward': 'additional_dexterity', 'gives': {'dex': 5}}]},
+                'wheel': {'id': 'wheel', 'title': 'Колесо (Wheel): 5% максимума здоровья', 'reward': 'maximum_life_+%'},
+                'medal': {'id': 'medal', 'title': 'Медальон (Medallion)', 'reward': ['charm_slots'], 'options': [{'title': '+1 ячейка, 30% увеличение зарядов', 'reward': 'charm_charges_gained_+%'}]},
+                'cold': {'id': 'cold', 'title': 'Бейра (Beira): +10% к холоду', 'reward': 'base_cold_damage_resistance_%', 'gives': {'res_cold': 10}}}
+        got = landmarks.resolve([{'id': 'fin', 'opt': 1}, {'id': 'wheel'}, {'id': 'medal', 'opt': 1}, {'id': 'cold'}, {'id': 'fin', 'opt': 2}, {'id': 'fin'}], refs)[0]
+        self.assertEqual([g.get('gift') for g in got], [
+            {'keys': ['evasion_rating_+%'], 'text': '30% увеличение уклонения'}, {'keys': ['maximum_life_+%'], 'text': '5% максимума здоровья'},
+            {'keys': ['charm_charges_gained_+%'], 'text': '30% увеличение зарядов'}, None, None, None])
+
     def test_an_unmade_choice_is_not_made_by_the_program(self):
         got, problems = landmarks.resolve([{'id': 'tattoo-una', 'need': 'clearfell'}], with_choice())
         self.assertEqual(problems, [])
@@ -325,6 +339,165 @@ class BossNamesTest(unittest.TestCase):
             for rid in ('boss-rudja', 'boss-diamora', 'boss-tavakai'):
                 b = next(b for b in hits['bosses'].values() if b['key'] == rid)
                 self.assertTrue(names.of(book[rid]['title']).startswith('%s (%s)' % (b['name'][at], b['name'][en])), (code, rid))
+
+
+# Что игра пишет в журнал, когда босса убили: код строки таблицы реплик. В журнале автора (14–28.12.2026) такая реплика была после каждой его победы, а
+# после боя, где он погиб, — ни разу. Вторая строка — чего мало: насмешка над погибшим героем, начало боя
+SAID_DEAD = {'boss-krutog': ('Matiki_Wild_Krutog_OpenCage_Random', 'Matiki_Wild_Krutog_Callout'),
+             'boss-odyg-the-watch-sergeant': ('Cedrus_OdygDefeated_Wild_One', 'Odyg_PlayerKilled_Random'),
+             'boss-phanos-last-disciple-of-auria': ('Phanos_FallenGodBoss_Death', 'Phanos_FallenGodBoss_Emerge'),
+             'boss-anatolia': ('PainterRare_Death_13', 'PainterRare_ApproachFar_4'),
+             'boss-paulius-protector-of-the-nine': ('Essie_Combat_OnPauliusDeath_Random', 'Essie_Combat_ShieldBash_3'),
+             'boss-nero-pontifex-of-utopia': ('Nero_P2_Death', 'Nero_P1_PlayerKilled_Random'),
+             'boss-lumerius-the-saviour': ('LumeriusBoss_Phase2_Death_1', 'LumeriusBoss_Phase2_PlayerKilled_Random'),
+             'boss-asala-the-divine-sekhema': ('AscendedAsala_Death_1', 'AscendedAsala_PlayerDeath_Random'),
+             'boss-doryani-the-prodigium': ('DoryaniDreamBoss_Death_', 'DoryaniDreamBoss_PhaseChangeP3'),
+             'boss-tavakai-the-ngakuramakoi': ('TavakaiDream_Death_Random', 'TavakaiDream_PhaseChangeB'),
+             'boss-oriana-the-fractured': ('CountessDream_Death', 'CountessDream_PlayerDeath_Random')}
+
+
+class BossDiesTest(unittest.TestCase):
+    """Босс отмечается сам, когда игра даёт знать, что он убит. 30.12.2026 автор отмечал рукой Урсею, хотя дальше неё не пройти: текст задания её не
+    называет, а признаки актов 5–6 собирали по заданиям. Выход из Трущоб лежит в её комнате, и башня с колоколом рушится с её смертью
+    (уровень игры: 5_2/rooms/unique/bossroom_*.arm, objects/mamabossbelltower.ot — boss_death). Из всех боссов кампании, в чьей
+    комнате лежит путь дальше, без признака была она одна."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.cat = gamedata.load(ROOT / 'catalog' / 'data')
+        cls.book, game, _ = landmarks.load(ROOT / 'knowledge' / 'landmarks.json')
+        if not cls.cat or game != cls.cat['version'] or not cls.cat.get('logs'):
+            raise unittest.SkipTest('каталог не собран или справочник — другой версии игры')
+        cls.texts = {}
+        cls.route = [s for s in json.loads((ROOT / 'knowledge' / 'campaign.json').read_text(encoding='utf-8'))['steps'] if s.get('zone')]
+
+    def state(self, rid, lang='ru', codes=(), after=()):
+        """Босс на своём шаге: (отмечен ли, чем) после реплик codes в его зоне и переходов after."""
+        rec = self.book[rid]
+        at = next(n for n, s in enumerate(self.route) if s['zone'] == rec['zone'])
+        steps = [{k: s[k] for k in ('id', 'zone', 'name')} for s in self.route[at:at + 2]]
+        plan = {'title': 'Проба', 'steps': steps, 'goals': [dict({k: v for k, v in rec.items() if k != 'zone'}, need=steps[0]['id'])]}
+        if lang not in self.texts:
+            self.texts[lang] = logtext.LogText(gamedata.log_pack(self.cat, lang), lang)
+        text = self.texts[lang]
+        lines = test_core.zone('20:00:00', 1, 'G1_1', 'Берег реки') + test_core.zone('20:10:00', 55, rec['zone'], steps[0]['name'])
+        for code in codes:
+            row = text.say[code]
+            lines.append(test_core.say('20:15:00', text.npc[row[1]], logtext.clean(row[0])))
+        for n, code in enumerate(after):
+            lines += test_core.zone('20:3%d:00' % n, 56, code, code)
+        _, view, problems = test_core.build(lines, plan=plan, text=text)
+        self.assertEqual(problems, [])
+        b = test_core.boss(view, steps[0]['id'], rid)
+        return b['urgency'] == 'done', b['closedBy'] if b['urgency'] == 'done' else None
+
+    def test_the_way_on_opens_after_ursea(self):
+        rid = 'boss-ursea-matron-of-the-slumborn'
+        self.assertEqual([self.state(rid, after=z) for z in ((), ('G5_town',), ('G5_town', 'G5_2'), ('G5_3_1',), ('G5_3_1', 'G5_town'))],
+                         [(False, None)] * 3 + [(True, 'pass')] * 2)
+
+    def test_the_game_says_the_boss_is_dead(self):
+        for rid, (dead, alive) in SAID_DEAD.items():
+            for lang in self.cat['logs']:
+                self.assertEqual([self.state(rid, lang, c) for c in ((), (alive,), (alive, dead))], [(False, None)] * 2 + [(True, 'phrase')], (rid, lang))
+
+
+# Места 1.0, где игра помнит подобранную добычу героя, и те, у чьей метки на карте мира такой памяти нет: {метка карты мира: запись}
+PLACES = {'G1_4_DeadMessenger': 'cache-dead-courier', 'G1_5_RustedSkeletons': 'camp-tarnished-skeletons', 'G1_7_SlainKnight': 'quest-knights-grave',
+          'G1_8_ConquerorsBloodBasin': 'boss-rite-of-blood', 'G1_13_1_Frostwolf': 'boss-winter-henge', 'G1_13_2_FlameWraith': 'boss-yseld',
+          'G2_10_1_Rashida': 'boss-rashida', 'G2_10_2_SealedVampire': 'boss-entombed-acolyte', 'G2_5_1_OgTheMangler': 'boss-og',
+          'G2_4_1_MerchantRescue': 'camp-imperilled-merchant', 'G2_9_2_Locustmaster': 'boss-locust-master',
+          'G3_6_2_VaalColossus': 'quest-colossus-of-corruption', 'G3_11_SealedVampire': 'boss-gnawing-alcove',
+          'G4_2_1_Bathysphere': 'boss-marooned-bathysphere', 'G4_5_2_SealedVampire': 'boss-ichor-of-isolation',
+          'G5_8_1_SealedVampire': 'boss-sanguar-tomb',
+          'G5_1_Rare': 'boss-the-admiral', 'G5_1_FaustusBoat': 'cache-the-fair-marylene', 'G5_2_Rare': 'boss-humble-convent',
+          'G5_2_Cellars': 'cache-thieves-hollows', 'G5_3_1_Rare': 'boss-skittering-horror', 'G5_3_1_SmugglerStash': 'cache-smugglers-stashes',
+          'G5_3_1_PrisonerSupplies': 'quest-rafes-confession', 'G5_4_Rare': 'boss-madams-quarters', 'G5_5_Rare': 'boss-gallery-of-heroes',
+          'G5_6_Rares': 'boss-beasts-of-the-arena', 'G5_6_NPC': 'cache-a-survivor', 'G5_7_StatuePuzzle': 'cache-ring-of-statues',
+          'G5_7_Rare': 'boss-dark-descent', 'G5_8_1_Ambush': 'cache-cemetery-block', 'G5_8_1_Rare': 'boss-plagued-groundskeeper',
+          'G5_8_2_Sarcophagus': 'cache-notable-sarcophagus', 'G5_8_2_Rare': 'boss-guarded-nest', 'G5_9_ChessBoard': 'cache-unfinished-match',
+          'G5_9_Greenhouse': 'cache-overgrown-greenhouse', 'G5_9_Maze': 'cache-hedge-maze', 'G5_9_Rare': 'boss-anatolia',
+          'G5_10_Rare': 'boss-gemling-commander', 'G5_10_WineCellar': 'cache-wine-cellar', 'G5_11_CurrencyCabinet': 'cache-exhibit-of-wealth',
+          'G5_11_Bedroom': 'cache-dominus-bedchamber', 'G5_11_MapDeviceRoom': 'cache-hidden-room', 'G5_12_SmugglersStash': 'cache-smugglers-stash',
+          'G5_12_SpiderAmbush': 'boss-shuddering-pit', 'G5_12_VaseMonster': 'boss-suspicious-vase', 'G5_13_Rare': 'boss-rector-austerus',
+          'G5_13_Office': 'cache-orianas-office', 'G5_13_Library': 'cache-childrens-library', 'G5_14_Rare': 'boss-truths-hand',
+          'G5_14_Jewel': 'cache-forgotten-tithings', 'G5_15_Bells': 'cache-tolling-bells', 'G5_16_Chests': 'cache-twilight-bureaus',
+          'G6_2_Waterfall': 'quest-kaladi', 'G6_2_Ambush': 'boss-ivory-allegiance', 'G6_4_Rare': 'boss-jade-legacy'}
+# Места без метки карты мира: их игра отмечает только на миникарте; меч — предмет задания
+UNMARKED = {'cache-shrouded-falls': 'G4_4_1', 'quest-knights-sword': 'G1_7', 'cache-hatchery': 'G1_3', 'cache-raided-camp': 'G2_1',
+            'cache-priesthood-crypt': 'G3_4', 'cache-supply-room': 'G3_6_1', 'cache-abandoned-ship': 'G4_2_1', 'boss-tidal-cay': 'G4_2_1',
+            'cache-impaled-karui': 'G4_7', 'cache-stolen-fineries': 'G5_3_1', 'boss-doryanis-failure': 'G6_3'}
+
+
+class OneTimePlacesTest(unittest.TestCase):
+    """Места кампании 1.0 с добычей один раз на героя. Справочник собирали по 0.5, и до 26.12.2026 шестидесяти пяти таких мест в нём не было."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.book, game, _ = landmarks.load(ROOT / 'knowledge' / 'landmarks.json')
+        dat = ROOT / 'catalog' / 'sources' / str(game) / 'dat'
+        if not cls.book or not dat.is_dir():
+            raise unittest.SkipTest('нет справочника или исходных таблиц игры (catalog/sources)')
+        cls.tab = lambda _, name: json.loads(gzip.decompress((dat / (name + '.json.gz')).read_bytes()).decode('utf-8'))['columns']
+
+    def test_a_place_is_called_as_on_the_world_map(self):
+        """Запись — в зоне своей метки и названа её словами: парой «Русское (English)», а метка, которую русский клиент оставил английской
+        («Gnawing Alcove»), — одним английским словом. Метку, которая после подарка зовётся иначе, запись называет вторым именем, а первое,
+        которое карта показывает до подарка, — место: «где: Serene Interloper»."""
+        pins = self.tab('MapPins')
+        said = {k: (ru, en) for k, ru, en in zip(pins['Id'], pins['Name']['ru'], pins['Name']['en'])}
+        for pin, rid in PLACES.items():
+            rec, (ru, en) = self.book[rid], said[pin]
+            if rid == 'quest-kaladi':
+                self.assertEqual((ru, en, rec['spot']), ('Serene Interloper',) * 3)
+                ru, en = said[pin + 'Done']
+            # тайник Рэйфа карта показывает там, где он стоит, а путь к нему начинается в другой зоне
+            self.assertEqual(pin.rsplit('_', 1)[0], rec['handout'] if rid == 'quest-rafes-confession' else rec['zone'], rid)
+            self.assertEqual(rec['title'].split(': ')[0], en if ru == en else '%s (%s)' % (ru, en), rid)
+        self.assertEqual({rid: self.book[rid]['zone'] for rid in UNMARKED}, UNMARKED)
+
+    def test_the_loot_is_called_as_the_game_calls_it(self):
+        """Предмет в названии — его имя в таблице предметов игры, на обоих языках: «Алый амулет», а не «багровый»."""
+        base, seen = self.tab('BaseItemTypes')['Name'], 0
+        known = set(zip(base['ru'], base['en']))
+        for rid in [*PLACES.values(), *UNMARKED]:
+            title = self.book[rid]['title']
+            for word in (title if rid == 'quest-knights-sword' else title.partition(': ')[2]).split(', '):
+                m = re.fullmatch(r'(.+) \((.+)\)(?: \d+ уровня| — опыт)?', word)
+                self.assertTrue(m or '(' not in word, (rid, word))
+                if m:
+                    seen += 1
+                    self.assertIn(m.groups(), known, rid)
+        self.assertGreater(seen, 40)
+        self.assertIn(re.fullmatch(r'за дверью, ключ — (.+) \((.+)\)', self.book['cache-supply-room']['spot']).groups(), known)
+
+    def test_the_grave_waits_for_the_sword_and_the_sword_falls_by_chance(self):
+        """Могила рыцаря отдаёт сферу за меч, а меч падает с любого монстра той же зоны: без него к могиле не ходят."""
+        grave, sword = self.book['quest-knights-grave'], self.book['quest-knights-sword']
+        self.assertEqual((grave['needs'], grave['zone'], sword['zone'], sword['random'], 'monsters' in sword),
+                         (['quest-knights-sword'], 'G1_7', 'G1_7', True, False))
+
+    def test_the_trunk_waits_for_the_admiral(self):
+        """Сундук на «Любезной Марлене» заперт, ключ моряка падает с адмирала той же гавани."""
+        trunk, admiral = self.book['cache-the-fair-marylene'], self.book['boss-the-admiral']
+        self.assertEqual((trunk['needs'], trunk['zone'], admiral['zone']), (['boss-the-admiral'], 'G5_1', 'G5_1'))
+        self.assertIn("(Seafarer's Key)", admiral['title'])
+
+    def test_rafes_stash_is_a_goal_of_the_zone_where_rafe_is(self):
+        """Тайник стоит в Водохранилищах, а открывают его после разговора с Рэйфом: он в Подполье, и на маршруте оно позже. На шаге
+        Водохранилищ такую цель не взять — она стоит на шаге Подполья и говорит, где награда."""
+        rafe = self.book['quest-rafes-confession']
+        self.assertEqual((rafe['zone'], rafe['handout'], rafe['spot'].split(' · ')[0]), ('G5_12', 'G5_3_1', 'Makeshift Prison'))
+        route = json.loads((ROOT / 'knowledge' / 'campaign.json').read_text(encoding='utf-8'))
+        steps = [s.get('zone') for s in route['steps']]
+        self.assertLess(steps.index('G5_3_1'), steps.index('G5_12'))
+        need = next(g['need'] for g in route['goals'] if g['id'] == 'quest-rafes-confession')
+        self.assertEqual(next(s['zone'] for s in route['steps'] if s['id'] == need), 'G5_12')
+
+    def test_essence_is_in_every_zone_the_map_shows_it_in(self):
+        pins = self.tab('MapPins')
+        there = {re.sub('_Essences?(Done)?$', '', k) for k, en in zip(pins['Id'], pins['Name']['en']) if en in ('Essence', 'Essences')}
+        self.assertEqual((set(self.book['mech-essence']['zones']), len(there)), (there, 3))
 
 
 # Механика — одна запись на механику игры; zones — где её показывает карта мира кампании

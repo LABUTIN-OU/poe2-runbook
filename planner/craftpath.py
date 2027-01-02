@@ -35,7 +35,7 @@
 решения ведущей 05.12): путь идёт дальше, когда база достойная (не осквернён, нет строки без пользы на стоящей стороне —
 Core.junk_sides; строка цели слабее той же у надетого — не стоп; база не слабее падающей), есть потенциал (potential:
 верхняя оценка — строки целей сверх мест — лучше надетого) и есть шаг ядра в работе — без отсева исходов по ответу окна
-(Core.steps raw, когда ядро его умеет: путь сам проверяет следующее состояние): дешёвый (сфера превращения, усиления,
+(Core.steps raw: путь сам проверяет следующее состояние): дешёвый (сфера превращения, усиления,
 ловля — правила price) и верный (сущность, Сфера царей, снятие очернённого, раскрытие: кость уже брошена) — всегда; на
 удачу (кость, Сфера возвышения) — когда шанс САМОГО шага (pTop из Core.detail: верхняя ступень цели, с предзнаменованием
 стороны, без отголосков — число окна у шага) не ниже FLOOR. Вложенных решений нет. Решения окна помнятся вместе с шагом
@@ -57,7 +57,7 @@ craftdesk.py). Белая база без своих строк считаетс
 (и вложенного); она может придержать счёт, пока замок занят (как Desk.pause у «Поиска»), и вернуть True — «прекратить»:
 тогда ответа нет и в память ответов ничего не кладётся. Готовый ответ без счёта — known (тот же ключ, что у chance):
 окно спрашивает его под общим замком; ответа нет — счёт уходит в поток пути. Памяти модуля — только get и присваивание:
-их может очистить предел памяти (gctune.trim) посреди счёта. Сборщик мусора на время счёта выключен — только в его
+их может очистить предел памяти (gctune.shed) посреди счёта. Сборщик мусора на время счёта выключен — только в его
 границах: прежнее состояние возвращается, параллельные счёты — счётчиком под своим замком (выключение — на весь
 процесс); до включения счёт убирает за собой память своего ядра и подписи предметов (craftcore._SIG)."""
 import bisect
@@ -77,11 +77,14 @@ import craftcore
 import craftdesk
 import craftplan
 import gamedata
+import gctune
 
 FLOOR = craftdesk.DEAR_FLOOR    # порог автора: шаг на удачу (кость, Сфера возвышения) — когда его шанс не ниже
 STEPS = 16                      # шагов ядра в одном пути, не больше
 N_MAX = 400                     # путей в выборке — всегда: показываемый шанс ±3,3–4 пункта (граница Уилсона 90%)
 Z = 1.645                       # граница Уилсона: 90% с двух сторон
+SURE, POOR = 4.0, 3.0           # та же граница для слова раньше числа (chance: over). SURE — «шанс больше порога»: число придёт следом и слова
+                                # менять не должно, мимо границы оно окажется раз на десятки тысяч. POOR — «не больше»: числа за ним нет
 CLEARS = 1                      # снятий очернённого в одном пути, не больше (None — сколько скажет ядро, до STEPS)
 THIRDS = 3                      # решение окна — по долям ступени броска строки сущности (низ, середина, верх)
 STOPS = True                    # путь кончается там же, где окно (False — как сборка 2: только шаг ядра)
@@ -90,19 +93,22 @@ DEBT = 50000                    # молодых объектов после с�
 DRAIN = 0.005                   # уборка счёта — частями не дольше 5 мс, между частями — tick (окно идёт)
 STEP_MAX = 50000                # записей памяти решений, не больше: больше — очистка (запись ≈ 0,6 КБ)
 HTOT_MAX = 3000                 # пик памяти счёта (задание 47) — кэши самого счёта, не больше: итогов героя копии Desk,
-MEMO_MAX = 20000                # записей памяти ядра счёта: ответов,
+MEMO_MAX = 200000               # записей памяти ядра счёта: ответов,
 MADE_MAX = 60000                # предметов, что ядро счёта собрало само (вид, откуда, каким его слышит сравнение),
+NAMES_MAX = 300000              # номеров, по которым оно узнаёт предметы и строки,
 SIG_MAX = 2000                  # подписей предметов (craftcore._SIG); больше — очистка в tick (это кэши: ответы те же;
                                 # белые базы h79a: пик +454 МБ вместо +861, время +3%)
 
 _PATH = {}      # (подпись состояния, слот, место, …, подпись планки, подпись предмета) -> ответ chance
+_EARLY = {}     # тот же ключ -> {first, cheap, luck, least и most — границы готового числа (ahead)}: слово без числа (early, low)
 _STEP = {}      # (подпись состояния, …, подпись канонического предмета) -> (шаг, None); + ('window', трети[, 'first'])
                 # -> (шаг окна | None, причина конца | None)
 _NOW = {'sig': None}    # подпись состояния программы последнего счёта: записи _STEP других подписей — прочь (_purge)
 WHY = ('corrupted', 'places', 'base', 'potential', 'luck', 'nostep', 'clears', 'outcome', 'steps', 'level')   # причины конца
-DESK_MEMO = ('_pp', '_bare', '_htot', '_six', '_mpp', '_hlast', '_kin')     # свои памяти Desk (паспорта, итоги героя)
+DESK_MEMO = gctune.DESK                                             # свои памяти Desk (паспорта, итоги героя)
+DESK_ITEMS = ('_pp', '_bare', '_six', '_kin', '_arm')                       # из них — по самим предметам и их паспортам
 DESK_SIDE = ('_CHEAP', '_DEAR', '_KEEP_FIRST')                      # памяти слова окна уровня модуля craftdesk
-_PARAMS = {}    # (функция, параметр) -> есть ли он у неё: light у Desk.plain_word, raw у Core.steps
+_PARAMS = {}    # (функция, параметр) -> есть ли он у неё: light у Desk.plain_word
 _GC_LOCK = threading.Lock()
 _GC = {'depth': 0, 'on': True}  # идущих счётов; был ли сборщик включён до первого из них
 
@@ -262,7 +268,7 @@ def _grade_lvl(core, act, name):
 def _gain(core, slot, key, item, rec, new):
     """Что строка rec (уже на предмете new, своим числом) даёт предмету item — мерой ядра, как Core.line: строку, чьи
     свойства не идут ни в один стат этапа, ядро не меряет (исход 0); строка, до которой герой не дорос (Core.early), — 0."""
-    if not {x[0] for x in rec.get('st') or ()} & core.reach_on(item.get('cls_id')) or core.early(item, rec):
+    if not core.reaches({x[0] for x in rec.get('st') or ()}, item.get('cls_id')) or core.early(item, rec):
         return {'cls': 0, 'value': (0,), 'amount': 0.0, 'stats': []}
     return core.gain(slot, key, new, item, parent=item)
 
@@ -414,12 +420,11 @@ def _slim(core, s):
 def step_of(core, slot, key, item, bar):
     """Шаг ядра предмету в работе (Core.steps in_work, Core.pick) — как его называет ядро; для пути — без отсева исходов
     по ответу окна (raw=True, решение ведущей 05.12: отсев писался для окна без пути, путь сам проверяет следующее
-    состояние), когда Core.steps его умеет; иначе — как есть. None — шага нет."""
+    состояние). None — шага нет."""
     p = core.parts(item)
     if not p:
         return None
-    kw = {'raw': True} if _takes(type(core).steps, 'raw') else {}
-    return core.pick(core.steps(slot, key, item, bar, True, **kw), p[0]['rarity'])
+    return core.pick(core.steps(slot, key, item, bar, True, raw=True), p[0]['rarity'])
 
 
 def _core_slim(core, slot, key, item, full):
@@ -446,7 +451,7 @@ def _decide(core, slot, key, s0, bar, mkey):
 
 def _keep(k, v):
     """Запись в память решений; записей больше STEP_MAX — сначала очистка (только присваивание и clear: память может
-    очистить и предел памяти программы, gctune.trim)."""
+    очистить и предел памяти программы, gctune.shed)."""
     if len(_STEP) > STEP_MAX:
         _STEP.clear()
     _STEP[k] = v
@@ -514,13 +519,14 @@ def _walk(core, slot, key, start, bar, mkey, rng, log=None, ctx=None):
             return False, luck
         early = new.early(core)
         vs = None if early else core.versus(slot, key, new.item, bar)
+        won = vs == 'better' and core.won(slot, key, new.item, bar)
         if log is not None:
             log.append(dict({'step': s, 'canon': cur.canon(core), 'item': new.item, 'vs': vs}, **({'why': 'level'} if early else {})))
         if early:
             return False, luck
         cur = new
         if vs == 'better':
-            return True, luck
+            return won, luck            # лучше надетого, а сфер не стоит: его уже носят — путь кончен, и не удачей
     if log is not None:
         log.append({'step': None, 'why': 'steps', 'canon': cur.canon(core), 'mid': cur.canon_mid(core), 'item': None,
                     'vs': None})
@@ -546,8 +552,7 @@ def word(ctx, slot, key, item, light=False):
 
 
 def _takes(fn, name):
-    """Есть ли у функции параметр name — лёгкий режим слова окна (light у Desk.plain_word), шаг ядра без отсева (raw у
-    Core.steps); по функции, из памяти _PARAMS."""
+    """Есть ли у функции параметр name — лёгкий режим слова окна (light у Desk.plain_word); по функции, из памяти _PARAMS."""
     f = getattr(fn, '__func__', fn)
     got = _PARAMS.get((f, name))
     if got is None:
@@ -561,15 +566,14 @@ def _takes(fn, name):
 
 def cond3_why(core, slot, key, item):
     """Достойная база — пункт 2 правила 1в (решение ведущей 05.12): None — выполнено; иначе причина: corrupted —
-    осквернён; places — лишняя строка: строка без пользы на стоящей стороне (Core.junk_sides; строка цели слабее той же
+    осквернён; places — лишняя строка: строка без пользы на стоящей стороне (Desk.spoilt; строка цели слабее той же
     у надетого — не стоп: дальше решают потенциал и итоговое сравнение); base — база слабее падающей
-    (Core.base_weak)."""
+    (Desk.weak_base)."""
     if item.get('corrupted'):
         return 'corrupted'
-    if core.junk_sides(slot, key, item):
+    if core.d.spoilt(slot, key, item):
         return 'places'
-    b = core.bar(slot, key, item)
-    if core.base_weak(slot, key, item, core.sure(slot, key, item)[0] or item, b) is not None:
+    if core.d.weak_base(slot, key, item, core.sure(slot, key, item)[0] or item) is not None:
         return 'base'
     return None
 
@@ -603,7 +607,7 @@ _top = craftcore.top_of
 def potential(core, slot, key, item, bar):
     """Пункт 3 правила 1в — потенциал, оценка сверху (решение ведущей 05.12): на каждой стороне с k свободными местами
     (очернённая строка — тоже место: её снимают или раскрывают) для каждого свойства игры, что идёт в стат этапа
-    (core.reach_on), — k лучших родов по нему (старшая ступень по уровню предмета, верх броска; строки владык и, у белого и
+    (core.reaches), — k лучших родов по нему (старшая ступень по уровню предмета, верх броска; строки владык и, у белого и
     синего, сущностей — тоже; род — один раз); объединение — на предмет сверх мест. Лучше планки bar (Core.versus)?
     Каждое свойство у такого предмета не меньше, чем у любого заполнения мест, сравнение растёт со статами: «не лучше» —
     лучше планки предмет не станет ничем (на шанс пути это не влияет: из такого состояния удачи нет и так). Нет планки —
@@ -620,7 +624,7 @@ def potential(core, slot, key, item, bar):
     stay = [m for m in st['mods'] if m.get('how') != 'desecrated']
     taken = frozenset(f for m in stay for f in m.get('fams') or ())
     ess = (core.essences(item, page, st) if thing.get('rarity') in ('normal', 'magic') else [])
-    chosen, reach = {}, core.reach_on(item.get('cls_id'))
+    chosen = {}
     for side in craftcore.SIDES:
         k = room[side] - sum(1 for m in stay if m.get('side') == side)
         if k <= 0:
@@ -632,7 +636,7 @@ def potential(core, slot, key, item, bar):
         for m, how in recs:
             fam = tuple(m.get('fams') or ()) or ('id', m.get('id'))
             for sid, lo, hi in m.get('st') or ():
-                if sid in reach and lo is not None and hi is not None:
+                if lo is not None and hi is not None and core.reaches((sid,), item.get('cls_id')):
                     v = abs(_top(lo, hi))
                     got = best.get((sid, fam))
                     if got is None or v > got[0]:
@@ -648,7 +652,7 @@ def potential(core, slot, key, item, bar):
         new = core.put(cur, core.topped(m), how)
         if new is not None:
             cur = core.turn(new, 'rare')
-    return core.versus(slot, key, cur, bar) == 'better'
+    return core.won(slot, key, cur, bar)
 
 
 def window_step(ctx, slot, key, item, h):
@@ -714,6 +718,13 @@ def bounds(wins, n, z=None):
     return max(0.0, mid - half), min(1.0, mid + half)
 
 
+def ahead(wins, r, n):
+    """Каким выйдет готовое число — доля удач всей выборки из n путей, — когда пройдены r из них и удач wins: (не меньше — SURE, не больше — POOR).
+    Чем меньше путей осталось, тем оно вернее: выборка без возврата, её граница — та же, а пройденных путей будто в (n − 1) / (n − r) раз больше."""
+    k = (n - 1.0) / (n - r)
+    return max(wins / float(n), bounds(wins * k, r * k, SURE)[0]), min((wins + n - r) / float(n), bounds(wins * k, r * k, POOR)[1])
+
+
 def _keys(core, slot, key, item, bar):
     """(ключ памяти решений, ключ ответа, зерно): подпись состояния программы, слот, место, уходящие места, мир расчёта,
     подпись планки; у ответа — и подпись предмета. Зерно — только от слота и места (сборка 8): одно на все предметы,
@@ -733,7 +744,7 @@ class _Stop(Exception):
 class _Count:
     """Один счёт: ядро счёта (тот же Desk, те же взятые узлы, мир расчёта и уходящие места — ответы те же, — но своя
     память: тысячи состояний пути не остаются в памяти ядра окна), Desk слова окна (копия Desk с этим ядром), tick."""
-    __slots__ = ('core', 'memo', 'desk', 'tick', 'own', 'had')
+    __slots__ = ('core', 'memo', 'desk', 'tick', 'had')
 
     def __init__(self, core, tick=None):
         self.memo = {}
@@ -741,16 +752,15 @@ class _Count:
         # копия Desk со своими памятями паспортов и итогов героя: и ядро счёта, и слово окна меряют через неё —
         # насчитанное счётом уходит вместе с ним (не оседает в памятях Desk окна)
         self.desk = copy.copy(core.d)
-        # без ссылок на ядра Desk окна: копии руки, ядро мира после «Нужд» и общая память ядер — заново, от копии
-        self.desk._rows, self.desk._gone, self.desk._gauges, self.desk._core_after, self.desk._memo = {}, {}, {}, None, None
+        # без ссылок на ядра Desk окна: копии (gctune.COPIES), ядро мира после «Нужд» и общая память ядер — заново, от копии
+        self.desk._rows, self.desk._gone, self.desk._gauges, self.desk._seats, self.desk._elder = {}, {}, {}, {}, {}
+        self.desk._core_after, self.desk._memo, self.desk._core_kept = None, None, {}
         # меры ядра (Desk.prep: паспорт, итоги героя) — методами копии: иначе ядро счёта мерило бы памятями Desk окна
         self.desk.prep = {k: (getattr(self.desk, v.__name__) if isinstance(v, types.MethodType) and v.__self__ is core.d
                               else v) for k, v in (core.d.prep or {}).items()}
-        self.own = []
         for name in DESK_MEMO:
             if isinstance(getattr(self.desk, name, None), dict):
                 setattr(self.desk, name, {})
-                self.own.append(getattr(self.desk, name))
         self.core = craftcore.Core(self.desk, taken, memo=self.memo, world=core.world, gone=core.gone)
         self.core.brief = True
         self.desk.core = self.core
@@ -771,10 +781,14 @@ class _Count:
         записей) и собранные им предметы (craftcore.ITEMS; больше MADE_MAX) — и подписи предметов (больше SIG_MAX) — очистка. Это
         кэши: ответы те же; их значения не трогаем — бывают общими (как в dispose)."""
         trim(self.desk, ('_htot',))
-        subs = [(k in craftcore.ITEMS, m) for top in self.memo.values() if isinstance(top, dict) for k, m in top.items() if isinstance(m, dict)]
-        for items, most in ((False, MEMO_MAX), (True, MADE_MAX)):
-            some = [m for made, m in subs if made is items]
+        subs = [('made' if k in craftcore.ITEMS else 'names' if k in craftcore.NAMES else None, m)
+                for top in self.memo.values() if isinstance(top, dict) for k, m in top.items() if isinstance(m, dict)]
+        for kind, most in ((None, MEMO_MAX), ('made', MADE_MAX), ('names', NAMES_MAX)):
+            some = [m for of, m in subs if of == kind]
             if sum(len(m) for m in some) > most:
+                if kind == 'made':      # паспорта и итоги сторон держали бы ушедшие предметы
+                    some += [getattr(self.desk, name) for name in DESK_ITEMS] + [self.core._parts] + [
+                        p['slot'] for p in (self.core.prep, self.core.prep_seen)]
                 for m in some:
                     m.clear()
         if len(craftcore._SIG) > SIG_MAX:
@@ -787,20 +801,12 @@ class _Count:
         базы — сотни миллисекунд под интерпретатором, окно в это время шло бы только после неё."""
         tick = self.tick
         pause = (lambda: tick()) if tick is not None else None     # «прекратить» в уборке ничего не значит
-        for top in list(self.memo.values()):
-            if isinstance(top, dict):
-                for m in list(top.values()):
-                    if isinstance(m, dict):
-                        _drain(m, pause)    # кэши ядра счёта; их значения (предметы, ответы) не трогаем — бывают общими
-                _drain(top, pause)
-        self.memo.clear()
-        for name in ('_parts', '_white'):
-            x = getattr(self.core, name, None)
-            if isinstance(x, dict):
-                _drain(x, pause)
-        for x in self.own:
-            _drain(x, pause)
-        self.own = []
+        for name in gctune.SHARED:
+            setattr(self.desk, name, {})        # эта память — и того Desk, от которого счёт взят: её убирать ему
+        # всё, что растёт у этой копии Desk, её ядра и его короткого счёта (Core._twin). Значения (предметы, ответы) не трогаем — бывают общими
+        release(self.desk, pause)
+        # Desk и ядро держат друг друга: разомкнуть — и они уйдут сейчас, а не полной уборкой
+        self.desk.core, self.desk.prep = None, {}
         for name, had in self.had.items():
             m = getattr(craftdesk, name)
             for k in [k for k in list(m) if k not in had]:
@@ -877,23 +883,30 @@ def tidy():
 
 
 def release(desk, pause=None):
-    """Desk прошлого состояния больше не нужен: его растущие памяти — паспорта и итоги героя, ответы ядер (своего и копий) —
-    уходят счётом ссылок, частями (_drain), между частями — pause; прервёт счёт pause — остальное в другой раз. Иначе их разом
-    разбирала бы полная уборка: сотни тысяч объектов, до секунды."""
-    def answers(memo):
-        for k, x in list((memo or {}).items()):
-            if k == 'core':
-                yield from (m for m in x.values() if isinstance(m, dict))
-            elif isinstance(x, dict):
-                yield from answers(x)           # у копии Desk (мера окна, руки) память такая же
-    for m in list(answers(desk._memo)) + [getattr(desk, name) for name in DESK_MEMO]:
+    """Desk прошлого состояния больше не нужен: все его растущие памяти (gctune.memories) уходят счётом ссылок, частями (_drain), между
+    частями — pause; прервёт счёт pause — остальное в другой раз. Иначе их разом разбирала бы полная уборка: сотни тысяч объектов, до
+    секунды."""
+    for m in gctune.memories(desk):
         _drain(m, pause)
+
+
+def undo(desk, pause=None):
+    """Desk отслужил, и больше его никто не спросит: сначала его памяти (release), потом он сам с ядрами и копиями. Друг друга они держат десятком
+    ссылок, и без этого их разобрала бы только уборка по всей памяти, а её ждать часами (lagwatch). Сам Desk — последним: прервёт pause — в другой
+    раз найдётся и остальное."""
+    release(desk, pause)
+    t0 = time.perf_counter()
+    for x in gctune.cores(desk) + gctune.family(desk)[::-1]:
+        vars(x).clear()
+        if pause is not None and time.perf_counter() - t0 >= DRAIN:
+            pause()
+            t0 = time.perf_counter()
 
 
 def trim(desk, names=DESK_MEMO):
     """Свои памяти Desk (names), что растут с каждым предметом счёта, — не больше HTOT_MAX записей каждая, больше — очистка на
-    месте (это кэши: ответы те же, как у gctune.trim). У счёта пути — итоги героя перед каждым шагом (_Count._bound), у слов
-    прогрева — все после каждого слота (App._warm_run)."""
+    месте (это кэши: ответы те же, как у gctune.shed). У счёта пути — итоги героя перед каждым шагом (_Count._bound), у строки
+    «искать» — все после неё (App._seek_run)."""
     for name in names:
         m = getattr(desk, name, None)
         if isinstance(m, dict) and len(m) > HTOT_MAX:
@@ -925,6 +938,17 @@ def _ask(core, slot, key, item, bar):
     return item, mkey, pkey, seed, _PATH.get(pkey)
 
 
+def _told(step):
+    """Строки «было → стало» исходов шага и шага за ним (craftcore.full_of) — сразу: ответ живёт дольше счёта, а отложенные держали бы его ядро и
+    Desk."""
+    while step:
+        for _rec, g in step.get('aim') or ():
+            if g.get('full') is not None:
+                craftcore.full_of(g)
+                g['full'] = None
+        step = step.get('then')
+
+
 def known(core, slot, key, item, bar):
     """Готовый ответ пути без счёта (крючок окна): тот же ответ, что вернул бы chance(core, slot, key, item, bar), если
     он уже посчитан и лежит в памяти ответов (_PATH); иначе None. Ключ — тот же, что у chance (_ask). Путей не считает,
@@ -937,7 +961,21 @@ def known(core, slot, key, item, bar):
     return dict(got) if got is not None else None
 
 
-def chance(core, slot, key, item, bar, tick=None):
+def early(core, slot, key, item, bar, over):
+    """Слово пути, чьё число ещё считается: {first — первый шаг, cheap, luck — пока, p: None}, когда шанс уже наверняка больше over
+    (chance с over); None — этого не известно. Как known: без счёта, годится под общим замком."""
+    got = _EARLY.get(_ask(core, slot, key, item, bar)[2])
+    return dict(got, p=None) if got is not None and got['least'] > over + craftdesk.EPS else None
+
+
+def low(core, slot, key, item, bar, over):
+    """Числа ещё нет, но шанс уже наверняка не больше over (chance с over): пути, что чего-то стоит, у предмета нет. Как known:
+    без счёта, годится под общим замком."""
+    got = _EARLY.get(_ask(core, slot, key, item, bar)[2])
+    return got is not None and got['most'] <= over + craftdesk.EPS
+
+
+def chance(core, slot, key, item, bar, tick=None, over=None):
     """Шанс пути найденного предмета item к «лучше планки» bar — надетого как есть (удача пути — «НАДЕТЬ» окна;
     «улучшение против улучшения» — в словах окна по дороге, не в планке; None — слот пуст) шагами окна. {p — шанс (доля
     удачных путей), n — путей в выборке, wins — удачных, lo, hi — граница Уилсона шанса (Z), luck — шагов на удачу в
@@ -946,7 +984,9 @@ def chance(core, slot, key, item, bar, tick=None):
     дешёвый ли первый шаг, why — почему путь не начался (first None: причина из WHY; иначе None)}. Выборка — всегда
     N_MAX путей (правило 1в). Предмет уже лучше планки — p 1, путей 0. Память — по подписи (_PATH). tick — зовётся до
     первого шага и перед каждым шагом каждого пути; вернула True — счёт прекращён: None, в памяти ответов ничего
-    (решения ядра и окна в памяти решений _STEP — те же, что при полном счёте, — остаются)."""
+    (решения ядра и окна в памяти решений _STEP — те же, что при полном счёте, — остаются). over — хватит и слова без числа:
+    счёт кончается, как только шанс наверняка больше over (больше нуля — с первой удачи) или наверняка не больше, — {…, p: None}, оно
+    ждёт в early и low; полный счёт потом берёт решения готовыми."""
     item, mkey, pkey, seed, got = _ask(core, slot, key, item, bar)
     if got is not None:
         return dict(got)
@@ -955,7 +995,8 @@ def chance(core, slot, key, item, bar, tick=None):
     _gc_pause()
     try:
         ctx = _Count(core, tick)
-        out = _chance(ctx, slot, key, item, bar, mkey, seed)
+        out = _chance(ctx, slot, key, item, bar, mkey, seed, over)
+        _told(out['first'])
     except _Stop:
         out = None
     finally:
@@ -964,13 +1005,16 @@ def chance(core, slot, key, item, bar, tick=None):
         _gc_resume()
     if out is None:
         return None
-    if len(_PATH) > 256:
-        _PATH.clear()               # у ответа — первый шаг ядра с целями (слова окна): память держит немного
-    _PATH[pkey] = out
+    to = _PATH if out['p'] is not None else _EARLY
+    if len(to) > 256:
+        to.clear()                  # у ответа — первый шаг ядра с целями (слова окна): память держит немного
+    if out['p'] is None and pkey in to:         # о другом пороге уже спрашивали: верно и то, и другое
+        out = dict(out, least=max(out['least'], to[pkey]['least']), most=min(out['most'], to[pkey]['most']))
+    to[pkey] = out
     return dict(out)
 
 
-def _chance(ctx, slot, key, item, bar, mkey, seed):
+def _chance(ctx, slot, key, item, bar, mkey, seed, over=None):
     core = ctx.core
     ctx.check()
     start = dict(item, advanced=True)
@@ -1002,6 +1046,10 @@ def _chance(ctx, slot, key, item, bar, mkey, seed):
         wins += ok
         luck += k
         luck_w += k if ok else 0
+        if over is not None and r + 1 < n:
+            least, most = ahead(wins, r + 1, n)
+            if least > over + craftdesk.EPS or most <= over + craftdesk.EPS:
+                return {'p': None, 'least': least, 'most': most, 'first': out['first'], 'cheap': cheap, 'luck': luck / (r + 1.0)}
     lo, hi = bounds(wins, n)
     out.update(p=wins / float(n), n=n, wins=wins, lo=lo, hi=hi, luck=luck / float(n),
                luckWin=(luck_w / float(wins)) if wins else None)

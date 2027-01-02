@@ -15,8 +15,13 @@ heromodel), у остальных поле limit:
 Два предела на шаге (их решение 2026-11-30):
   * для ОЦЕНКИ вещей (herostats.compare, slot_item) — наибольшая потребность от этого шага до конца этапа (Prep.ahead): план
     готовится к умениям, которые придут в том же этапе (снайпер с «Охотничьих угодий» — скипетр с духом на «Берегу реки»
-    уже нужен), — то же число, что «Этапы» показывают в строке стата у первого шага этапа (Prep.stages);
+    уже нужен). Умения шага впереди занимают дух у героя, который к нему дошёл: с камнем не ниже запланированного и с узлами, которые
+    он по плану к нему возьмёт (Prep.coming). «Этапы» показывают то же для первого шага этапа (Prep.stages), но по плану и с деревом этапа
+    целиком;
   * для ПРЕДУПРЕЖДЕНИЯ «умениям не хватит» (herostats.shortfall) — то, что в ходу на самом шаге (Prep.at).
+
+На шаге, где план одно снимает («Снять»), а другое ставит, старое и новое вместе не бывают: в ходу сначала одно, потом другое. Предел
+такого шага — больший из двух наборов, а не их сумма (Prep.turns): и дух умений, и место камней поддержки.
 
 Что программа с пределом делает, — только понижает: часть стата до предела считается в группе стата из действующего списка
 слота, излишек сверх предела — в «если остальное равно». Предел не известен — стат считается как обычно, без предела.
@@ -33,9 +38,13 @@ heromodel), у остальных поле limit:
   * «эффективность резерва» с дерева: занято = (цена + дух камней поддержки) × множители резерва / (1 + сумма эффективности / 100)
     (poe2wiki Reservation; какое свойство игры к какому умению относится — rules.reservation каталога); «на N% меньше
     эффективности» умножает саму эффективность: «50% less Reservation Efficiency» — занято вдвое больше. Узлы — версия
-    дерева этапа (план), на забеге — взятые героем. Эффективность от качества камня (у одиннадцати умений) план не знает: без
-    неё занято больше. До целого — whole;
-  * игра числа не знает (призрак, чью цену задаёт связанный монстр; джинн, когда план не знает его узла восхождения;
+    дерева этапа (план), на забеге — взятые героем, на шагах впереди — и следующие по плану. Эффективность от качества камня (у
+    одиннадцати умений) план не знает: без неё занято больше. До целого — whole;
+  * приручённый зверь («Companion: Plague Harvester») занимает не число, а долю всего духа героя: 42,3% / (1 + эффективность
+    удержания) — сколько бы духа у героя ни было. Доли знает игра (reserve.share каталога, beast), число автора (spiritCost) при
+    известной доле не в счёт. У героя с духом T зверь занимает T × доля; духа хватает, когда T ≥ прочие умения + T × доли зверей, то
+    есть предел — прочие / (1 − доли) (whole);
+  * игра числа не знает (призрак, чью цену задаёт связанный монстр; зверь, чьей доли нет в каталоге; джинн, когда план не знает его узла восхождения;
     умение, которого в данных нет) — джинн узла восхождения героя (fromNode) дух не занимает (Prep.game) —
     цену вписывает автор, поле spiritCost умения: столько занимает умение — или один его приспешник, если их у умения
     несколько (MultipleReservation), — как пишет игра у умения. Не вписана у умения, которое по данным игры дух занимает, —
@@ -45,9 +54,10 @@ heromodel), у остальных поле limit:
 последний вставленный. «Богохульство» занимает дух за каждое проклятие в своих гнёздах
 (reserve.perCurse каталога: «Reserves 60 Spirit per socketed Curse»): столько, сколько камней умений в его гнёздах
 вставлено к шагу (Prep.socketed_at); нет ни одного — дух не занимает.
-Тем же счётом (Prep.counted) программа решает, хватит ли герою духа на умение, которого у него ещё нет: ответ F2 о неогранённом камне —
-по умениям и камням, что у героя стоят (Prep.joins), «нужно N духа» у цели — цена самого умения (Prep.price). Новому умению с несколькими
-приспешниками нужен дух на первого (Prep.fresh); у тех, что стоят, в счёте все, кого ждёт план, пока их вмещает дух героя (Prep.standing).
+Тем же счётом (Prep.counted) программа решает, хватит ли герою духа на умение, которого у него ещё нет, и на камень поддержки, который сам
+занимает дух: ответ F2 о неогранённом камне — по умениям и камням, что у героя стоят (Prep.joins), «нужно N духа» у цели — цена самого
+умения (Prep.price). Новому умению с несколькими приспешниками нужен дух на первого (Prep.fresh); у тех, что стоят, в счёте все,
+кого ждёт план, пока их вмещает дух героя (Prep.standing).
 
 Требование атрибута: камни умений в ходу — на уровне камня шага (как у духа; доли атрибутов — attrneed.gem_weights,
 числа по уровню — правило gemAttr), камни умений в гнёздах мета-умений — так же, на уровне «как можно выше», названные базы вещей периодов слотов на шаге (attrneed.sources), на забеге — и
@@ -68,8 +78,12 @@ import core
 import flaskplaces
 import gamedata
 import hands
+import heroinput
+import logtext
+import places
 
 KINDS = ('reserve', 'require', 'charms')
+QUEST_POINTS = 2                    # сколько очков пассивных умений даёт задание (все двенадцать кампании 1.0: knowledge/landmarks.json)
 MANY = 'MultipleReservation'        # метка игры: каждый приспешник умения занимает свою цену
 
 
@@ -81,16 +95,23 @@ def kinds(cat):
 
 def gem_of(cat, title):
     """Камень умения из данных игры по названию цели («Русское (English)»): запись справки игры (gamedata.fact_index:
-    level, keys, spirit?, reserve?, ascendancy?). Имя камня-заготовки («Spectre: {0}») подходит к любому такому имени.
-    None — такого камня в данных нет."""
+    level, keys, spirit?, reserve?, ascendancy?). Имя камня-заготовки («Spectre: {0}») подходит к любому такому имени, whom — чьё
+    имя в него подставлено («Companion: Plague Harvester» — Plague Harvester). None — такого камня в данных нет."""
     gems = gamedata.fact_index(cat)['gems']
     name = attrneed.english(title)
     if name in gems:
         return gems[name]
     for own, rec in gems.items():
         if '{0}' in own and re.fullmatch(re.escape(own).replace(r'\{0\}', '.+'), name):
-            return rec
+            return dict(rec, whom=heroinput.chosen({'name': own}, name))
     return None
+
+
+def beast(gem, whom):
+    """Какую долю всего духа героя удерживает приручённый зверь whom (имя монстра) по данным игры (reserve.share записи камня gem): 0,474 у
+    «Mighty Silverfist». None — камень не зверя, зверь не назван, или его доли каталог не знает."""
+    x = (((gem or {}).get('reserve') or {}).get('share') or {}).get(whom)
+    return None if x is None else Fraction(str(x)) / 100
 
 
 def stone(gem):
@@ -157,23 +178,47 @@ def held(price, stones, k=1, own=1):
     return out
 
 
-def whole(groups):
+def whole(groups, shares=None, spirit=None):
     """Дух умений целым числом: groups — [(сколько раз платят, [точная цена каждой части])] по умениям -> (всего, [[целое каждой
     части]]). Как округляет игра, она не говорит. У героев лестницы, чей дух занят впритык (26.12.2026), сходятся два способа — всю
     сумму вверх и каждое умение до ближайшего; «каждое вверх» у троих просит больше, чем у них есть. Берём большее из двух. Целые
-    частей в сумме дают ровно это число: каждая округлена вниз или вверх, вверх — те, у кого дробь больше."""
-    units = [(x, n, m) for n, (times, xs) in enumerate(groups) for _ in range(times) for m, x in enumerate(xs)]
-    total = max(math.ceil(sum(x for x, _n, _m in units)), sum(times * math.floor(sum(xs) + Fraction(1, 2)) for times, xs in groups))
+    частей в сумме дают ровно это число: каждая округлена вниз или вверх, вверх — те, у кого дробь больше.
+
+    shares — [[какую долю ВСЕГО духа героя берёт часть сверх своей цены]] в том же порядке (приручённые звери; None — долей нет): вместе они
+    округляются один раз, вверх. spirit — сколько у героя духа. None — берём наименьший, при котором его хватает всем (T ≥ цены + T × доли,
+    то есть цены / (1 − доли)): это и есть «всего», больше — тоже хватит. Доли вместе берут весь дух — такого нет: «всего» — None, целые —
+    без долей."""
+    shares = shares or [[0] * len(xs) for _times, xs in groups]
+    part = sum(times * sum(ys) for (times, _xs), ys in zip(groups, shares))
+    least = [sum(times * sum(xs) for times, xs in groups), sum(times * math.floor(sum(xs) + Fraction(1, 2)) for times, xs in groups)]
+    never = spirit is None and part >= 1
+    if spirit is None:
+        spirit = 0 if never else math.ceil(max(least) / (1 - part))
+    units = [(x + y * spirit, n, m) for n, ((times, xs), ys) in enumerate(zip(groups, shares)) for _ in range(times)
+             for m, (x, y) in enumerate(zip(xs, ys))]
+    total = max(math.ceil(least[0] + part * spirit), least[1] + math.ceil(part * spirit))
     out = [[0] * len(xs) for _times, xs in groups]
     for x, n, m in units:
         out[n][m] += math.floor(x)
-    for _x, n, m in sorted(units, key=lambda u: math.floor(u[0]) - u[0])[:total - sum(map(sum, out))]:
+    up = sorted(units, key=lambda u: math.floor(u[0]) - u[0])
+    for k in range(total - sum(map(sum, out))):
+        _x, n, m = up[k % len(up)]
         out[n][m] += 1
-    return total, out
+    return None if never else total, out
 
 
 def _int(x):
     return core.is_int(x) and not isinstance(x, bool)
+
+
+def _rank(lim):
+    """Какой из пределов больше: не известный — больше любого числа."""
+    return lim['value'] is None, lim['value'] or 0
+
+
+def _codes(reward):
+    """Коды награды цели маршрута (поле reward: один или список) списком."""
+    return [reward] if isinstance(reward, str) else reward or []
 
 
 class Prep:
@@ -219,6 +264,14 @@ class Prep:
                 at = soon.get(g['id'], 0)
                 if at is not None:
                     self.sups.setdefault(g['for'], []).append((dict(g, need=self.steps[at]) if at else g, _support(cat, g.get('title'))))
+        # шаг -> id умений и камней поддержки, которые план на нём снимает («Снять») и ставит; камень, вставленный в умение, которое на
+        # этом же шаге снимают, — не новый: без того умения его нет
+        self.leave, self.enter = {}, {}
+        for field, steps_of in (('until', self.leave), ('need', self.enter)):
+            for g in goals:
+                at = self.idx.get(g.get(field)) if g.get('kind') in ('skill', 'support') and not g.get('slot') else None
+                if at is not None and not (field == 'need' and {g['id'], g.get('for')} & self.leave.get(at, set())):
+                    steps_of.setdefault(at, set()).add(g['id'])
         # требования названных баз вещей слотов: [(первый шаг, последний, что это, {атрибут: число}, held — attrneed.sources)]
         # камни поддержки плана, вставленные на шагах: вместимость (attrneed.supports_in_use); умения, которые даёт только
         # предмет, и уровень зон к шагу — по нему уровень предмета (а с ним и умения) по плану
@@ -239,6 +292,7 @@ class Prep:
             self.parts.setdefault((g['for'], g.get('part') or '#' + g['id']), []).append(self.span(row)[0])
             if _int(g.get('skillGem')):
                 self.socketed.setdefault(g['for'], []).append((row, attrneed.gem_weights(cat, g.get('title')) or {}))
+        self.still = places.silent(cat, plan) if cat else {}
         self.from_item = [g for g in self.skills if g.get('fromItem')]
         self.reach = gamedata._step_reach(cat, steps) if cat else {}
         # уровень зон к каждому шагу (с картами) и род камня умения (камень духа делают из своих неогранённых камней) —
@@ -252,7 +306,9 @@ class Prep:
             rows, _ = attrneed.sources(cat, plan)
             self.items = [(r['at'], r['until'], r['what'], r['need'], r.get('held')) for r in rows if r['tab'] == 'items']
         self.weapons = attrneed.WeaponRules(cat, plan, self.lines) if self.items or self.weights or self.socketed else None
-        self._eff, self._ease = {}, {}
+        self._eff, self._ease, self._asc = {}, {}, {}
+        # задания маршрута, которые дают очки пассивных умений: шаги, к которым план их делает
+        self.quests = [self.idx[g['need']] for g in goals if g.get('need') in self.idx and logtext.POINTS in _codes(g.get('reward'))]
 
     # --- окна и уровни ---------------------------------------------------------------------------------
 
@@ -263,9 +319,17 @@ class Prep:
         last = self.idx.get(g.get('until'), self.last) if g.get('until') else self.last
         return first, last
 
-    def in_use(self, g, pos):
+    def in_use(self, g, pos, off=None):
+        """В ходу ли умение g на шаге: его срок и ничто его не выключает — предмет плана (places.silent), а у самого героя (off — id умений,
+        core: barred) — то, что на нём надето."""
         first, last = self.span(g)
-        return first <= pos <= last
+        return first <= pos <= last and (pos not in self.still.get(g['id'], ()) if off is None else g['id'] not in off)
+
+    def turns(self, pos):
+        """Наборы того, что на шаге в ходу вместе: [{id умений и камней поддержки, которых в наборе нет}]. План на шаге одно снимает, другое
+        ставит — сначала в ходу старое без нового, потом новое без старого; иначе набор один, и в нём всё."""
+        old, new = self.leave.get(pos), self.enter.get(pos)
+        return (new, old) if old and new else (set(),)
 
     def planned(self, g, pos):
         """Запланированный уровень камня умения на шаге: наибольшая ступень «уровень N» со сроком не позже шага, иначе
@@ -321,13 +385,14 @@ class Prep:
                 out.append((row, w))
         return out
 
-    def supports_at(self, g, pos):
+    def supports_at(self, g, pos, gone=()):
         """Камни поддержки умения g, которые на шаге pos меняют удержание духа: [(цель, stone)]. В гнезде (part) — последний вставленный
-        к шагу, каким бы он ни был: на его место встал обычный камень — прежний больше ничего не меняет."""
+        к шагу, каким бы он ни был: на его место встал обычный камень — прежний больше ничего не меняет. gone — камни, которых в наборе
+        шага нет (turns)."""
         live = {}
         for s, x in self.sups.get(g['id'], ()):
             first, last = self.span(dict(s, until=s.get('until') or g.get('until')))
-            if first <= pos <= last:
+            if first <= pos <= last and s['id'] not in gone:
                 key = s.get('part') or '#' + s['id']
                 if key not in live or first >= live[key][0]:
                     live[key] = (first, s, x)
@@ -349,10 +414,11 @@ class Prep:
     def game(self, g):
         """Что игра знает о цене духа умения: {known — умение есть в данных, reserves — занимает ли дух (None — не
         известно: умения в данных нет), costs — цена по уровням камня (одно число — на все уровни) или None — числа нет,
+        share — у приручённого зверя вместо числа: какую долю всего духа он занимает (beast),
         free, count — сколько приспешников по умолчанию игры, many — каждый приспешник занимает свою цену, types}."""
         gem = self.gem.get(g['id'])
         if gem is None:
-            return {'known': False, 'reserves': None, 'costs': None, 'free': 0, 'count': 1, 'many': False, 'types': set(),
+            return {'known': False, 'reserves': None, 'costs': None, 'share': None, 'free': 0, 'count': 1, 'many': False, 'types': set(),
                     'perCurse': None}
         res = gem.get('reserve') or {}
         # Умение, которое даёт узел восхождения героя (fromNode — ascendancy.mark), а в данных игры у него только метка типа
@@ -363,7 +429,7 @@ class Prep:
             res = {}
         costs = list(gem['spirit']) if gem.get('spirit') and not res.get('unknown') else None
         types = set(res.get('types') or ())
-        return {'known': True, 'reserves': bool(res) or bool(gem.get('spirit')), 'costs': costs,
+        return {'known': True, 'reserves': bool(res) or bool(gem.get('spirit')), 'costs': costs, 'share': beast(gem, gem.get('whom')),
                 'free': res.get('free') or 0, 'count': res.get('count') or 1, 'many': MANY in types, 'types': types,
                 'perCurse': res.get('perCurse') if _int(res.get('perCurse')) else None}
 
@@ -386,27 +452,26 @@ class Prep:
     def cost(self, g, pos, nodes, levels=None, future=False, real=None):
         """Цена умения g на шаге pos — или у самого героя (real: (уровень камня, сколько проклятий в гнёздах, сколько приспешников —
         None: сколько ждёт план)): {goal, what, by — game | author, level, base — цена одного приспешника по данным игры, paid —
-        сколько приспешников её платят, eff — эффективность резерва; price и times — что и сколько раз платят (reserve забирает их и
-        ставит spirit — сколько духа занято)} — или {…, unknown: True}: умение дух занимает, а цены не знают ни игра, ни автор. None —
+        сколько приспешников её платят, eff — эффективность резерва; price и times — что и сколько раз платят (counted забирает их и
+        ставит spirit — сколько духа занято); share — у приручённого зверя вместо цены: доля всего духа по данным игры} — или {…, unknown: True}: умение дух занимает, а цены не знают ни игра, ни автор. None —
         умение дух не занимает (или цена — ноль: все его приспешники бесплатны)."""
         info = self.game(g)
         own = g.get('spiritCost') if _int(g.get('spiritCost')) and g['spiritCost'] >= 0 else None
         paid = max(0, (real and real[2] or self.count(g, info)) - info['free'])
         rec = {'goal': g['id'], 'what': g.get('title') or g['id']}
-        if info['perCurse']:
-            # «Богохульство»: за каждое проклятие в гнёздах — по данным игры; проклятий нет — дух не занимает
-            n = real[1] if real else len(self.socketed_at(g['id'], pos))
-            if not n:
-                return None
+
+        def game(**more):
+            # цена по данным игры — и чем её меняет дерево; эффективности удержания не осталось — цена не известна
             inc, mult = self.efficiency(info['types'], nodes)
             if divisor(inc) <= 0:
                 return dict(rec, unknown=True)
-            out = dict(rec, by='game', base=info['perCurse'], paid=n, price=info['perCurse'] * n, times=1, perCurse=True)
-            if inc:
-                out['eff'] = inc
-            if mult != 1:
-                out['mult'] = float(mult)
-            return out
+            return dict(rec, by='game', **more, **({'eff': inc} if inc else {}), **({'mult': float(mult)} if mult != 1 else {}))
+        if info['perCurse']:
+            # «Богохульство»: за каждое проклятие в гнёздах — по данным игры; проклятий нет — дух не занимает
+            n = real[1] if real else len(self.socketed_at(g['id'], pos))
+            return game(base=info['perCurse'], paid=n, price=info['perCurse'] * n, times=1, perCurse=True) if n else None
+        if info['share'] is not None:
+            return game(share=info['share'], paid=1, price=0, times=1)
 
         def author():
             # цена автора — как пишет игра у умения: у умения с несколькими приспешниками — за одного; и ноль виден
@@ -427,29 +492,27 @@ class Prep:
         if len(info['costs']) > 1 and lv is None:
             return dict(rec, unknown=True) if own is None else author()
         base = info['costs'][min(lv, len(info['costs'])) - 1] if lv else info['costs'][0]
-        inc, mult = self.efficiency(info['types'], nodes)
-        if divisor(inc) <= 0:
-            return dict(rec, unknown=True)
-        out = dict(rec, by='game', base=base, paid=paid, price=base, times=paid)
-        if lv:
-            out.update(level=lv, levelBy=src)
-        if inc:
-            out['eff'] = inc
-        if mult != 1:
-            out['mult'] = float(mult)
-        return out
+        return game(base=base, paid=paid, price=base, times=paid, **({'level': lv, 'levelBy': src} if lv else {}))
 
-    def reserve(self, pos, nodes, levels=None, future=False):
-        """Предел духа на шаге: {value — сумма (None — не известна), parts — умения и камни поддержки с ценой (в сумме — value), unknown —
-        умения без цены}."""
-        total, parts, unknown = self.counted([(g, self.supports_at(g, pos), self.cost(g, pos, nodes, levels, future))
-                                              for g in self.skills if self.in_use(g, pos)], nodes)
-        return {'value': None if unknown else total, 'parts': parts, 'unknown': unknown}
+    def reserve(self, pos, nodes, levels=None, future=False, off=None):
+        """Предел духа на шаге: {value — сколько его нужно герою (None — не известно, или приручённые звери занимают его весь: сколько ни дай,
+        не хватит), parts — умения и камни поддержки с ценой (в сумме — value), unknown — умения без цены}. Наборов на шаге два (turns) —
+        тот, которому нужно больше."""
+        best = None
+        for gone in self.turns(pos):
+            total, parts, unknown = self.counted([(g, self.supports_at(g, pos, gone), self.cost(g, pos, nodes, levels, future))
+                                                  for g in self.skills if self.in_use(g, pos, off) and g['id'] not in gone], nodes)
+            lim = {'value': None if unknown else total, 'parts': parts, 'unknown': unknown}
+            if best is None or _rank(lim) >= _rank(best):
+                best = lim
+        return best
 
-    def counted(self, rows, nodes):
+    def counted(self, rows, nodes, spirit=None):
         """Сколько духа занимают умения rows — [(умение, его камни поддержки (supports_at), его цена (cost))]: (всего — без умений, чьей цены
-        не знает никто; части; умения без цены). Другого счёта духа в программе нет."""
-        groups, unknown = [], []            # умения: (сколько раз платят, точные цены частей, сами части)
+        не знает никто; части; умения без цены). Другого счёта духа в программе нет. spirit — сколько духа у героя: от него зависит, сколько
+        занимает приручённый зверь; None — наименьший, при котором хватает всем (whole). share части — сколько процентов всего духа
+        занимает зверь (с эффективностью удержания) или прибавляет к нему камень поддержки."""
+        groups, shares, unknown = [], [], []            # умения: (сколько раз платят, точные цены частей, сами части); доли всего духа
         for g, live, c in rows:
             c, stones = c and dict(c), [x for _s, x in live]
             if any(x['life'] for x in stones):
@@ -459,22 +522,27 @@ class Prep:
             if c and c.get('unknown'):
                 unknown.append({'goal': c['goal'], 'what': c['what']})
                 c = None
-            price, times = (c.pop('price'), c.pop('times')) if c else (0, 1)
+            price, times, share = (c.pop('price'), c.pop('times'), c.pop('share', 0)) if c else (0, 1, 0)
             if c and c['by'] == 'author':
                 # цена автора — число из окна умения в игре: эффективность и множители камней в нём уже есть
                 groups.append((times, [price], [c]))
+                shares.append([0])
                 times, xs = 1, [x['own'] * dearer(inc, mult) for x in stones]
+                ys = [0] * len(xs)
             else:
                 # Эффективность удержания делит и дух самих камней поддержки: без этого пятеро героев лестницы занимали бы больше духа,
                 # чем у них есть (26.12.2026). Действует ли на него и «удерживают на N% меньше», ни у кого из них не видно — не считаем.
                 # Эффективности не осталось — цена умения не известна (cost), а камень занимает своё число
                 rate = 1 / divisor(inc) if divisor(inc) > 0 else 1
                 xs = held(price, stones, mult * rate, max(1, mult) * rate)
+                # доля зверя растёт от камней поддержки так же, как цена, а дух самих камней — число
+                ys = held(share, [dict(x, own=0) for x in stones], mult * rate)
                 recs = [dict(r, eff=inc) if inc else r for r in recs]
-                xs, recs = (xs, [c] + recs) if c else (xs[1:], recs)
-            rows = [(x, r) for x, r in zip(xs, recs) if x or r is c]
-            groups.append((times, [x for x, _r in rows], [r for _x, r in rows]))
-        total, ints = whole([(times, xs) for times, xs, _recs in groups])
+                xs, ys, recs = (xs, ys, [c] + recs) if c else (xs[1:], ys[1:], recs)
+            rows = [(x, y, dict(r, share=round(float(y * 100), 1)) if y else r) for x, y, r in zip(xs, ys, recs) if x or y or r is c]
+            groups.append((times, [x for x, _y, _r in rows], [r for _x, _y, r in rows]))
+            shares.append([y for _x, y, _r in rows])
+        total, ints = whole([(times, xs) for times, xs, _recs in groups], shares, spirit)
         return total, [dict(r, spirit=n) for (_times, _xs, recs), ns in zip(groups, ints) for r, n in zip(recs, ns)], unknown
 
     # --- дух самого героя --------------------------------------------------------------------------------
@@ -485,9 +553,14 @@ class Prep:
         остальных, которых ждёт план, ставят, когда хватит духа. Уровень умения от предмета — у предмета."""
         return g, (), self.cost(g, None, nodes, real=(None if g.get('fromItem') or g['id'] in self.by_item else level, 1, 1))
 
-    def price(self, g, level, nodes):
-        """Сколько духа нужно умению g, которого у героя ещё нет, камнем уровня level (fresh). 0 — не займёт, или его цены не знает никто."""
-        return self.counted([self.fresh(g, level, nodes)], nodes)[0]
+    def price(self, g, level, nodes, spirit=None):
+        """Сколько духа нужно умению g, которого у героя ещё нет, камнем уровня level (fresh). 0 — не займёт, или его цены не знает никто.
+        spirit — сколько духа у героя: без него о приручённом звере числа нет (0), его доля — share."""
+        return self.counted([self.fresh(g, level, nodes)], nodes, spirit)[0]
+
+    def share(self, g, nodes):
+        """Сколько процентов всего духа займёт приручённый зверь умения g, которого у героя ещё нет, — с узлами nodes; не зверь — None."""
+        return next((p['share'] for p in self.counted([self.fresh(g, 1, nodes)], nodes)[1] if p.get('share')), None)
 
     def standing(self, view, nodes, spirit=None):
         """Строки counted умений, которые у героя стоят (вид страницы «Игра»), — с отмеченным уровнем камня и вставленными камнями. Умение,
@@ -509,20 +582,36 @@ class Prep:
             live = [(x, _support(self.cat, x['title'])) for x in stones]
             out.append((g, [(x, s) for x, s in live if s], c))
         for _g, _live, c in reversed(out) if spirit is not None else ():
-            while c and c.get('times', 0) > 1 and self.counted(out, nodes)[0] > spirit:
+            while c and c.get('times', 0) > 1 and self.counted(out, nodes, spirit)[0] > spirit:
                 c['times'] -= 1
         return out
 
-    def joins(self, nodes, view, row, level, spirit):
+    def joins(self, nodes, view, row, level, spirit, stone=None):
         """Встанет ли у героя, чей дух — spirit, умение строки row вида «Игра», которого у него ещё нет, камнем уровня level: 0 — встанет
-        вместе со всеми, что стоят (standing), или духа не занимает; не встанет — сколько духа ему нужно (price)."""
-        g = self.by_row[row['id']]
-        rows = self.standing(view, nodes, spirit) + [self.fresh(g, level, nodes)]
-        return self.price(g, level, nodes) if self.counted(rows, nodes)[0] > spirit else 0
+        вместе со всеми, что стоят (standing), или духа не занимает; не встанет — сколько духа ему нужно. Приручённому зверю —
+        сколько он займёт, когда духа хватит всем: доля нынешнего духа меньше того, чего герою не хватает. stone — (камень
+        поддержки, который вставляют, и тот, на чьё место, — или None; ячейки плитки): тогда умение у героя уже стоит, а
+        вопрос — о нём вместе с этим камнем."""
+        g, rows, was = self.by_row.get(row['id']), self.standing(view, nodes, spirit), 0
+        if stone:
+            new, old = stone
+            at = next((n for n, r in enumerate(rows) if r[0] is g), None)
+            takes = _support(self.cat, new.get('title'))
+            if at is None or not takes:
+                return 0
+            was = self.counted(rows, nodes, spirit)[0]          # счёт программы мог насчитать больше, чем у героя есть
+            mine = rows[at] = g, [(x, y) for x, y in rows[at][1] if x is not old] + [(new, takes)], rows[at][2]
+        else:
+            mine = self.fresh(g, level, nodes)
+            rows.append(mine)
+        if self.counted(rows, nodes, spirit)[0] <= max(was, spirit):
+            return 0
+        enough = self.counted(rows, nodes)[0]
+        return self.counted([mine], nodes, spirit if enough is None else enough)[0]
 
     # --- требования атрибутов ---------------------------------------------------------------------------
 
-    def require(self, pos, nodes, levels=None, worn=(), future=False, sockets=None, granted=None, rules=None, planned=False):
+    def require(self, pos, nodes, levels=None, worn=(), future=False, sockets=None, granted=None, rules=None, planned=False, off=None):
         """Пределы атрибутов на шаге: {атрибут: {value — наибольшее требование (0 — ничто не требует), parts — что
         требует, по убыванию: [{what, need, by — gem | item | worn | support | granted, goal?, times? — во сколько раз правило
         игры увеличило требования этого оружия, arms? — на сколько процентов узлы дерева снизили их сверх ease}]}}. Требования
@@ -544,7 +633,7 @@ class Prep:
         rule = lambda held: self.weapons.at(held, pos, None if planned else on | set(rules or ()), sure=True)     # noqa: E731
         free = rule((hands.GEMS, False))[1] if self.weapons else ()         # чего камни умений не требуют
         for g in self.skills:
-            if not self.in_use(g, pos):
+            if not self.in_use(g, pos, off):
                 continue
             # камни умений в гнёздах мета-умения — как камень умения, на уровне «как можно выше»
             for row, w in self.socketed_at(g['id'], pos):
@@ -573,10 +662,9 @@ class Prep:
                 if a in found and n:
                     found[a].append({'what': what, 'by': 'worn', 'need': n if whole and whole[0] else cut(n)})
         counts = dict(sockets) if sockets is not None else {}
-        if sockets is None:
-            for _, a, lo, hi in self.sup_use:
-                if lo <= pos <= hi:
-                    counts[a] = counts.get(a, 0) + 1
+        for gone in self.turns(pos) if sockets is None else ():
+            live = [a for g, a, lo, hi in self.sup_use if lo <= pos <= hi and g['id'] not in gone and g['for'] not in gone]
+            counts.update({a: max(counts.get(a, 0), live.count(a)) for a in set(live)})
         for a, n in counts.items():
             need = attrneed.support_need(self.gem_rule, n)
             if a in found and need:
@@ -586,7 +674,7 @@ class Prep:
         else:
             ilvl = self.reach.get(self.steps[pos]) if 0 <= pos < len(self.steps) else None
             lv = attrneed.item_skill_level(self.gem_rule, ilvl)
-            have = [(g.get('title'), lv) for g in self.from_item if self.in_use(g, pos)] if lv else []
+            have = [(g.get('title'), lv) for g in self.from_item if self.in_use(g, pos, off)] if lv else []
         for title, lv in have:
             need = attrneed.gem_need(self.gem_rule, attrneed.gem_weights(self.cat, title), lv) if lv else None
             for a, n in (need or {}).items():
@@ -606,15 +694,35 @@ class Prep:
         """Узлы дерева, которые план даёт на шаге: версия дерева этапа целиком и узлы, которые она берёт с предметов
         (зачарование амулета)."""
         ph = buildstage.version(self.plan, 'tree', pos) or {}
-        # и узлы восхождения, которые план к этому шагу берёт (ascendancy.taken_at)
-        asc = ascendancy.taken_at(self.plan, pos, self.plan.get('ascPoints') or ascendancy.POINTS)
-        return [n['id'] for n in (ph.get('nodes') or []) + attrneed.with_items(ph) if n.get('id')] + asc
+        return [n['id'] for n in (ph.get('nodes') or []) + attrneed.with_items(ph) if n.get('id')] + self.asc_nodes(pos)
 
-    def at(self, pos, nodes=None, levels=None, worn=(), future=False, sockets=None, granted=None, rules=None):
+    def asc_nodes(self, pos):
+        """Узлы восхождения, которые план к этому шагу берёт (ascendancy.taken_at) — посчитанное помнится."""
+        if pos not in self._asc:
+            self._asc[pos] = ascendancy.taken_at(self.plan, pos, self.plan.get('ascPoints') or ascendancy.POINTS)
+        return self._asc[pos]
+
+    def points(self, pos):
+        """Сколько узлов дерева у героя к шагу по плану: очко за уровень (уровень героя — уровень зон к шагу) и очки заданий маршрута. На
+        забеге автора 29.12.2026 этот счёт и взятые узлы расходятся не больше чем на восемь."""
+        return (self.zone[pos] or 1) - 1 + QUEST_POINTS * sum(at <= pos for at in self.quests) if 0 <= pos < len(self.zone) else 0
+
+    def coming(self, pos, nodes, now):
+        """Узлы, с которыми герой придёт на шаг впереди pos, когда сейчас (на шаге now) у него nodes: ещё столько следующих узлов версии
+        дерева этапа, сколько очков прибавится по дороге, и узлы восхождения, которые план к шагу берёт. От них зависит, сколько духа
+        займут умения того шага: второго приручённого зверя план зовёт уже с «Верным товариществом (Trusted Kinship)», и без него предел
+        просил бы дух на двух зверей по полной доле. Дерево этапа целиком — тоже не то: это же «Верное товарищество» остальным умениям
+        духа прибавляет, а возьмут его к середине кампании."""
+        mine = set(nodes)
+        tree = [n['id'] for n in (buildstage.version(self.plan, 'tree', pos) or {}).get('nodes') or () if n.get('id') and n['id'] not in mine]
+        return [*nodes, *tree[:max(0, self.points(pos) - self.points(now))], *(n for n in self.asc_nodes(pos) if n not in mine)]
+
+    def at(self, pos, nodes=None, levels=None, worn=(), future=False, sockets=None, granted=None, rules=None, grown=None, off=None):
         """Пределы статов на шаге pos — что в ходу на самом шаге: {стат: {kind — reserve | require, value — число или None
         (не известен), parts, unknown?, ease?}}. nodes — узлы дерева героя (None — по плану: версия дерева этапа шага),
         levels — уровни камней умений, известные по забегу ({id умения: уровень}), worn и rules — надетые вещи, их требования и
-        правила, которые они дают (require); future — шаг впереди (уровень камня — не ниже запланированного на нём)."""
+        правила, которые они дают (require); future — шаг впереди (уровень камня — не ниже запланированного на нём), grown — узлы, с
+        которыми герой к нему придёт (coming): с ними — дух умений; off — id умений, которые выключило надетое (core: barred)."""
         if not self.kinds or pos is None:
             return {}
         planned, nodes = nodes is None, self.plan_nodes(pos) if nodes is None else nodes
@@ -625,10 +733,10 @@ class Prep:
                 # ячейки оберегов: сколько оберегов план хочет носить сразу на шаге (цели «Оберегов» периода в ходу)
                 out[sid] = {'kind': kind, 'value': len(flaskplaces.period_goals(self.plan, pos, self.idx)), 'parts': []}
             elif kind == 'reserve':
-                out[sid] = dict(self.reserve(pos, nodes, levels, future), kind=kind)
+                out[sid] = dict(self.reserve(pos, nodes if grown is None else grown, levels, future, off), kind=kind)
             elif kind == 'require' and sid in attrneed.ATTRS:
                 if need is None:
-                    need = self.require(pos, nodes, levels, worn, future, sockets, granted, rules, planned)
+                    need = self.require(pos, nodes, levels, worn, future, sockets, granted, rules, planned, off)
                 out[sid] = dict(need[sid], kind=kind)
         return out
 
@@ -639,10 +747,11 @@ class Prep:
             last += 1
         return last
 
-    def ahead(self, pos, nodes=None, levels=None, worn=(), sockets=None, granted=None, rules=None):
+    def ahead(self, pos, nodes=None, levels=None, worn=(), sockets=None, granted=None, rules=None, off=None):
         """Пределы для оценки вещей на шаге pos — наибольшая потребность от этого шага до конца его этапа: {стат: {kind,
         value — больше всего по этим шагам (None — не известен хоть на одном), step — id шага, где так, parts, unknown?,
-        ease?}}. Шаги впереди — с уровнем камня не ниже запланированного на них (future)."""
+        ease?}}. Шаги впереди — с уровнем камня не ниже запланированного на них (future) и с деревом, с которым герой к ним придёт
+        (coming)."""
         if not self.kinds or pos is None or not self.steps:
             return {}
         pos = min(max(pos, 0), self.last)
@@ -651,10 +760,9 @@ class Prep:
             # то, что вставлено и надето у героя, — на самом шаге; на шагах впереди — по плану
             here = p == pos
             for sid, lim in self.at(p, nodes, levels, worn, future=p > pos, sockets=sockets if here else None,
-                                    granted=granted if here else None, rules=rules if here else None).items():
-                cur = best.get(sid)
-                rank = (lim['value'] is None, lim['value'] or 0)
-                if cur is None or rank > (cur['value'] is None, cur['value'] or 0):
+                                    granted=granted if here else None, rules=rules if here else None, off=off if here else None,
+                                    grown=None if here or nodes is None else self.coming(p, nodes, pos)).items():
+                if sid not in best or _rank(lim) > _rank(best[sid]):
                     best[sid] = dict(lim, step=self.steps[p])
         return best
 
@@ -690,7 +798,8 @@ def skills(cat, plan):
     число — она же; у умения с несколькими приспешниками — за одного), free — сколько первых приспешников без духа, many —
     каждый приспешник занимает свою цену (поле «Сколько»), count — сколько приспешников ставит игра, paid — сколько
     приспешников платят (с числом автора), field — показать поле «Дух»: цены в данных нет (умение дух занимает, а числа нет,
-    или умения в данных нет вовсе), need — умение дух занимает, а цены нет ни в данных, ни у автора; perCurse — цена за
+    или умения в данных нет вовсе), need — умение дух занимает, а цены нет ни в данных, ни у автора; share — у приручённого зверя: сколько
+    процентов всего духа он занимает по данным игры (game — None, поля нет); perCurse — цена за
     каждое проклятие в гнёздах («Богохульство»), curses — сколько их по плану стоит сразу больше всего (at — цена с ними и с
     множителями камней поддержки: наибольшая по шагам)}}.
     У умения, которое дух не занимает, записи нет."""
@@ -720,6 +829,8 @@ def skills(cat, plan):
             # цена по уровням, а уровень умения вещи план не знает — числа на деле нет: поле автора, если платят
             if len(info['costs']) > 1 and not lv and paid:
                 rec.update(field=True, need=not own)
+        elif info['share'] is not None:
+            rec = {'game': None, 'share': float(info['share'] * 100)}
         elif info['reserves'] or not info['known']:
             rec = {'game': None, 'field': True, 'need': bool(info['reserves']) and not own}
         if rec and info['many']:

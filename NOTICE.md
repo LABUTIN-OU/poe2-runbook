@@ -58,6 +58,14 @@ This summary explains the terms; it does not replace them.
 
 Юридическую силу имеет английский текст.
 
+## Path of Building
+
+Hero damage is counted by Path of Building (PoE2), copyright © 2016 David Gowor, developed by the Path of Building
+Community: <https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2>. The part of it that counts comes with the
+program in the folder `pob`, its files unchanged; it runs as a separate process and stays under its own licence, the MIT
+licence. The full text of that licence and of the licences of its libraries is in the file `THIRD-PARTY.md` of an official
+build and in the folder `packaging/licenses` of the source code.
+
 ## Path of Exile 2
 
 This product isn't affiliated with or endorsed by Grinding Gear Games in any way.

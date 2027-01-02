@@ -12,8 +12,9 @@
 (craftcore: одна мера, порядок важности 1–2–3, планка, места, шаги); здесь — слова, строки страницы и «Нужды».
 
 Нужда — стат с пределом ниже предела: её закрывают наверняка — руна в гнездо, сущность на синий, руна на место руны,
-новый предмет с сущностью; надёжного способа нет — так и сказано. «Слоты» и ответ надетому считают героем после этих
-средств (мир after_core). Рост — всё остальное: шаг предлагается предмету, который того стоит, инструментом его класса;
+новый предмет с сущностью; надёжного способа нет — так и сказано. Руны сопротивлений и железа стоят, как в окне F2, —
+там, где выживаемость героя от них выше, закрывают они нужду целиком или нет (rune_set). «Слоты» и ответ надетому
+считают героем после этих средств (мир after_core). Рост — всё остальное: шаг предлагается предмету, который того стоит, инструментом его класса;
 предмет в работе не «готов», пока на свободное место может лечь полезная строка.
 
 Шесть мест предмета: нужное, мусор (ничего не даёт билду), свободно, «не оценено» (строку мера не знает — мусором её не
@@ -24,15 +25,20 @@ import bisect
 import contextlib
 import copy
 import hashlib
+import itertools
 import json
 import math
 import re
 import threading
 
+import affinity
+import anoint
 import basepick
+import buildstage
 import coins
 import craftcore
 import craftplan
+import flaskplaces
 import gamedata
 import hands
 import heromodel
@@ -43,7 +49,12 @@ import itemstats
 import jewelradius
 import jewels
 import limits as steplimits
+import modeffect
+import runeset
+import seek
+import slotwear
 import sockets
+import toughness
 import weapondmg
 from i18n import tr
 
@@ -56,6 +67,10 @@ EPS = 1e-9
 GRADE_SAVES = 1.0
 GRADE_CUT = 0.25
 DEAR_FLOOR = 0.20
+RUNG = 8                # исходы крафта, чьи сопротивления в одной такой ступени, платят за руну атрибута поровну (Desk.cover)
+COVERS = 2              # больше рун ради атрибута одной вещи не меняют (Desk.cover): дальше проще другая вещь
+LAST = 256              # наборов, от которых пересчитывают итоги героя (Desk._hlast): нужны последние, а в каждом все его статы — 30 КБ
+TOOLS_AHEAD = 10       # на сколько уровней зон вперёд смотреть, не начнёт ли падать средство для находки (awaits): дальше и надетое будет другим
 RAISED = 1.5            # правило игрока: голая база против предмета без аффиксов на защиту — «как минимум в 1,5»
 # средство «посильнее» для строки «позже»: удач больше в столько раз или промахов во столько раз меньше (порог помощника)
 STRONGER = 1.25
@@ -73,7 +88,8 @@ def _props_line(cat, item, prop, value):
         cut = itemstats.cut_line(pl.get('text'))
         if len(cut) == 2 and names.get(cut[0].strip()) == prop and pl.get('values'):
             # строка — новой записью: предметы счёта делят строки между собой (relined)
-            item['plain'][n] = dict(pl, values=[value] + list(pl['values'][1:]), text='%s: %s' % (cut[0].strip(), value))
+            item['plain'][n] = dict(pl, values=[value] + list(pl['values'][1:]),
+                                    text='%s: %s' % (cut[0].strip(), itemstats.prop_text(cat, prop, value)))
             return True
     return False
 
@@ -114,23 +130,28 @@ def _local_of(cat, item, mods):
     return _own_adds(cat, item, mods)[0]
 
 
-def _respell(cat, before, item, delta, arms=(), look=None):
+def _respell(cat, before, item, delta, arms=(), desk=None):
     """Собственные числа предмета (броня, энергощит, дух) заново, когда его свойства меняются: before — до перемены
     (по нему база), item — после, delta — стат -> {pct, flat} (отрицательное — снято). Игра: (база + числа) ×
-    (1 + проценты) × (1 + качество). arms — у оружия: [(знак, прибавки свойства — _own_adds)], его урон и скорость атаки
-    пишет weapondmg.respell. look — откуда взять паспорт предмета «до» (Desk.passport: он там уже посчитан)."""
+    (1 + проценты) × (1 + качество), шанс блока — без качества и дроби (itemstats.floored). arms — у оружия: [(знак, прибавки свойства — _own_adds)], его урон и скорость атаки
+    пишет weapondmg.respell. desk — чей счёт: что предмет «до» такое, в нём уже посчитано (Desk.passport, arm_of)."""
     arms = [(sign, x) for sign, x in arms if x]
     if not delta and not arms:
         return item             # собственные числа не меняются: паспорт «до» не нужен
     table = ((cat.get('stats') or {}).get('stats') or {})
-    full = look(before) if look is not None else itemstats.passport(cat, before)
-    if not full:
-        return item
     if arms:
         change = {'add': weapondmg.nothing(), 'rune': weapondmg.nothing()}
         for sign, x in arms:
             change = {k: weapondmg.plus(change[k], x[k], sign) for k in change}
-        weapondmg.respell(cat, full, item, change)
+        rec, sure = desk.arm_of(before) if desk is not None else ((itemstats.passport(cat, before) or {}).get(weapondmg.KEY), False)
+        now = weapondmg.respell(cat, rec, item, change)
+        if now is not None and sure:
+            desk.arm_as(item, now)
+    if not delta:
+        return item
+    full = desk.passport(before) if desk is not None else itemstats.passport(cat, before)
+    if not full:
+        return item
     q = 1 + (full.get('props') or {}).get('quality', 0) / 100.0
     for sid, d in delta.items():
         prop = (table.get(sid) or {}).get('prop')
@@ -139,6 +160,9 @@ def _respell(cat, before, item, delta, arms=(), look=None):
             continue
         loc = (full.get('local') or {}).get(sid) or {}
         pct = loc.get('pct', 0) + loc.get('rune_pct', 0)
+        if table[sid].get('floor'):
+            _props_line(cat, item, prop, itemstats.floored(itemstats.floored_core(v, pct) + d.get('flat', 0), pct + d.get('pct', 0)))
+            continue
         core = v / ((1 + pct / 100.0) * q)
         then = (core + d.get('flat', 0)) * (1 + (pct + d.get('pct', 0)) / 100.0) * q
         _props_line(cat, item, prop, int(round(max(0.0, then))))
@@ -168,6 +192,9 @@ def without(cat, item, idx):
     """Предмет без свойства номер idx (в списке mods): строка уходит, собственное число предмета считается заново."""
     new = dup(item)
     gone = new['mods'].pop(idx)
+    new['mods'] = modeffect.after(cat, item, new['mods'], gone, -1)
+    if 'seat' in gone:
+        jewelradius.refit(cat, new)
     loc, arm = _own_adds(cat, item, [gone])
     return _respell(cat, item, new, {sid: {'pct': -x.get('pct', 0), 'flat': -x.get('flat', 0)} for sid, x in loc.items()},
                     [(-1, arm)])
@@ -180,7 +207,9 @@ def with_rec(cat, item, rec, how=None, low=False, val=None):
     if mod is None:
         return None
     new = dup(item)
-    new.setdefault('mods', []).append(mod)
+    new['mods'] = modeffect.after(cat, item, [*(new.get('mods') or ()), mod], mod, 1)
+    if 'seat' in mod:
+        jewelradius.refit(cat, new)
     loc, arm = _own_adds(cat, item, [mod])
     return _respell(cat, item, new, {sid: {'pct': x.get('pct', 0), 'flat': x.get('flat', 0)} for sid, x in loc.items()},
                     [(1, arm)])
@@ -188,22 +217,30 @@ def with_rec(cat, item, rec, how=None, low=False, val=None):
 
 def relined(cat, item, mods, m, sign, desk):
     """Предмет item со строками mods — то же, что with_rec и without, для счёта, где предметов тысячи (Core.put, off): m —
-    строка, что пришла (sign 1) или ушла (-1); остальные строки и подсказка — общие с item: у предметов счёта их не меняют.
+    строка, что пришла (sign 1) или ушла (-1); остальные строки и подсказка — общие с item: у предметов счёта их не меняют
+    (строка самоцвета, что усиливает свойства стороны, меняет их числа — modeffect.after).
     desk — чей счёт: паспорта предметов и прибавки строк в нём уже посчитаны."""
-    new = dict(item, mods=mods)
-    if item.get('plain') is not None:
-        new['plain'] = list(item['plain'])
+    new = dict(item, mods=modeffect.after(cat, item, mods, m, sign, desk._mpp))
+    if 'seat' in m:
+        jewelradius.refit(cat, new)             # утерянный самоцвет: строка меняет сам радиус или узлы в нём
     loc, arm = desk.own_adds(item, m)
+    if (loc or arm) and item.get('plain') is not None:
+        new['plain'] = list(item['plain'])      # числа самого предмета станут другими (_respell)
     return _respell(cat, item, new, {sid: {'pct': sign * x.get('pct', 0), 'flat': sign * x.get('flat', 0)} for sid, x in loc.items()},
-                    [(sign, arm)], desk.passport)
+                    [(sign, arm)], desk)
 
 
 def line_of(cat, lang, rec, how=None, low=False, val=None):
     """Свойство rec (запись страницы весов) строкой предмета — число посередине ступени (low — нижнее: меньшее по величине,
     как исход шага на удачу у поправки 5 ведущей); диапазон ступени — настоящий; строка — словами клиента предмета (lang).
+    Строка самоцвета в гнезде (craftplan.seat_page) пишется своей записью игры (of): на предмете число одного узла.
     val — число свойства с одним числом (порог «Поиска» и дешёвого пути, задание 24): число своё, диапазон — по-прежнему
     ступени («23(20-29)»): строку с диапазоном (23-23) программа не узнаёт (craftplan._tier — по диапазонам), считает
     ремесленной — и сущности на такой предмет нет. None — строку свойства на языке предмета не написать."""
+    if rec.get('of'):
+        if val is not None and rec['st'][0][2]:
+            val = val * rec['of']['st'][0][2] / float(rec['st'][0][2])
+        rec = rec['of']
     vals = {s: (lo, hi) for s, lo, hi in rec.get('st') or () if lo is not None and hi is not None}
     shapes, values, ranges, lines = [], [], [], []
     for key in rec.get('lines') or ():
@@ -226,8 +263,10 @@ def line_of(cat, lang, rec, how=None, low=False, val=None):
         lines.append(text)
     if not shapes:
         return None
+    lifts = modeffect.lift_of(rec)
     return {'kind': 'explicit', 'gen': 'prefix' if rec.get('side') == 'P' else 'suffix', 'name': '', 'tier': None, 'tags': [],
-            'lines': lines, 'shapes': shapes, 'values': values, 'ranges': ranges, 'fam': _family_of(cat, rec), 'how': how}
+            'lines': lines, 'shapes': shapes, 'values': values, 'ranges': ranges, 'fam': _family_of(cat, rec), 'how': how,
+            **({'lifts': [lifts, values[0][0]]} if lifts else {}), **({'seat': True} if modeffect.seat_of(rec) else {})}
 
 
 def _part_mod(item, part):
@@ -370,6 +409,13 @@ def ticking(tick):
         _TICK.call = None
 
 
+def breathe():
+    """Счёт прогрева уступает окну (ticking) — там, где шансов не считают."""
+    tick = getattr(_TICK, 'call', None)
+    if tick is not None:
+        tick()
+
+
 # белые базы «Поиска» (задание 22): (id каталога, база, уровень предметов) -> предмет; каталог не меняется
 _WHITES = {}
 # дешёвый путь предмета в руках (задание 24, поправка К1): (подпись того, от чего зависит ответ, слот, место, уходящие места,
@@ -377,6 +423,13 @@ _WHITES = {}
 # подписи не меняет (Desk.memo_sig)
 _CHEAP = {}
 _CHEAP_N = {'hit': 0, 'miss': 0}
+# какую белую базу место стоит крафтить (Desk.white_word): (подпись memo_sig, слот, место, уходящие места) -> (база, её шанс), когда
+# посчитаны все, кого судят; (…, 'order') -> порядок голых баз (Desk.white_bases). Ведёт счёт прогрев, окно берёт готовый; живёт между
+# состояниями, как _CHEAP
+_BEST = {}
+# скольких баз места судят шансом: лучшая по шансу — первая и по голой базе у 75 мест из 79, а среди трёх первых она есть у всех (35 героев
+# автора, 31.12.2026). Счёт одной — до десяти секунд
+WHITE_TOP = 3
 # первый шаг предмета в работе у «оставить» (задание 30 — Сфера усиления синего, задание 29, К3 — раскрытие жёлтого;
 # keep_first): (подпись того, от чего зависит ответ — memo_sig, слот, место, уходящие места, подпись предмета с числами) ->
 # шаг или None; живёт между состояниями, как _CHEAP
@@ -386,6 +439,13 @@ _DEAR = {}
 # метка «в памяти нет» (задание 34, шаг 2): у памятей выше значение None законное, а читать их нужно одной операцией —
 # счёт пути идёт в своём потоке, память чистят и другие потоки (gctune.after_copy, предел самой памяти)
 _NONE = object()
+
+
+def keep_best(sign, value):
+    """Запись в память _BEST; предел — как у _CHEAP."""
+    if len(_BEST) > 512:
+        _BEST.clear()
+    _BEST[sign] = value
 
 
 def top_rolls(rec):
@@ -469,6 +529,15 @@ def luck_words(p):
     return odds_words(min(p, LUCK_TOP) if p is not None else None)
 
 
+def _once(names):
+    """Названия по порядку, каждое один раз: фразы (i18n.Text) различают по их словам."""
+    out = {}
+    for x in names:
+        if x:
+            out.setdefault(str(x), x)
+    return list(out.values())
+
+
 def try_words(h):
     """Шанс «Попробовать N%» (окно, блок о крафте): шанс шага на удачу (luck_words); у редкого шага, чей исход известен
     точно (кость с предзнаменованием владыки, certain: строк владыки не больше, чем вариантов), — «100%» (задание 33, В:
@@ -478,11 +547,230 @@ def try_words(h):
     return estimated(luck_words(h.get('p')), h.get('est'))
 
 
+def sure_try(h):
+    """Исход «Попробовать» известен точно (try_words: «100%»): для игрока это верный шаг — слово «Улучшить», без процента."""
+    return bool(((h.get('dear') or {}).get('step') or {}).get('certain'))
+
+
 def unseen(worn=False):
     """Почему о крафте предмета из простой копии сказать нечего (itemcopy.short) и чем это поправить. worn — такая копия у
     надетого."""
     return (tr('у надетого не видно префиксов и суффиксов — скопируйте его через Ctrl+Alt+C') if worn else
             tr('не видно префиксов и суффиксов — скопируйте через Ctrl+Alt+C'))
+
+
+# Слова ответа — одной системой: когда вещь нужна герою (слово автора 30.12.2026: «как статус считывалось, что это не нужно игроку в этом
+# забеге»). После крафта — «улучшить» (наверняка) и «попробовать»; позже — вещь чего-то ждёт, чего — в причине; не нужно; надетому делать
+# нечего — «готово», любая белая база лучше — «на замену». Здесь — строчными, для «Крафта», «Слотов», «Верстака» и карточки слота; те же
+# прописными, с цветом, — у окна (answerWord страницы)
+WORDS = {'next': tr('Улучшить'), 'try': tr('Попробовать'), 'keep': tr('Позже##вещь'), 'wait': tr('Позже##вещь'), 'sell': tr('Не нужно'),
+         'done': tr('Готово'), 'replace': tr('На замену')}
+
+
+def word_of(res, lang=i18n.SOURCE, cat=None, worn=None, lacking=None, empty=False, form=None, told=False):
+    """Вид ответа и причина у предмета, с которым герой сильнее, — сравнение res говорит «лучше» или «урон выше, а выживаемость упала» (split):
+    (kind, why). Одно место на окно, карточку слота и «Верстак».
+      wear — надеть: чем лучше;
+      keep — предмет чего-то ждёт, и причина с этого начинается: уровня героя; характеристики, духа или выживаемости, которых не хватает и
+             которые даст другая вещь («ждёт 12 интеллекта на другой вещи: лучше на 6%, но перестанет работать …»);
+      sell — и предмет, который сам выключает умение героя (lacking: off): «лучше на 64%, но перестанет работать «Взрывное копьё»»;
+      sell — ждать ради прибавки меньше herostats.NOTED процентов незачем: «почти так же: +2%, но …».
+    lacking — чего не хватает (wearcheck.describe), None — всего хватает; empty — место пустое; form — о предмете после шага: «с сущностью — {0}»;
+    told — что перестанет работать, окно говорит своей янтарной строкой под причиной: здесь не повторяется, причина кончается числом.
+    Слово решил стат «по порядку» (own) или итог героя не посчитан — предмет ждёт при любой прибавке: сколько она стоит, процент не скажет."""
+    whole, lacking = (res or {}).get('whole') or {}, lacking or {}
+    n, split = whole.get('total') if whole.get('pure') else None, whole.get('split')
+    lacks, stops = list(lacking.get('lacks') or ()), list(lacking.get('stops') or ())
+    short = [tr('выживаемость') if whole['life'] <= -herostats.NOTED else tr('урон')] if split else []
+    first = [tr('с {0} уровня героя').format(lacking['level'])] if lacking.get('level') else []
+    if lacking.get('off'):          # выключит умение сама вещь: ждать нечего (решение автора 31.12.2026: «НЕ НУЖНО»)
+        return 'sell', held_by(tr('слот пуст') if empty else differs_by(res, lang, cat, worn), stops)
+    if short + lacks:
+        need = short + lacks
+        first.append(tr('ждёт {0} на другой вещи').format(need[0] if len(need) == 1 else tr('%s и %s') % (i18n.join(', ', need[:-1]), need[-1])))
+    if lacking and not first:
+        first.append(tr('надеть пока нельзя'))          # игра так пишет, а почему — неизвестно
+    if not first:
+        return 'wear', tr('слот пуст') if empty else differs_by(res, lang, cat, worn)
+    if short + lacks and not (empty or n is None or whole.get('own') or n >= herostats.NOTED):
+        less = differs_by(res, lang, cat, worn, stops or [tr('не хватает {0}').format(i18n.join(', ', lacks))] * bool(lacks), told and bool(stops))
+        return 'sell', form.format(less) if form else less
+    what = tr('слот пуст') if empty else i18n.join(' · ', [
+        trade(res, lang, cat) if split else better_by(n) if (n or 0) > 0 else herostats.said(res, lang), *paid(res, lang, cat, later=True)])
+    what = held_by(what, stops) if stops and not told else what
+    return 'keep', tr('{0}: {1}').format(i18n.join(', ', first), form.format(what) if form else what)
+
+
+def weighed(ln):
+    """Строка ln — скорость бега, которой с предметом меньше и чью потерю уже вычел итог героя (herostats.hero_word)."""
+    return (ln['id'] == herostats.RUN and ln.get('delta', 0) < 0 and not ln.get('minor') and ln['cls'] not in ('floor', 'scarce', 'over')
+            and ln.get('group') != 'tie')
+
+
+def paid(res, lang=i18n.SOURCE, cat=None, later=False):
+    """Чем герой платит за предмет, когда слова это не решило, — словами за числом: «скорость 30 → 25%» (weighed); «ячейки для оберегов 3 → 2, снимите
+    «Избранник Нгамаху»» — ячейку, что нужным оберегам не нужна (herostats.cells_told): о ней — у предмета, который надевают сейчас, а не потом
+    (later)."""
+    out = []
+    for ln in (res or {}).get('lines') or ():
+        if weighed(ln):
+            out.append(i18n.beside(*moved(cat, ln, ln, lang)))
+        elif ln.get('off') is not None and res['verdict'] == 'better' and not later:
+            out.append(i18n.join(', ', [i18n.beside(*moved(cat, ln, ln, lang))] + [tr('снимите {0}').format(i18n.quoted([x for _n, x in ln['off']]))] * bool(ln['off'])))
+    return out
+
+
+def better_by(n):
+    """«лучше на 6%»."""
+    return tr('лучше на {0}').format('%d%%' % n)
+
+
+def trade(res, lang=i18n.SOURCE, cat=None):
+    """Размен у предмета, с которым выживаемость (или весь итог) упала: «урон +22%, выживаемость −8%»; решил стат «по порядку» — первым он."""
+    whole = res['whole']
+    halves = ((whole['life'], tr('выживаемость {0}')), (whole['dealt'], tr('урон {0}')))
+    halves = sorted(((n, word.format(herostats.signed(n))) for n, word in halves if n), key=lambda x: -x[0])
+    # ни выживаемости, ни урона не прибавилось — чем же он хорош, говорит решивший стат
+    by = (res.get('by') or {}) if whole.get('own') or not any(n > 0 for n, _w in halves) else {}
+    ln = next((x for x in res.get('lines') or () if x['id'] == by.get('id')), None)
+    return i18n.join(', ', ([i18n.beside(*moved(cat, by, ln, lang))] if ln else []) + [w for n, w in halves if n < 0 or not ln])
+
+
+def differs_by(res, lang=i18n.SOURCE, cat=None, worn=None, stops=(), told=False):
+    """Чем герой с предметом отличается от нынешнего — словом и числом (herostats.said). Герой с предметом сильнее, а слово не «НАДЕТЬ» — за
+    числом стоит то, что помешало: «почти так же: +2%, но перестанет работать …», «лучше на 10%, но скорость 21 → 0%». Помехи самого
+    сравнения называет yet (cat — каталог, worn — надетый предмет), stops — помехи надевания словами (word_of); told — о них окно скажет своей
+    строкой: здесь остаётся число. «Хуже» решил стат, которого итог героя не видит (скорость передвижения), а итог и сам упал — тоже с числом:
+    «хуже на 17%»; что решило, скажет «решает …». Потеря, которую число уже учло, — рядом с ним (paid): «лучше на 9% · скорость 30 → 25%»."""
+    whole = (res or {}).get('whole') or {}
+    if by_seek(res):
+        return held_by(herostats.said(res, lang), stops) if stops and not told else herostats.said(res, lang)
+    n, own = (whole.get('total') or 0) if whole.get('pure') else 0, yet(res, lang, cat, worn)
+    cost = [x for x in paid(res, lang, cat) if x not in own]
+    beside = lambda head: i18n.join(' · ', [head, *cost]) if cost else head         # noqa: E731
+    if own or stops:
+        but = own + list(() if told else stops)
+        head = beside(better_by(n) if n >= herostats.NOTED else tr('почти так же: {0}').format(herostats.signed(n)) if n > 0
+                      else herostats.said(res, lang))
+        return held_by(head, but) if but else head
+    if whole.get('own') and whole.get('pure') and not whole.get('split') and res['verdict'] == 'worse' and n < 0:
+        res = dict(res, whole=dict(whole, own=False))
+    return beside(herostats.said(res, lang))
+
+
+def gain_words(lines):
+    """Итог героя из строк Desk.after_step словами: «выживаемость +5% · урон −2%», большее — первым; раньше них — атрибут, которого не хватало
+    умению: «интеллект 104 → 116»."""
+    said = {herostats.SURVIVAL: tr('выживаемость {0}'), herostats.DAMAGE: tr('урон {0}')}
+    back = [i18n.beside(ln['said'], '%s → %s' % (ln['hero'], ln['heroNew'])) for ln in lines if ln['id'] in heromodel.ATTRS]
+    return i18n.join(' · ', back + [said[ln['id']].format(herostats.signed(ln['rel'])) for ln in sorted((x for x in lines if x['id'] in said), key=lambda x: -x['rel'])])
+
+
+class OrbOff:
+    """Места надетого, чью вещь ядро называет «на замену» (Desk.orb_off): место считается, когда о нём спросили, и раз — ответ ядра по всем
+    одиннадцати местам стоит секунд, а спрашивают чаще всего ни об одном."""
+
+    def __init__(self, desk):
+        self.desk, self.known = desk, {}
+
+    def __contains__(self, key):
+        if key not in self.known:
+            d, item = self.desk, dict(self.desk.items()).get(key)
+            slot = d.slot_of_key(key) if item else None
+            # К4: и слот, которому «Поиск» говорит «наверняка» (find_sure)
+            self.known[key] = bool(slot and ((d.core.answer(slot, key, item) or {}).get('kind') == 'change' or d.find_sure(slot)))
+        return self.known[key]
+
+
+def seen_in(tot, sid):
+    """Число стата sid для строки — каким его видно в окне персонажа: рядом зверь, все ступени умений на месте. tot — итоги Desk.totals."""
+    return next((n for s, n in tot.get('seen') or () if s == sid), tot.get(sid)) or 0
+
+
+def part_words(desk, lines, ends=()):
+    """Части выживаемости из тех же строк — одной строкой: «молния 51 → 69% · уклонение 15998 → 15721»; что выросло — раньше. Пусто — частей нет.
+    ends — те же строки худшего и лучшего броска: где они разошлись, стоит «молния 51 → 62–66%»."""
+    far = [{x['id']: x['heroNew'] for x in e} for e in ends]
+
+    def till(x):
+        two = [e.get(x['id'], x['hero']) for e in far]
+        return '%s–%s' % tuple(two) if two and two[0] != two[1] else x['heroNew']
+    parts = sorted((x for x in lines if x.get('firm')), key=lambda x: -x['delta'])
+    return i18n.join(' · ', [i18n.beside(desk.say(x['id'], True), '%s → %s%s' % (x['hero'], till(x), x['unit'])) for x in parts])
+
+
+def by_seek(res):
+    """Решило ли сравнение слово автора плана — что он ищет на месте или во всём билде (seek.py), — раньше расчёта."""
+    by = (res or {}).get('by') or {}
+    return by.get('id') == seek.LINE or bool(by.get('sought'))
+
+
+def less_sought(res):
+    """Меньше ли на предмете тех свойств, ради которых автор держит место: шаги крафта ему не ищут. Урон и выживаемость целиком (seek.AIMS) сюда не
+    входят: их крафт видит сам — словом сравнения (herostats.hero_word)."""
+    return (res or {}).get('verdict') == 'worse' and ((res or {}).get('by') or {}).get('id') == seek.LINE
+
+
+def held_by(head, but):
+    """Чем предмет хорош и что мешает его надеть: «лучше на 6%, но перестанет работать …»."""
+    return tr('{0}, но {1}').format(head, i18n.join(', ', but))
+
+
+def stronger(res):
+    """Герой с предметом сильнее, а само сравнение предмет лучшим не назвало (herostats.hero_word)."""
+    whole = (res or {}).get('whole') or {}
+    return bool(whole.get('pure') and (whole.get('total') or 0) > 0 and res['verdict'] in ('same', 'worse'))
+
+
+def yet(res, lang=i18n.SOURCE, cat=None, worn=None):
+    """Что помешало сравнению назвать лучшим предмет, с которым герой сильнее (stronger), — словами, по ступеням herostats.hero_word: «хуже»
+    решил предмет, который зовёт план, или стат «по порядку» и с порогом; выживаемость упала (split); с надетым уйдёт вложенное в него
+    (spent); цели или ячейки не станет, а прибавка мала (gave). Причины не видно — пусто."""
+    if not stronger(res):
+        return []
+    if res['verdict'] == 'worse':
+        by = res.get('by') or {}
+        ln = next((x for x in res.get('lines') or () if x['id'] == by.get('id')), None)
+        if ln is None:
+            return []
+        return [tr('по плану: {0}').format(ln.get('now'))] if ln['cls'] == 'base' else [i18n.beside(*moved(cat, by, ln, lang))]
+    if res['whole']['split']:
+        return [tr('выживаемость {0}').format(herostats.signed(res['whole']['life']))]
+    if herostats.spent(worn):
+        return [tr('уйдёт зачарование надетого')]
+    return [i18n.beside(*moved(cat, ln, ln, lang)) for ln in res.get('lines') or () if ln.get('gave')]
+
+
+def moved(cat, by, ln, lang=i18n.SOURCE):
+    """Строка о герое ln словами — (название, «было → стало»): «скорость передвижения», «21 → 0%». by — как её назвать: {id, short}
+    (herostats.named_by) или сама строка. Название свойства игры — PropName: его значение встаёт на место числа строки (i18n.beside)."""
+    # имя строки самой программы («Выживаемость героя», «База») — сразу на языке страницы: ниже от него остаётся обычная строка
+    short = by.get('short') or ''
+    short = i18n.to(short, lang) if isinstance(short, i18n.Text) else str(short)
+    # со строчной, как внутри фразы — по правилу языка (i18n.low: у немецкого существительное с прописной, сокращение
+    # «ES» как написано); своё имя автора — как написано
+    own = by.get('own') if 'own' in by else bool((((cat or {}).get('stats') or {}).get('stats') or {}).get(by['id'], {}).get('own'))
+    name = short if own else i18n.low(short, lang)
+
+    def num(x):
+        return ('\u2212%s' % herostats._num(abs(x))) if isinstance(x, (int, float)) and x < 0 else str(herostats._num(x) if isinstance(x, (int, float)) else x)
+
+    a, b = (ln.get('hero'), ln.get('heroNew')) if ln.get('hero') is not None else (ln.get('now'), ln.get('new'))
+    # урон — число программы, а не строки игры: большой — коротко, дробь знаком языка страницы, как в строке рядом
+    # (склейка помнит части)
+    value = i18n.join(' \u2192 ', weapondmg.brief(a, b)) if ln.get('arm') else '%s \u2192 %s%s' % (num(a), num(b), ln.get('unit') or '')
+    if ln.get('cls') == 'kind':
+        # род базы — названием, как в её строке («EV/ES → EV»), а не кодом игры
+        value = i18n.join(' \u2192 ', [ln.get(k + 'Name') or tr('нет') for k in ('now', 'new')])
+    if ln.get('flag'):
+        # свойство без числа («Физический урон от ударов удачлив»): оно есть или его нет, а не «0 → 1»
+        value = tr('нет → есть') if b else tr('есть → нет')
+    return (i18n.PropName(short, name) if own and gamedata.prop_one(cat, by['id']) else name), value
+
+
+def _said(sid, *values):
+    """Числа героя в строке «что брать»: урон — как в строках сравнения (weapondmg.brief: «148k»), остальные — целым."""
+    return weapondmg.brief(*values) if sid == herostats.DAMAGE else ['%s' % _whole(x) for x in values]
 
 
 def _whole(x):
@@ -503,11 +791,6 @@ def _num(x):
 def _half_up(x):
     """Целое, половина — вверх (34,5 → 35): так читают середину ступени, а не «к чётному», как round."""
     return int(math.floor(x + 0.5))
-
-
-def at_least(words, flag):
-    """Шанс «не меньше»: у кости на стороне, где один из вариантов — свойство владыки (его веса нет, в шанс оно не входит)."""
-    return tr('не меньше %s') % words if flag and words else words
 
 
 def estimated(words, flag):
@@ -555,7 +838,8 @@ class Desk:
 
     def __init__(self, cat, plan, at, worn, hero, extra, ilvl, level, levels=None, pos=None, tree_lines=None,
                  lang=i18n.SOURCE, icons=None, holders=None, grow=None, taken=None, played=None, hands=None, no_return=None,
-                 weigh=None, window=None, near=None, asks=None, spirit=None, plain=None):
+                 weigh=None, window=None, near=None, turn=None, kinship=None, oils=(), asks=None, spirit=None, plain=None, atlas=None,
+                 fits=None, demands=None):
         self.icons = set(icons or ())
         # хватит ли духа на умение, которого ещё нет (server: limits.Prep.joins): (вид, строка умения, уровень камня, дух героя) -> 0 или
         # сколько духа ему нужно; None — не посчитано
@@ -563,14 +847,25 @@ class Desk:
         # мера ответа F2 о ресурсе для советов надетому (server: App._weigh): Desk -> invest.measure; None — советы её порога не
         # держат (на картах — тоже: порог для кампании)
         self.weigh, self._measure = weigh, None
-        # взятые узлы вокруг гнёзд самоцветов (server: near_sockets): {гнездо: …} — seated; None — не знаем
-        self.near = near
+        # взятые узлы вокруг гнёзд самоцветов (server: near_sockets): {гнездо: …} — seated; None — не знаем; turn — как самоцвет в
+        # гнезде меняет сами узлы (jewelradius.Turns.at); kinship — сколько надетых предметов с метками родства (affinity.counts)
+        self.near, self.turn, self.kinship = near, turn, kinship
+        self.oils = oils            # чем зачаровать надетый амулет (anoint.todo): [(узел, название, эмоции)] — anoint_step
+        # взятые узлы атласа (server: «Игра», atlas.have): средство правила dropAtlas падает только с ними — falls; None — не проверять
+        self.atlas = None if atlas is None else frozenset(atlas)
         # зоны без возврата (server: knowledge/no-return.json) — не места ловли (задание 17, правило Г)
         self.no_return = frozenset(no_return or ())
         self.holders = dict(holders or {})
         # чем меряет окно сравнения (server: _copy_ctx) — {plan, worn, extra, limits}; gauge — мера окна у копии Desk для
         # найденного предмета (for_found), копии — по их мерам
         self.window, self.gauge, self._gauges = window, None, {}
+        # home — Desk, чья это копия; counted — судит ли найденное итог героя (herostats.hero_word); меры и белые базы мест — раз на Desk
+        self._ahead = None                      # уровни зон, с которых падают новые средства крафта (tools_ahead)
+        self.home, self.counted, self._gauge_of, self._whites = None, False, {}, {}
+        # белые базы места, лучшие голыми первыми (white_bases). brisk — Desk окна и страницы: под нажатием трёх баз не считают (white_word), а
+        # чего ещё не посчитал прогрев, того строка «искать» ждёт — задания о ней в seek_due: место -> задание потоку пути
+        self._white_lists, self.brisk, self.seek_due = {}, False, {}
+        self._white_names = {}      # (слот, база из white_bases) -> одноимённые с нею: (с какими герою то же, с какими иначе)
         self._rows = {}
         # пороги автора («от N» со сроком) — тревоги «Игры», в меру крафта не идут (задание 9); окно решает с ними само
         self.cat, self.plan, self.at, self.worn, self.hero = cat, plan or {}, dict(at, floors={}), worn or {}, hero
@@ -590,10 +885,15 @@ class Desk:
         self.plain = dict(plain or {})
         # требования предмета у этого героя (server: wearcheck.asker): (место, предмет, числа подсказки) -> числа; None — как в подсказке
         self.asks = asks
+        # что помешает герою надеть предмет (server: App._halts): (слот, место, предмет, места уходящих вещей, lost — только то, что перестанет
+        # работать) -> {level, lacks, stops} или None — всего хватает; сама None — не проверять. demands — чего требуют надетое и камни героя: от них зависит этот ответ (memo_sig)
+        self.fits, self.demands, self._costs, self._covers = fits, demands, {}, {}
         self.pos = pos
         self.tree_lines = tree_lines or {}
         self.lang = lang
-        self.game = craftplan.Game(cat, lang)
+        # слова — каталогом, где имя есть у каждого свойства, что меняет урон героя (geardmg: Meter.words); считают — своим
+        meter = (hero or {}).get('meter')
+        self.game = craftplan.Game(meter.words(cat) if meter is not None else cat, lang)
         self.table = ((cat.get('stats') or {}).get('stats') or {})
         self.order = (cat.get('stats') or {}).get('order') or list(self.table)
         # монеты Просперо: надетые в ячейках «coins/<N>» — вещи героя (их статы в итогах, как на «Игре»), места крафта у них
@@ -611,7 +911,7 @@ class Desk:
         # статы, которых надетое герою не даёт (узел: «Вы не можете получать дух от снаряжения»; модель героя его чисел с
         # вещей не берёт): на предметах их не ищут
         self.no_gear = frozenset((hero or {}).get('notFromGear') or ())
-        self.names = herostats._names(cat, lang)
+        self.names = dict(herostats._names(self.game.cat, lang), **{herostats.DAMAGE: [i18n.to(tr('Урон героя'), lang)] * 2})
         # имена статов каталога в винительном, где он другой (слой языка каталога; задание 12, поправка 1): goal_name
         self.acc = ((cat.get('lang') or {}).get(lang) or {}).get('statNamesAcc') or {}
         # правило задания 14, Б: слот -> шанс новой базы, когда он не ниже шанса редкого шага надетого (строка «Слотов»
@@ -624,12 +924,15 @@ class Desk:
         # героя на набор паспортов — их же подаёт herostats.compare (prep): сотни сравнений за ответ
         self._pp, self._bare, self._htot, self._mpp = {}, {}, {}, {}
         self._kin = {}          # предмет -> чем от него зависит паспорт одной его строки (kin)
+        self._arm = {}          # предмет -> запись его урона оружия (arm_of)
+        self._kin_no, self._kin_next = {}, itertools.count()        # вид предмета -> его номер (не повторяется)
         self._hlast = {}        # остальное надетое -> последний посчитанный набор с ним (hero_totals: пересчёт разницы)
         self._six = {}          # паспорт -> его строки по статам (stat_index: частичные итоги героя)
         self.prep = {'passport': self.passport, 'bare': self.bare, 'totals': self.hero_totals}
         # ядро (craftcore): ответы режима — из него; стат, что план отменяет узлом, снят, только когда узел взял герой
         # (taken); grow — кэш на состояние программы (окно и страница «Крафт» считают из одного)
         self.core = craftcore.Core(self, taken, memo=grow)
+        self.want = self.core.want      # до ref_place: по нему строка урона самоцвета называет свои статы (Core.gain, by_build)
         for slot in self.slot_places:
             # с чем меряют находку слота с несколькими местами — пустое место или самый слабый вставленный (ref_place)
             self.keys[slot] = self.ref_place(slot)
@@ -641,9 +944,10 @@ class Desk:
         # места, чьи вещи уходят вместе с предметом (строка руки swap — поправка 5 ведущей): у копии Desk.for_gone; копии —
         # по набору мест
         self.gone, self._gone = (), {}
+        # счёт строки руки (handrow.Rows) у копии Desk.for_row: свой список слота, скипетр, что переезжает; копии — по подписи
+        self.seat, self._seats = None, {}
         # уровень героя для ступеней случайных свойств (Core.early), когда он не нынешний, и счета с ним по уровням (for_level)
         self.grade_at, self._elder = None, {}
-        self.want = self.core.want
         # зоны испытаний Восхождения: уровень у них — по герою, базы там не ловят
         self.trials = {z for g in self.plan.get('goals') or [] if isinstance(g, dict) and g.get('kind') == 'ascension'
                        for z in g.get('zones') or ()}
@@ -657,6 +961,9 @@ class Desk:
         self._pre = {}          # место надетого -> шаги надёжных средств «Нужд» на нём (руна, сущность)
         self._orb_off = None    # задание 38: места, чей надетый ядро до «Нужд» называет «на замену», — без Сферы астромантии
         self._zone = None       # задание 38, 2а: зонные вставки и вставки с ограничением числа (insert_falls)
+        self._firm, self._rune_set, self._runed = None, None, {}      # выживаемость героя и его руны (firm, rune_set; False — не считает), вещи с ними (runed)
+        self._rune_at = ()          # места, в чьих гнёздах их расставляют (rune_set)
+        self._outdone = set()       # нужды, чья сущность на синем надетом уступила той, что усилит героя сильнее (serves)
         self._grown = {}        # К2(38): место надетого -> его руна роста (grow_fix): одна, числа — от нынешнего героя
         self._order = {}        # задание 6: место надетого -> (подпись предмета, первый шаг не ядра, шаг с гнездом «потом»)
         # задание 34, шаг 2 (ступень пути): найденные предметы, которым путь нужен, а готового ответа модуля пути нет, —
@@ -671,6 +978,7 @@ class Desk:
         self._gates = {}
         self._find_best = {}
         self._craft_gates = {}
+        self._craft_soon = {}       # то же, пока базу ещё выбирают (chosen)
         self._craft_ahead = {}      # слот -> видно ли до счёта, что строка «под крафт» будет (craft_ahead)
         self._craft_words = {}
         self._craft_laters = {}     # задание 48: слот -> серая строка «позже» строки «под крафт» (craft_later) или None
@@ -697,7 +1005,15 @@ class Desk:
             item = swap[key] if key in swap else (self.worn.get(key) or {}).get('item')
             if item:
                 out.append((key, item))
-        return out
+        return self.dressed(out)
+
+    def dressed(self, items):
+        """items — [(место, предмет)], всё, что наденет герой: самоцвет с родством (affinity) — с теми бонусами, что открыл этот набор."""
+        if not jewelradius.kindred(it for _k, it in items):
+            return items
+        apart = [e['item'] for k, e in self.worn.items() if k not in self.keys.values() and (e or {}).get('item')]     # места, которых в плане нет
+        have = affinity.counts(self.cat, apart + [it for _k, it in items])
+        return [(k, jewelradius.redress(self.cat, it, have)) for k, it in items]
 
     def pair(self, key, item):
         """Предмет места key для модели героя: (паспорт, класс); класс помнит место (hands.held: левое и правое кольцо)."""
@@ -724,7 +1040,7 @@ class Desk:
         """Статы героя: {стат: число} и {стат: предел} — моделью героя (как окно игры), без неё — суммой вещей и extra. Среди
         чисел бывают ключи idle — кортеж статов, что в запас не идут (heromodel.totals: рунический барьер, который урон обходит или
         герой тратит сам), — и traits — черты героя для счёта удара по нему (heromodel.traits: урон мимо энергощита, занятое
-        здоровье, «принимается как …»)."""
+        здоровье, «принимается как …»); seen — статы, что окно персонажа показывает другим числом (heromodel.seen): их пишут строки (seen_in)."""
         if swap is None and self._tot is not None:
             return self._tot
         if self.hero is not None:
@@ -737,6 +1053,9 @@ class Desk:
                 out[0]['idle'] = idle
             if traits:
                 out[0]['traits'] = traits
+            seen = heromodel.shown(tot)
+            if seen:
+                out[0]['seen'] = seen
         else:
             pairs = self.items(swap)
             sums = herostats.gear_sums(self.cat, [it for _, it in pairs], [k for k, _ in pairs])
@@ -762,19 +1081,40 @@ class Desk:
             got = self._pp[id(it)] = (it, itemstats.passport(self.cat, it))
         return got[1]
 
+    def arm_of(self, item):
+        """(запись урона оружия предмета — та, что в его паспорте (weapondmg.record), белые ли числа в ней — его базы из каталога) — раз на
+        предмет; у собранного счётом запись уже есть (arm_as): целый паспорт ради неё не нужен."""
+        got = self._arm.get(id(item))
+        if got is None or got[0] is not item:
+            rec = (self.passport(item) or {}).get(weapondmg.KEY)
+            got = self._arm[id(item)] = (item, rec, bool(rec) and rec.get('white') is not None
+                                         and rec['white'] == weapondmg.white_of(herostats.item_base(self.cat, item)))
+        return got[1:]
+
+    def arm_as(self, item, rec):
+        self._arm[id(item)] = (item, rec, True)
+
     def kin(self, item):
         """Чем от предмета зависит, что даёт одна его строка (mod_passport без чисел самого предмета, own_adds): язык, класс и
-        база, уникальный ли он, какие свойства пишет подсказка и её строки без чисел (простая копия: свойства в них). None —
-        и чем-то ещё: флакон и оберег, самоцвет со своими узлами вокруг, оружие, чьей базы каталог не знает."""
+        база, уникальный ли он, узлы вокруг самоцвета в гнезде (around), какие свойства пишет подсказка и её строки без чисел
+        (простая копия: свойства в них). None — и чем-то ещё: флакон и оберег, оружие, чьей базы каталог не знает."""
         got = self._kin.get(id(item))
         if got is None or got[0] is not item:
             cls, key = item.get('cls_id'), None
-            if not (item.get('around') or cls in itemstats.FLASK_CLASSES
+            if not (cls in itemstats.FLASK_CLASSES
                     or cls in weapondmg.classes(self.cat) and not weapondmg.white_of(herostats.item_base(self.cat, item))):
                 key = (item.get('lang'), cls, item.get('base'), item.get('base_en'), item.get('base_id'), tuple(item.get('tags') or ()),
-                       item.get('rarity') == 'unique', *(itemstats.cut_line(p.get('text'))[0] for p in item.get('plain') or ()))
+                       item.get('rarity') == 'unique', repr(item.get('around')),
+                       *(itemstats.cut_line(p.get('text'))[0] for p in item.get('plain') or ()))
+                no = self._kin_no.get(key)          # номером: о виде спрашивают на каждую строку предмета
+                key = no if no is not None else self._kin_no.setdefault(key, next(self._kin_next))
             got = self._kin[id(item)] = (item, key)
         return got[1]
+
+    def kin_as(self, new, item):
+        """new — item с другими строками (relined): вид у него тот же, пока те же подсказка и узлы вокруг гнезда."""
+        if new.get('plain') is item.get('plain') and new.get('around') is item.get('around'):
+            self._kin[id(new)] = (new, self.kin(item))
 
     def mod_passport(self, item, m):
         """Паспорт одной строки m предмета (itemstats.passport предмета только с ней) — раз на строку и вид предмета (kin) этого
@@ -784,7 +1124,10 @@ class Desk:
         k = (id(m), id(item) if kin is None else kin)
         got = self._mpp.get(k)
         if got is None or got[0] is not m or kin is None and got[1] is not item:
-            got = self._mpp[k] = (m, item, itemstats.passport(self.cat, dict(item, mods=[m])))
+            one = dict(item, mods=[m])
+            if (item.get('around') or {}).get('nodes'):
+                one['around'] = dict(item['around'], nodes=())      # разница в самих узлах — не этой строки
+            got = self._mpp[k] = (m, item, itemstats.passport(self.cat, one))
         return got[2]
 
     def own_adds(self, item, m):
@@ -798,11 +1141,15 @@ class Desk:
             got = self._mpp[k] = (m, item, _own_adds(self.cat, item, [m]))
         return got[2]
 
+    def carries(self, item, m, sid):
+        """Трогает ли строка m предмета стат sid (_touched); свойство, которого таблица плана не знает, — по каталогу слов."""
+        return sid in self._touched(item, m) if sid in self.table else self.mod_value(item, m, sid) > 0
+
     def mod_value(self, item, m, sid):
         """Число стата sid на одной строке m предмета — то же, что _mod_value предмета с одной этой строкой."""
         if m.get('kind') not in ('explicit', 'implicit', 'unique'):
             return 0
-        p = self.mod_passport(item, m)
+        p = self.mod_passport(item, m) if sid in self.table else itemstats.passport(self.game.cat, dict(item, mods=[m]))
         got = itemstats.number(p, sid, _NOT_OWN)        # строка «больше» стата с «больше» — её число
         loc = ((p or {}).get('local') or {}).get(sid) or {}
         return max(0, got, loc.get('pct', 0), loc.get('flat', 0))
@@ -861,6 +1208,9 @@ class Desk:
                 tot.update(heromodel.totals(self.cat, self.hero, pairs, detail=False, only=diff, index=self.stat_index))
         if tot is None:
             tot = heromodel.totals(self.cat, self.hero, pairs, detail=False)
+        self._hlast.pop(pre, None)          # свежий — последним: уходит тот, к которому дольше всех не обращались
+        while len(self._hlast) >= LAST:
+            del self._hlast[next(iter(self._hlast))]
         self._hlast[pre] = (p_new, c_new, tot, [p for p, _c in rest])
         return tot
 
@@ -870,7 +1220,7 @@ class Desk:
 
     def own(self, sid):
         """Свой стат автора (statDefs), а не стат каталога."""
-        return bool((self.table.get(sid) or {}).get('own'))
+        return bool((self.table.get(sid) or self.game.stats.get(sid) or {}).get('own'))
 
     def said(self, sid, short=False):
         """Поле say для факта или ряда, чьё имя страница ставит внутрь своей фразы («у белого {0} …», «после всех шагов:
@@ -885,15 +1235,18 @@ class Desk:
             quoted = tr('«%s»##свой стат') % self.stat_name(sid, short)
             # свойство игры с одним местом числа: там, где к имени приклеивают значение, оно встанет на место числа со
             # знаком этой строки в игре (i18n.with_value — задание 2 stat-props, поправка П2); без значения — как было
-            if gamedata.prop_one(self.cat, sid):
-                return i18n.PropName(self.stat_name(sid, short), quoted, gamedata.prop_plus(self.cat, sid))
+            if gamedata.prop_one(self.game.cat, sid):
+                return i18n.PropName(self.stat_name(sid, short), quoted, gamedata.prop_plus(self.game.cat, sid))
             return quoted
         return self.game.low(self.stat_name(sid, short))
 
     def falls(self, name):
-        """Падает ли средство там, куда герой ходит: уровень выпадения не выше ilvl, а средство своих зон (dropZones:
-        ядра душ — Испытание хаоса) — только если герой там был."""
+        """Падает ли средство там, куда герой ходит: уровень выпадения не выше ilvl, средство своих зон (dropZones:
+        ядра душ — Испытание хаоса) — только если герой там был, а средство узла атласа (dropAtlas: густые и древние жидкие
+        эмоции) — только если узел взят."""
         if not craftplan.falls(self.cat, name, self.ilvl):
+            return False
+        if self.atlas is not None and any(name in names and node not in self.atlas for node, names in (self.rule.get('dropAtlas') or {}).items()):
             return False
         zones = self.rule.get('dropZones') or {}
         if zones and isinstance(name, str):
@@ -912,7 +1265,7 @@ class Desk:
         if not p:
             return set()
         out = {sid for sid, ps in (p.get('parts') or {}).items() if any(x['src'] not in ('property', 'base') for x in ps)}
-        out |= {x['stat'] for x in p.get('layered') or ()}
+        out |= {x['stat'] for x in p.get('layered') or () if x['layer'] != 'aura'}       # аура — самого предмета
         out |= set(p.get('local') or ())
         return out
 
@@ -1020,11 +1373,11 @@ class Desk:
         orb = sockets.orb(self.cat)
         if not orb or not self.falls(orb):
             return []
-        off = self.orb_off()
         out = []
         for key, item in self.items(swap):
             n = sockets.can_add(self.cat, item)
-            if n > 0 and not (key in off and key not in (swap or {})):
+            # на замену ли надетое, спрашивают, только когда гнездо добавить можно: ответ ядра по всем местам стоит секунд после каждой перемены вещи
+            if n > 0 and (key in (swap or {}) or key not in self.orb_off()):
                 out.append((key, item, n))
         return out
 
@@ -1058,7 +1411,7 @@ class Desk:
                 if new is None:
                     continue
                 sid = pick[0]
-                lo, hi = self.totals()[0].get(sid) or 0, self.totals({key: new})[0].get(sid) or 0
+                lo, hi = seen_in(self.totals()[0], sid), seen_in(self.totals({key: new})[0], sid)
                 if weapondmg.is_stat(self.cat, sid):
                     # урон — самого оружия, как в его подсказке: суммы по двум рукам игрок нигде не видит
                     lo, hi = weapondmg.whole(self._value(worn, self.cat, sid)), weapondmg.whole(self._value(new, self.cat, sid))
@@ -1070,8 +1423,8 @@ class Desk:
 
     def grow_first(self, slot, key, item, a=None):
         """Руна роста надетого первым шагом (К1(38) с правилом задания 6): только когда ядро a (ответ в мире после «Нужд»)
-        шага не называет — вместо «Готово на сейчас» / «Пока нечем»; когда называет (на удачу, верный, раскрытие), она —
-        шаг «потом» после его строк (answer: then_rows); «Не вкладывать» и «на замену» её не называют (К3: руна — тоже
+        шага не называет — вместо «Готово» / «Позже»; когда называет (на удачу, верный, раскрытие), она —
+        шаг «потом» после его строк (answer: then_rows); «на замену» её не называют (К3: руна — тоже
         вложение). Шаг руны или None."""
         if a is None:
             a = self.worn_core(key).answer(slot, key, self.world_item(key, item))
@@ -1081,12 +1434,13 @@ class Desk:
 
     def grow_step(self, key, item, a):
         """Руна роста надетого (grow_fix) шагом (fix_step) — по её прежним условиям: ядро a в мире после «Нужд» называет шаг
-        или «Готово на сейчас» / «Пока нечем»; «Не вкладывать» и «на замену» (ядро: change) её не называют (К3). Где она в
+        или «Готово» / «Позже»; «на замену» (ядро: change) её не называют (К3). Где она в
         ответе — решает answer (задание 6). None — нет."""
         if not a or a.get('kind') not in ('next', 'yes', 'done', 'wait'):
             return None
         f = self.grow_fix(key, item)
-        return self.fix_step(f) if f else None
+        host = sockets.with_socket(self.cat, item) if f and f.get('orb') else item
+        return dict(self.fix_step(f), after=self.with_rune(host, f['tool']) if host else None) if f else None
 
     def worn_order(self, slot, key, item):
         """Задание 6: порядок шагов ответа надетому месту key — (first, then): first — шаг не ядра первым (средство «Нужд»,
@@ -1118,7 +1472,7 @@ class Desk:
                 and (caps.get(s) is None or (t0.get(s) or 0) < caps[s] - EPS)]
         if not grow:
             return None
-        judge = self.worn_core(key)
+        judge = self.needs_core(key)        # у итога героя вставки свободны у обеих сторон: смена руны даёт ему ровно ноль
         base = judge.with_inserts(item)
         best = None
         for a in (self.cat.get('augments') or {}).values():
@@ -1165,30 +1519,24 @@ class Desk:
     def _sure_of(self, slot):
         key = self.keys.get(slot)
         worn = (self.worn.get(key) or {}).get('item')
-        if worn is None or self.nothing_sought(slot) or worn.get('rarity') == 'unique':
+        if worn is None or self.nothing_sought(slot) or self.by_plan(slot, worn):
             return False
         sb = self.slot_base(slot)
         if not sb or not sb.get('base'):
             return False
         for base in self.sought(sb):
             white = self.find_white(base, worn)
-            if white is not None and self.for_found(slot, key, white).core.versus(slot, key, white, worn) == 'better':
+            if white is not None and self.for_found(slot, key, white).core.versus(slot, key, white, worn) == 'better' \
+                    and not self.starves(key, white) and not self.silences(slot, key, white):
                 return True
         return False
 
     def orb_off(self):
         """Задание 38, правило 2.3: места, чей надетый ядро называет «на замену» до «Нужд» (чистая база слота после верных
         шагов лучше надетого наверняка — Core.answer kind change; сравнение без вставок): Сферу астромантии они не получают
-        (руну в уже пустое гнездо — как было). Множество мест."""
+        (руну в уже пустое гнездо — как было). Места — множеством, что считает каждое, когда о нём спросят (OrbOff)."""
         if self._orb_off is None:
-            out = set()
-            for key, item in self.items():
-                slot = self.slot_of_key(key)
-                # К4: и слот, которому «Поиск» говорит «наверняка» (find_sure)
-                if slot and ((self.core.answer(slot, key, item) or {}).get('kind') == 'change'
-                             or self.find_sure(slot)):
-                    out.add(key)
-            self._orb_off = out
+            self._orb_off = OrbOff(self)
         return self._orb_off
 
     def _rune_body(self, name, item):
@@ -1201,11 +1549,14 @@ class Desk:
         return None
 
     def price_words(self, lost):
-        """Цена средства словами: что герой теряет в статах билда — «энергощит 1389 → 1351» (до двух, по важности у
-        билда). None — в статах билда не теряет ничего. Сокращение прописными (японское «ES») остаётся как есть."""
+        """Цена средства словами: что герой теряет в статах билда — «энергощит 1389 → 1351», «холод 72 → 65%», урона — долей: «урон
+        героя −2%» (до двух, по важности у билда). None — в статах билда не теряет ничего. Сокращение прописными (японское «ES»)
+        остаётся как есть."""
         names = [self.say(s, True) if self.own(s) else self.stat_name(s, short=True) for s, _a, _b in (lost or ())[:2]]
         # у свойства игры «было → стало» — на месте его числа (i18n.beside, задание 2 stat-props)
-        out = [i18n.beside(name if self.own(s) or name.isupper() else self.game.low(name), '%g → %g' % (a, b))
+        out = [i18n.beside(name if self.own(s) or name.isupper() else self.game.low(name),
+                           '−%d%%' % round(100 - 100.0 * b / a) if s == herostats.DAMAGE
+                           else ('%g → %g%%' if (self.table.get(s) or {}).get('unit') == '%' else '%g → %g') % (a, b))
                for name, (s, a, b) in zip(names, lost or ())]
         return i18n.join(' · ', out) if out else None
 
@@ -1311,8 +1662,11 @@ class Desk:
         """Каким статом назвать в тексте то, что строка rec (запись страницы весов) даёт стату sid. «Урон оружия» собран из
         нескольких свойств вещи (weapondmg.measured): меряют им, а строку зовут её свойством — «скорость атаки от 5%», а не
         «урон оружия от 5%». Стат, что приходит герою через другой стат предмета (Core.sources), — тем, что в строке:
-        «энергетический щит от +30», а не «уклонение». Остальные — сам стат."""
+        «энергетический щит от +30», а не «уклонение». Урон героя (herostats.DAMAGE) — тем свойством, что его прибавляет.
+        Остальные — сам стат."""
         ids = [x[0] for x in (rec or {}).get('st') or ()]
+        if sid == herostats.DAMAGE:
+            return self.core.damage_stat(ids)
         part = weapondmg.part_for(self.cat, sid, ids)
         return part if part != sid else self.core.carrier(sid, ids)
 
@@ -1464,16 +1818,47 @@ class Desk:
         места, порядок важности Core.order_key; при равных — больший номер). Так же выбирает гнездо окно сравнения
         (server._jewel_rows: пустое, иначе то, где находка даёт больше всего)."""
         places = self.slot_places.get(slot) or []
+        # гнездо с уникальным самоцветом, которого зовёт план, занято (by_plan): замену ему не ищут — меряют с прочими
+        places = [k for k in places if not self.by_plan(slot, (self.worn.get(k) or {}).get('item'))] or places
         empty = [k for k in places if not (self.worn.get(k) or {}).get('item')]
         if empty or not places:
             return empty[0] if empty else self.keys.get(slot)
-        rank = [(craftcore.Core.order_key(self.core.gain(slot, k, self.worn[k]['item'], None)), n, k) for n, k in enumerate(places)]
+        rank = [(craftcore.Core.order_key(self.core.gain(slot, k, jewelradius.alone(self.worn[k]['item']), None)), n, k)
+                for n, k in enumerate(places)]
         return max(rank, key=lambda x: (x[0], x[1]))[2]
 
     def row_key(self, r):
         """Место строки окна: у слота с несколькими местами (гнёзда самоцветов) — место строки (r.key), у прочих — место
         слота (keys), как было."""
         return r.get('key') if r.get('slot') in self.slot_places and r.get('key') else self.keys.get(r.get('slot'))
+
+    def planned_oil(self, base):
+        """Эмоция, которой план намазывает самоцвет базы base (английское имя), — одна на все гнёзда, что его ждут. None — план её не назвал или назвал разные."""
+        got = {g['emotion'] for g in jewels.due(self.plan, self.pos) if g.get('oil') and base in (g.get('baseNames') or ())}
+        return next(iter(got)) if len(got) == 1 else None
+
+    def best_oil(self, base, near, only=None):
+        """Эмоция, с которой самоцвет базы base (английское имя) в гнезде с узлами near (jewelradius.around) даёт герою больше: (она, на сколько процентов герой
+        сильнее, чем с таким же самоцветом без неё, падает ли она герою). Самоцвет берётся пустым: какие свойства на нём будут, не известно; у эмоции, чья
+        строка бывает разной, считается худшая. Сначала — те, что герою падают. only — эмоция, которую назвал план. None — у базы эмоций нет или мерить не в чем:
+        ни одного гнезда у героя нет."""
+        rec, key = self.game.base(base), self.keys.get(jewels.ID)
+        page = craftplan.page_of(self.cat, rec) if rec else None
+        if not (page or {}).get('crafted') or key not in (self.slot_places.get(jewels.ID) or ()):
+            return None
+        sign = self.memo_sig(), 'oil', base, only, tuple(near or ()), json.dumps(getattr(near, 'more', None), sort_keys=True), getattr(near, 'wide', 0)
+        if sign not in _BEST:
+            blank = jewelradius.seated(self.cat, dict(self.white_of(rec), rarity='rare', advanced=True), near, None, self.kinship)
+            core, got = self.for_found(jewels.ID, key, blank).core, {}
+            for x in page['crafted']:
+                new = with_rec(self.cat, blank, x, 'crafted', low=True) if not only or x['emotion'] == only else None
+                if new is not None:
+                    v = core.raised(jewels.ID, key, new, blank)
+                    got[x['emotion']] = min(v, got.get(x['emotion'], v))
+            pick = max([n for n in got if self.falls(n)] or got, key=lambda n: (got[n], n), default=None)
+            keep_best(sign, pick and (pick, got[pick]))
+        got = _BEST.get(sign)
+        return got and (*got, self.falls(got[0]))
 
     def place_name(self, slot, key):
         """Имя места для строки: у слота с одним местом — имя слота, у гнезда самоцвета — «Гнездо N» (номер на весь план)."""
@@ -1485,6 +1870,294 @@ class Desk:
 
     def slot_name(self, slot):
         return next((s.get('name') or s['id'] for s in self.at.get('slots') or [] if s['id'] == slot), slot)
+
+    # --- руны сопротивлений и железа: одна расстановка с окном F2 --------------------------------------------------------
+
+    def firm(self):
+        """Мера выживаемости героя — та же, что у окна F2 (herostats.compare). None — его уровня или итогов программа не знает."""
+        if self._firm is None:
+            armour = self.table.get(toughness.ARMOUR)
+            self._firm = self.hero is not None and toughness.of(
+                self.cat, self.hero, lambda v: (herostats.hit_reduction(armour, v, toughness.foe(self.hero)) or 0) / 100.0) or False
+        return self._firm or None
+
+    def alive(self, world=None):
+        """Выживаемость героя (логарифмом) в надетом, где вместо своих вещи world — {место: предмет}. None — запаса у него нет."""
+        pairs = self.pairs(world)
+        at = self.firm().state(self.hero_totals(pairs), heromodel.traits(self.cat, self.hero, pairs))
+        return None if at is None else self.firm().worth(at)
+
+    def rune_for(self, kind, item):
+        """Старшая руна вида kind (runeset.KINDS), которая падает герою, годна ему по уровню и встаёт в item: (название, сколько
+        даёт). None — такой нет."""
+        got = None
+        for r in runeset.ranks(self.cat):
+            name = r['names'].get(kind)
+            if name and (self.level is None or r['level'] <= self.level) and self.insert_falls(name) and self._rune_body(name, item):
+                got = name, r.get(kind, r['res'])           # сопротивления стихий у ступени одни на всех
+        return got
+
+    def rune_side(self, cur=None, free=None):
+        """Герой в надетом (cur — {место: вещь, у которой руны уже другие}) стороной сравнения, чьи руны стоят как лучше (runeset.Side), —
+        тем же счётом, что у окна F2. free — {место: гнёзда}, которые свободны; без него — все, что свободны у окна (runeset.free).
+        None — свободных нет."""
+        items, pairs = dict(self.items(cur)), self.pairs(cur)
+        free = runeset.free(self.cat, items, self.hero.get('level')) if free is None else free
+        if not free:
+            return None
+        shares = hands.shares(self.cat, [c for _p, c in pairs], self.hero, [p for p, _c in pairs])
+        own = [(hands.take(self.cat, p, s, self.hero), c) for (p, c), s in zip(pairs, shares)]
+        parts = tuple(runeset.part(self.cat, free[k], c, p, s) for k, (p, c), s in zip(items, own, shares) if k in free)
+        links = runeset.Links(self.cat, self.hero, own, heromodel.feeds(self.cat, self.hero, own), heromodel.turned(self.cat, self.hero, own))
+        return runeset.Side(self.firm(), self.hero_totals(pairs), heromodel.traits(self.cat, self.hero, pairs), parts, links)
+
+    def rune_steps(self, side, orb=None, on=None):
+        """Какие руны сменить в гнёздах стороны side, чтобы герой стал таким, каким его меряет окно F2 (runeset.Side.nearest): [{key —
+        место, part — вставка, что уйдёт (None — гнездо пусто), kind — вид руны, tool — старшая из падающих, orb — сфера, что добавит
+        гнездо, или None, same — вид тот же, руна сильнее}]. Руны, которая герою не падает, и вставки, которую данные игры не объясняют, в
+        шагах нет."""
+        if side is None or not side.fit() or not side.picks:
+            return []
+        out, parts = [], {}
+        for (s, _way), now, kind in zip(side.rows, side.now, side.nearest(runeset.NEAR)):
+            item = (on or {}).get(s.place) or self.worn[s.place]['item']        # on — вещи, где уже стоят руны атрибутов (lack_steps)
+            mine = parts.setdefault(s.place, [(runeset._kind(self.cat, item, p), p) for p in self._rune_parts(item)])
+            n = next((n for n, (k, _p) in enumerate(mine) if k and k[0] == now), None)
+            had, part = mine.pop(n) if n is not None else (None, None)
+            rune = self.rune_for(kind, item)
+            if rune and (now is None or part and part['name'] and part['sure']) and (kind != now or rune[1] > had[1]):
+                out.append({'key': s.place, 'part': part, 'kind': kind, 'tool': rune[0], 'orb': orb, 'same': kind == now})
+        return out
+
+    def best_runes(self, on=None):
+        """Надетое, где каждая обычная руна — уже старшая из падающих того же вида, и его гнёзда: ({место: предмет}, {место: гнёзда}). Вставляют
+        со страницы её, и лучшая расстановка — для неё: у слабых рун, что стоят сейчас, она бывает другой."""
+        up = []
+        for key, item in self.items(on):
+            for p in self._rune_parts(item) if runeset.takes(self.cat, item) else ():
+                kind = runeset._kind(self.cat, item, p)
+                rune = self.rune_for(kind[0], item) if kind and p['name'] and p['sure'] else None
+                if rune and rune[1] > kind[1]:
+                    up.append({'key': key, 'part': p, 'kind': kind[0], 'tool': rune[0], 'orb': None, 'same': True})
+        cur = self.runed(up, on)
+        items = dict(self.items(cur))
+        free = runeset.free(self.cat, items, self.hero.get('level'))
+        return cur, {key: tuple(s if s.now is not None else self.socket(key, items[key]) or s for s in ss) for key, ss in free.items()}
+
+    def socket(self, key, item):
+        """Пустое гнездо item на месте key — под старшие руны из падающих. None — герою такие не падают."""
+        got = {f: self.rune_for(runeset.ELEMENTS[0] if f == 'res' else f, item) for f in runeset.Socket._fields[2:]}
+        return runeset.Socket(place=key, now=None, **{f: x[1] for f, x in got.items() if x}) if got['res'] and got['iron'] else None
+
+    def runed(self, steps, on=None):
+        """Надетое с рунами steps (rune_steps): {место: предмет}; on — вещи, что герой наденет вместо своих до них."""
+        out = dict(on or {})
+        for s in steps:
+            item = out.get(s['key']) or self.worn[s['key']]['item']
+            k = id(item), id(s)         # о той же вещи с той же руной спрашивают на каждую расстановку
+            got = self._runed.get(k)
+            if got is None:
+                got = self._runed[k] = item, s, self._with_step(item, s)
+            if got[2] is not None:
+                out[s['key']] = got[2]
+        return out
+
+    def _with_step(self, item, s):
+        """Предмет item после шага s (rune_steps). None — не вставить."""
+        if s['orb']:
+            item = sockets.with_socket(self.cat, item)      # задание 38: сначала гнездо Сферой астромантии
+        if item is None or not s['part']:
+            return item and self.with_rune(item, s['tool'])
+        part = next((p for p in self._rune_parts(item) if p['name'] == s['part']['name'] and p['sure'] and tuple(p['vals']) == tuple(s['part']['vals'])), None)
+        body = self._rune_body(s['tool'], item) if part else None
+        return rune_swap(self.cat, item, part, body) if body else None
+
+    def useful(self, steps, given=(), on=None):
+        """Из шагов steps после шагов given — те, без которых герой слабее, по порядку пользы. Руну того же вида меняют на сильнейшую, только
+        когда герой становится заметно живучее (runeset.NEAR). on — вещи, что герой наденет до них (runed)."""
+        steps, given, out, worth = list(steps), list(given), [], lambda x: self.alive(self.runed(x, on))         # noqa: E731
+        while steps:
+            at = worth(given + steps)
+            less = [at - worth(given + steps[:n] + steps[n + 1:]) - (runeset.NEAR if s['same'] else 0) for n, s in enumerate(steps)]
+            n = min(range(len(steps)), key=less.__getitem__)
+            if less[n] > runeset.SAME:
+                break
+            steps.pop(n)
+        while steps:
+            out.append(max(steps, key=lambda s: worth(given + out + [s])))
+            steps = [s for s in steps if s is not out[-1]]
+        return out
+
+    def fewer(self, steps, given=()):
+        """Шаги steps (после шагов given) меньшим числом замен, по порядку пользы. Стоящая руна при замене пропадает, а игрок видит целые
+        проценты: замену не зовут, если без неё герой слабее меньше чем на процент (runeset.CALL — на всё, что убрано). Взамен убранной в одном из
+        гнёзд, что меняют всё равно, пробуют руну другого вида: три руны бывают почти не хуже четырёх. Пустого гнезда это не касается —
+        вставить руну ничего не стоит. И слабой руны — той, чья старшая ступень герою уже падает (paid): беречь её незачем, и шапке с «Руной
+        пустыни» зовут «Большую», а не «Готово» (слова автора 31.12.2026: «можно сменить руну на более сильную… с руной очевидно баг»)."""
+        steps, given, others, worth = list(steps), list(given), {}, lambda x: self.alive(self.runed(given + x))      # noqa: E731
+
+        def other(s):
+            if id(s) not in others:
+                item, got = self.worn[s['key']]['item'], []
+                had = runeset._kind(self.cat, item, s['part']) if s['part'] else None
+                for kind in runeset.KINDS:
+                    rune = self.rune_for(kind, item) if kind != s['kind'] else None
+                    if rune and not (had and had[0] == kind and rune[1] <= had[1]):
+                        got.append(dict(s, kind=kind, tool=rune[0], same=bool(had) and had[0] == kind))
+                others[id(s)] = s, got
+            return others[id(s)][1]
+        dulls = {}
+
+        def paid(s):
+            if not s['part']:
+                return False
+            if id(s['part']) not in dulls:
+                item = self.worn[s['key']]['item']
+                had = runeset._kind(self.cat, item, s['part'])
+                top = self.rune_for(had[0], item) if had else None
+                dulls[id(s['part'])] = s['part'], bool(top) and top[1] > had[1]
+            return not dulls[id(s['part'])][1]
+        goal = worth(steps) - runeset.CALL if steps else 0
+        while any(paid(s) for s in steps):
+            tries = []
+            for s in steps:
+                if paid(s):
+                    rest = [x for x in steps if x is not s]
+                    tries += [rest] + [rest[:n] + [y] + rest[n + 1:] for n, x in enumerate(rest) for y in other(x)]
+            top, n = max((worth(x), -n) for n, x in enumerate(tries))
+            if top < goal:
+                break
+            steps = tries[-n]
+        return self.useful(steps, given)
+
+    def amiss(self):
+        """Каких атрибутов герою не хватает тому, что у него уже в ходу на шаге (limitsNow: камни, дарованные умения): {атрибут: (сколько, [чему])}.
+        Надетое просит больше, чем у героя по счёту, — счёт неполон, вещь-то на нём: такому атрибуту не верят (как invest: trust)."""
+        tot, lims, out = self.totals()[0], self.at.get('limitsNow') or {}, {}
+        for a in heromodel.ATTRS:
+            need, have, asks = steplimits.value(lims, a), tot.get(a), (lims.get(a) or {}).get('parts') or () if isinstance(lims.get(a), dict) else ()
+            if need is not None and have is not None and have < need and not any(p.get('by') == 'worn' and (p.get('need') or 0) > have for p in asks):
+                out[a] = need - have, [p['what'] for p in asks if (p.get('need') or 0) > have and p.get('what')]
+        return out
+
+    def lack_steps(self):
+        """Руны атрибутов, без которых у героя не работает то, что уже в ходу (amiss), — шагами расстановки: они в ней первые, и прочие руны делят
+        остальные гнёзда. Кольцо с интеллектом сменили — и шлем зовёт ту же руну, что назвало окно кольца (cover), а не руну здоровья."""
+        short, got = {}, None
+        for a, (n, _what) in sorted(self.amiss().items(), key=lambda x: x[1][0]):
+            # одного атрибута рунами не закрыть — другой закроют и без него
+            more = self._covered(None, None, dict(short, **{a: n}))
+            if more:
+                short[a], got = n, more
+        return [{'key': r['key'], 'part': r['part'], 'kind': r['stat'], 'tool': r['rune'], 'orb': None, 'same': False, 'lack': True}
+                for r in got['runes']] if got else []
+
+    def lack_words(self, key):
+        """Зачем надетому месту key руна атрибута (lack_steps): «не хватает 12 интеллекта: Подношение боли (Pain Offering)». None — не нужна."""
+        mine = [s['kind'] for s in self.rune_set() or () if s.get('lack') and s['key'] == key]
+        import wearcheck
+        return i18n.join(' · ', [tr('{0}: {1}').format(tr('не хватает {0}').format(wearcheck.LACK[a].format(n)), i18n.join(', ', [self.game.name(x) for x in what]))
+                                 if what else tr('не хватает {0}').format(wearcheck.LACK[a].format(n))
+                                 for a, (n, what) in self.amiss().items() if a in mine]) if mine else None
+
+    def rune_set(self):
+        """Руны сопротивлений и железа в надетом — как герою лучше всего: расстановка окна F2 (rune_steps), поэтому окно и страница
+        называют одни и те же руны; потом — гнёзда, что добавит Сфера астромантии. [шаг] по порядку пользы; None — выживаемости героя
+        программа не считает: гнёзда делит split."""
+        if self._rune_set is None:
+            self._rune_set = False
+            if self.firm() is not None and self.alive() is not None:
+                first = self.lack_steps()
+                on = self.runed(first)
+                steps = self.fewer(self.useful(self.rune_steps(self.rune_side(*self.best_runes(on)), on=on), first), first)
+                cur, orb, added = self.runed(first + steps), sockets.orb(self.cat), {}
+                for key, item, n in self._orb_sockets():
+                    spot = self.socket(key, item) if runeset.takes(self.cat, item) else None
+                    if spot:
+                        added[key] = (spot,) * n
+                more = self.useful(self.rune_steps(self.rune_side(cur, added), orb), first + steps) if added else []
+                # с новым гнездом менять руну бывает уже незачем
+                got = (self.fewer(self.useful(steps, first + more), first + more) if more else steps) + more
+                if self.alive(self.runed(first + got)) - self.alive(on) < craftcore.LEAST:
+                    got = [s for s in got if not s['part']]             # весь набор не даёт и процента: стоящих рун не меняют
+                self._rune_set = first + got
+                self._rune_at = {*runeset.free(self.cat, dict(self.items()), self.hero.get('level')), *added}
+        return None if self._rune_set is False else self._rune_set
+
+    def outrun(self, sid, plan):
+        """Руна под нужду sid герою падает и встала бы в гнездо, но другие руны поднимают в нём его выживаемость сильнее (plan — assign)."""
+        if plan['laid'] and sid in runeset.ELEMENTS and any(self.rune_for(sid, self.worn[key]['item']) for key in self._rune_at):
+            return True
+        return 'essence' if sid in self._outdone else None         # то же о сущности на синем надетом (serves)
+
+    def gone_rune(self, s):
+        """Название вставки, что уйдёт с шагом s (rune_steps): своё, когда известно, какая стоит, иначе общее имя вида."""
+        known = s['part']['exact'] and not self.worn[s['key']]['item']['mods'][s['part']['mod']].get('vague')
+        return s['part']['name'] if known else s['part']['kin']
+
+    def joined(self, key, pre):
+        """Шаги pre надетого места key, где руны, что встают в его гнёзда (rune_set), — один шаг: ставят их разом, прибавка и цена общие
+        (30.12.2026: окно называло одну руну из двух, а вторую игрок узнавал, только сменив первую). Гнездо, что добавит Сфера астромантии, —
+        своим шагом: его руна встанет потом."""
+        steps = [s for s in self.rune_set() or () if s['key'] == key and not s['orb']]
+        runes = [s for s in pre if s['act'] == 'rune' and len(s['uses']) == 1]
+        if len(steps) < 2 or sorted(s['tool'] for s in steps) != sorted(s['uses'][0] for s in runes):
+            return pre
+        (now, caps), then = self.totals(), self.totals(self.runed(steps))[0]
+        want, moot, have = self.core.want_of(self.slot_of_key(key)), self.moot(), seen_in
+        told = {}               # стат -> что он даёт, по порядку пользы рун
+        for s in steps:
+            sid, grow = s['kind'], s['kind'] in (runeset.IRON, runeset.LIFE)
+            if grow:
+                solo = self.totals(self.runed([s]))[0]
+                sid = min((x for x in (*runeset.OWN, 'life') if have(solo, x) > have(now, x)), key=lambda x: want.index(x) if x in want else len(want), default=None)
+            a, b = have(now, sid), have(then, sid)
+            if sid in told or b <= a:
+                continue
+            lo, hi = (itemstats._number(a), itemstats._number(b)) if grow else (itemstats._number(b - a),) * 2
+            told[sid] = self.fix_step({'what': 'rune', 'stat': sid, 'tool': s['tool'], 'key': key, 'lo': lo, 'hi': hi, 'grow': grow})['label']
+        if not told:
+            return pre
+        one = {'act': 'rune', 'stat': next(iter(told)), 'side': None, 'p': 1.0, 'uses': [s['tool'] for s in steps], 'sure': True,
+               'label': i18n.join(' · ', list(told.values())), 'labels': list(told.values()), 'told': told, 'of': runes}
+        gone = [self.gone_rune(s) for s in steps if s['part']]
+        if gone:
+            one.update(over=gone, price=self.price_words([(x, have(now, x), have(then, x)) for x in dict.fromkeys([*want, *caps]) if x not in told
+                                                          and x not in moot and have(then, x) < min(have(now, x), caps.get(x, math.inf))]))
+        return [one if s is runes[0] else s for s in pre if not any(s is x for x in runes[1:])]
+
+    def over_name(self, s):
+        """Вставка, что уйдёт с шагом s, — названием; две одинаковые — «… ×2», разные — через запятую (joined)."""
+        over = s['over'] if isinstance(s['over'], list) else [s['over']]
+        return i18n.join(', ', [i18n.join(' ', [self.game.name(x), '×%d' % over.count(x)]) if over.count(x) > 1 else self.game.name(x) for x in dict.fromkeys(over)])
+
+    def rune_fixes(self, steps):
+        """Шаги расстановки рун (rune_set) средствами «Нужд»: {что — rune | swap, tool, key, stat, lo, hi, orb?, out, lost, also}. Руна
+        сопротивления — нужде этого сопротивления; железо — стату, который оно растит (grow: «уклонение 700 → 742», как у руны роста).
+        Цену (lost) герой платит по очереди шагов; у шага самой вещи (alone) — от того, что у героя сейчас: её игрок сверяет с окном персонажа."""
+        out, done, moot = [], [], self.moot()
+        now, caps = self.totals()
+        for s in steps:
+            was, slot = self.totals(self.runed(done))[0], self.slot_of_key(s['key'])
+            done.append(s)
+            then, want, have = self.totals(self.runed(done))[0], self.core.want_of(slot), seen_in
+            alone = self.totals(self.runed([s]))[0]
+            if s['kind'] in (runeset.IRON, runeset.LIFE):
+                grew = sorted((x for x in (*runeset.OWN, 'life') if have(alone, x) > have(now, x)), key=lambda x: want.index(x) if x in want else len(want))
+                if not grew:
+                    continue
+                f = {'stat': grew[0], 'grow': True, 'lo': itemstats._number(have(now, grew[0])), 'hi': itemstats._number(have(alone, grew[0]))}
+            else:
+                gain = itemstats._number(have(then, s['kind']) - have(was, s['kind']))
+                f = {'stat': s['kind'], 'lo': gain, 'hi': gain}
+            f.update(what='swap' if s['part'] else 'rune', tool=s['tool'], key=s['key'], laid=True, **({'orb': s['orb']} if s['orb'] else {}))
+            if s['part']:
+                f['out'] = self.gone_rune(s)
+                lost = lambda a, b: [(x, have(a, x), have(b, x)) for x in dict.fromkeys([*want, *caps]) if x != f['stat'] and x not in moot      # noqa: E731
+                                     and have(b, x) < min(have(a, x), caps.get(x, math.inf))]
+                f['lost'], f['alone'] = lost(was, then), lost(now, alone)
+            out.append(f)
+        return out
 
     # --- раздача надёжных средств (заход 7, Б) --------------------------------------------------------------------------
 
@@ -1519,12 +2192,13 @@ class Desk:
         return {'gain': gain, 'hi': gain, 'loss': loss, 'room': {}, 'priced': bool(lost),
                 'cands': [(c[0], c[1] - own, c[1] - own, c[2]) for c in cands]}
 
-    def _new_opts(self, sid, tot, caps, moot):
+    def _new_opts(self, sid, tot, caps, moot, cur=None):
         """Новый предмет под нужду sid наверняка — у слотов без своей цели (кольцо, пояс): та же база со своим
         свойством (нижняя граница броска: like_for_like) или любая; Сфера превращения → сильнейшая сущность стата, что
         падает и по уровню годится. [{slot, name, n, key, gain — прибавка за вычетом надетого, hi, loss, room — границы
         своего свойства, priced / lost — цена в статах билда, ess, page, worn, base, span, share}]. Прибавка, потери и границы —
-        числами героя, с долей бонусов предмета (share); ess и span — числами самого предмета."""
+        числами героя, с долей бонусов предмета (share); ess и span — числами самого предмета. cur — надетое, чьи руны уже другие
+        (runed), tot — итоги с ним."""
         out = []
         for n, s in enumerate(self.at.get('slots') or []):
             slot = s['id']
@@ -1545,7 +2219,7 @@ class Desk:
             if part and not part[0]:
                 continue                    # бонусы предмета этого места — не герою
             give = lambda x, v, part=part: hands.number(self.cat, x, v, part)      # noqa: E731
-            then, _ = self.totals((key, like))
+            then, _ = self.totals(dict(cur or {}, **{key: like}))
             d = (then.get(sid) or 0) - (tot.get(sid) or 0)
             gain = itemstats._number(give(sid, ess[1]) + d)
             if gain <= 0:
@@ -1565,15 +2239,16 @@ class Desk:
                         'base': self.game.item_base(sb['item']) if same and sb['item'].get('base_en') else None})
         return out
 
-    def _res_needs(self, lacks):
+    def _res_needs(self, lacks, laid=None):
         """Надёжные средства под нужды lacks по одному: гнездо (руна), синий надетый (сущность), вставка (руна на
         место руны), слот (новый предмет). [{kind, key, slot, part, group — одинаковые средства подряд, opts — {стат:
-        {gain, hi, loss, room, priced, cands}}}]; порядок — гнёзда, сущности, замены, новые, внутри — порядок слотов."""
-        tot, caps = self.totals()
+        {gain, hi, loss, room, priced, cands}}}]; порядок — гнёзда, сущности, замены, новые, внутри — порядок слотов. laid — надетое с
+        рунами расстановки (rune_set): гнёзда розданы, остаются сущности и новые предметы."""
+        tot, caps = self.totals(laid or None)
         moot = self.moot()
         needs = self.by_build(list(lacks))
         out = []
-        for key, item, n in self._sockets():
+        for key, item, n in self._sockets() if laid is None else ():
             opts = {}
             for sid in needs:
                 cands = self._rune_cands(sid, item, key)
@@ -1586,7 +2261,7 @@ class Desk:
         # задание 38: гнёзда, что можно добавить Сферой астромантии, — то же свободное гнездо с ценой одной сферы, после
         # свободных (правило 2.2); предмет с новым гнездом (item) — для Core.above
         orb = sockets.orb(self.cat)
-        for key, item, n in self._orb_sockets():
+        for key, item, n in self._orb_sockets() if laid is None else ():
             new = sockets.with_socket(self.cat, item)
             if new is None:
                 continue
@@ -1612,7 +2287,7 @@ class Desk:
                                  'cands': [(c[0], c[1], c[2], c[3]) for c in cands]}
             if opts:
                 out.append({'kind': 'essence', 'key': key, 'group': ('essence', key), 'opts': opts})
-        for key, item in self.items():
+        for key, item in self.items() if laid is None else ():
             groups = {}
             for part in self._rune_parts(item):
                 if part['name'] and part['sure']:
@@ -1627,7 +2302,7 @@ class Desk:
                     out += [{'kind': 'swap', 'key': key, 'part': p, 'group': ('swap', key) + g, 'opts': opts} for p in parts]
         news = {}
         for sid in needs:
-            for w in self._new_opts(sid, tot, caps, moot):
+            for w in self._new_opts(sid, tot, caps, moot, *([laid] if laid else [])):
                 news.setdefault(w['slot'], {})[sid] = w
         for s in self.at.get('slots') or []:
             if s['id'] in news:
@@ -1642,31 +2317,90 @@ class Desk:
                 if r['opts']:
                     keep.append(r)
             out = keep
+        elif self.core.priced:
+            for r in out:
+                r['opts'] = {sid: o for sid, o in r['opts'].items() if self.serves(r, sid, laid)}
+            out = [r for r in out if r['opts']]
         return out
 
+    def serves(self, r, sid, laid=None):
+        """Годится ли средство r нужде sid там, где пользу даёт итог героя (Core.priced; у списков — Core.above). Сущность синему надетому — та, какую
+        на нём зовёт и окно F2 (for_worn): у другой, что усилит героя сильнее, место не отнимают (_outdone — о ней скажет outrun). Новый предмет — когда
+        сущность не примет сам надетый (или он и так «на замену»: find_sure), герой с новым, пусть и с одной этой сущностью, не слабее и умениям хватит духа."""
+        slot, key = r.get('slot') or self.slot_of_key(r['key']), r['key']
+        worn = (self.worn.get(key) or {}).get('item')
+        if worn is None or r['kind'] not in ('essence', 'new'):
+            return True
+        mine = None
+        if worn.get('rarity') in ('normal', 'magic') and (r['kind'] == 'essence' or not self.find_sure(slot)):
+            mine = self.for_worn(slot, key).core.essence(slot, key, worn)
+        same = bool(mine) and not self.core.ids_on(sid, worn.get('cls_id')).isdisjoint(x[0] for x in mine[0].get('st') or ())
+        if mine and not same:
+            self._outdone.add(sid)
+        if r['kind'] == 'essence' or mine:
+            return r['kind'] == 'essence' and same
+        new = self.core.need_item(r, sid)
+        if new is None or self.starves(key, new) or self.core.versus(slot, key, new, worn) == 'worse':
+            return False
+        was, now = self.alive(laid or None), self.alive(dict(laid or {}, **{key: new}))
+        return was is None or now is None or now >= was - EPS
+
     def assign(self, lacks):
+        """Раздача надёжных средств нуждам lacks (deal). Руны сопротивлений и железа стоят как герою лучше всего (rune_set), закрывают они
+        нужду целиком или нет; сущности и новым предметам достаётся то, что останется. Сущность на надетом закрыла то, ради чего
+        меняли руну, — руна остаётся на месте. Весь совет герою лучше, когда всё, и руны тоже, делит split (он меняет и вставку, которой
+        расстановка не трогает, — руну здоровья), — делит он. Он же — когда выживаемости героя программа не считает."""
+        steps = self.rune_set()
+        if steps is None:
+            return self.deal(lacks)
+        while True:
+            got = self.deal(lacks, steps)
+            blue = {f['key']: self.essenced(self.worn[f['key']]['item'], f.get('rec')) for fs in got['fixes'].values() for f in fs if f['what'] == 'essence'}
+            first = [s for s in steps if s.get('lack')]         # руну, без которой не работает умение, пользой для выживаемости не меряют
+            need = first + self.useful([s for s in steps if not s.get('lack')], first, {k: x for k, x in blue.items() if x is not None}) if blue else steps
+            if len(need) == len(steps):
+                break
+            steps = need
+        if blue or got['news'] or any(p['name'] and p['sure'] and runeset._kind(self.cat, item, p) is None for _key, item in self.items()
+                                      if runeset.takes(self.cat, item) for p in self._rune_parts(item)):
+            old = self.deal(lacks)
+            if self.alive(self.world_of(old)) > self.alive(self.world_of(got)) + runeset.NEAR:
+                return old
+        return got
+
+    def deal(self, lacks, steps=None):
         """Раздача надёжных средств нуждам lacks — точный перебор ядра (Core.split): больше закрыто → меньше потерь →
         меньше гнёзд → меньше средств; средство с ценой — только закрытой нужде; нужде с низшим приоритетом — остатки
-        без цены. {fixes, news, left — нехватка после всех, drop, plan, cur — замены рун по очереди}."""
-        tot, caps = self.totals()
+        без цены. steps — руны, что уже розданы (rune_set): делят то, что останется после них. {fixes, news, left — нехватка после всех,
+        drop, plan, cur — замены рун по очереди, tot — итоги с рунами steps, moved — на сколько они меняют статы с пределом}."""
+        now, laid = self.totals()[0], None if steps is None else self.runed(steps)
+        tot, caps = self.totals(laid or None)
+        moved = {s: itemstats._number((tot.get(s) or 0) - (now.get(s) or 0)) for s in caps if (tot.get(s) or 0) != (now.get(s) or 0)}
+        lacks = {s: v - moved.get(s, 0) for s, v in lacks.items() if v - moved.get(s, 0) > EPS}
         moot = self.moot()
         needs = self.by_build(list(lacks))
         late = {s: v for s, v in lacks.items() if s in self.late()}
         main = {s: v for s, v in lacks.items() if s not in late}
-        res = self._res_needs(lacks)
+        res = self._res_needs(lacks) if laid is None else self._res_needs(lacks, laid)
         n = len(res)
-        plan = [None] * n
-        if main:
-            got, _after, _key = self.core.split(res, main)
-            for s, idx in got.items():
-                for i in idx:
-                    plan[i] = s
-        if late:
-            free = {i for i in range(n) if plan[i] is None and not self.core.higher_use(res[i])}
-            got, _after, _key = self.core.split(res, late, allowed=free)
-            for s, idx in got.items():
-                for i in idx:
-                    plan[i] = s
+        while True:
+            plan = [None] * n
+            if main:
+                got, _after, _key = self.core.split(res, main, have=tot)
+                for s, idx in got.items():
+                    for i in idx:
+                        plan[i] = s
+            if late:
+                free = {i for i in range(n) if plan[i] is None and not self.core.higher_use(res[i])}
+                got, _after, _key = self.core.split(res, late, allowed=free, have=tot)
+                for s, idx in got.items():
+                    for i in idx:
+                        plan[i] = s
+            worse = [i for i in range(n) if plan[i] is not None and self.spoils(res[i], plan[i])] if laid is not None else ()
+            if not worse:
+                break
+            for i in worse:
+                del res[i]['opts'][plan[i]]
 
         def spare(s, more=0):
             return max(0, (tot.get(s) or 0) + more - caps[s])
@@ -1680,7 +2414,9 @@ class Desk:
                 for x, (lo, hi) in r['opts'][plan[i]]['room'].items():
                     head[x] = head.get(x, 0) + hi - lo
         # средства на надетом: сорт — старший из падающих; замены рун — по очереди, на предмете после прежних замен
-        fixes, cur = {}, {}
+        fixes, cur = {}, {} if steps is None else self.runed([x for x in steps if x['part']])
+        for f in self.rune_fixes(steps or ()):
+            fixes.setdefault(f['stat'], []).append(f)
         for s in [x for x in self.order if x in mine]:
             for r in mine[s]:
                 if r['kind'] == 'new':
@@ -1699,7 +2435,7 @@ class Desk:
                         fixes.setdefault(s, []).append(f)
         # новые предметы: порог броска собственного свойства, что покрывает потерю сверх запаса над пределом; потом — бросок
         # повыше у стата самой нужды, если без него она не закрыта («огонь от 26%»)
-        gave = {s: sum(f['lo'] for f in fixes.get(s) or ()) + sum(r['opts'][s]['gain'] for r in mine[s] if r['kind'] == 'new')
+        gave = {s: sum(f['lo'] for f in fixes.get(s) or () if not f.get('laid')) + sum(r['opts'][s]['gain'] for r in mine[s] if r['kind'] == 'new')
                 for s in needs}
         cover = {x: v - spare(x, gave.get(x, 0)) for x, v in lost.items() if v - spare(x, gave.get(x, 0)) > EPS}
         drop = {x: v - cover.get(x, 0) for x, v in lost.items() if x in lacks}
@@ -1733,8 +2469,14 @@ class Desk:
                 news.setdefault(s, []).append(self._new_way(o, s, floors[id(r)], more, lacks[s] - have + o['gain']))
             if rest > EPS:
                 left[s] = itemstats._number(rest)
-        return {'fixes': fixes, 'news': news, 'left': left, 'res': res, 'plan': plan, 'cur': cur,
+        return {'fixes': fixes, 'news': news, 'left': left, 'res': res, 'plan': plan, 'cur': cur, 'tot': tot, 'moved': moved, 'laid': steps is not None,
                 'drop': {x: itemstats._number(v) for x, v in drop.items() if v > EPS}}
+
+    def spoils(self, r, sid):
+        """Назвало бы окно F2 новый предмет средства r (сущность под нужду sid) хуже надетого: ради остатка нужды такого не делают."""
+        worn = (self.worn.get(r['key']) or {}).get('item') if r['kind'] == 'new' else None
+        new = self.new_item({'slot': r['slot'], 'key': r['key'], 'essence': r['opts'][sid]['ess']}) if worn is not None else None
+        return new is not None and (self.for_found(r['slot'], r['key'], new).core.word(r['slot'], r['key'], new, worn) or {}).get('verdict') == 'worse'
 
     def _swap_fix(self, r, sid, c, cur, caps, moot):
         """Руна c на место вставки ресурса r — на предмете после прежних замен (cur дополняется): прибавка, цена и
@@ -1807,9 +2549,12 @@ class Desk:
         plan = self.assign(lacks)
         self._world = self.world_of(plan)
         by_id = {r['id']: r for r in rows}
-        self._extra, self._new, self._after = {}, [], {}
+        self._extra, self._new, self._after = dict(plan['moved']), [], {}
         hosts, used, taken = set(), set(), set()
         need_of, ways_of = {}, {}
+        for f in (f for got in plan['fixes'].values() for f in got if f.get('laid')):       # руны — шагами вещей и там, где нужды нет
+            self._pre.setdefault(f['key'], []).append(self.fix_step(f))
+            hosts.add(self.slot_of_key(f['key']))
         for row in rows:
             if row['state'] != 'open':
                 continue
@@ -1817,6 +2562,8 @@ class Desk:
             got = plan['fixes'].get(sid) or []
             fixes = [self.fix_row(f) for f in got]
             for f in got:
+                if f.get('laid'):
+                    continue
                 self._pre.setdefault(f['key'], []).append(self.fix_step(f))
                 self._extra[sid] = self._extra.get(sid, 0) + f['lo']
                 # руна на место руны меняет и другие статы с пределом (сняли руну огня, пока огонь сверх предела) — в счёт
@@ -1837,10 +2584,14 @@ class Desk:
             # сильнейшее средство — первым (Б.1: «сильнейшее, потом следующее»)
             fixes.sort(key=lambda f: -f['lo'])
             row['fixes'] = fixes
-            drop = plan['drop'].get(sid, 0)
-            lo = row['total'] + sum(f['lo'] for f in fixes) - drop
+            out = self.outrun(sid, plan) if not fixes else None
+            if out:
+                row['outrun'] = out
+            drop = plan['drop'].get(sid, 0) - plan['moved'].get(sid, 0)      # руны — итогом героя: они и дают, и забирают
+            rest = [f for f in fixes if not f.pop('laid', None)]
+            lo = row['total'] + sum(f['lo'] for f in rest) - drop
             if fixes:
-                row['after'] = {'lo': lo, 'hi': row['total'] + sum(f['hi'] for f in fixes) - drop}
+                row['after'] = {'lo': lo, 'hi': row['total'] + sum(f['hi'] for f in rest) - drop}
             self._after[sid] = lo
             row['rest'], row['restText'], row['alts'], row['others'] = [], '', [], []
         # остаток после надёжных средств закроет на удачу новый предмет слота без назначенного средства, чья замена не
@@ -1870,13 +2621,14 @@ class Desk:
                             'lo': w['lo'], 'hi': w['hi']} for w in alts]
         self._rest = dict(left)
         self._need_of, self._ways = need_of, ways_of
+        self._pre = {key: self.joined(key, pre) for key, pre in self._pre.items()}
         self._needs = rows
         return rows
 
     def _spare_ways(self, plan, sid, lacks, busy):
         """Свободные слоты, где новый предмет с той же сущностью закрыл бы то же, что назначенный нужде sid, —
         серой строкой «или: …»; замена не углубляет другую нужду и не открывает дыру."""
-        tot, caps = self.totals()
+        tot, caps = plan['tot'], self.totals()[1]
         lack = plan['news'][sid][0]['lack']
         out = []
         for r in plan['res']:
@@ -1923,12 +2675,12 @@ class Desk:
             name = self.say(sid, True) if self.own(sid) else self.game.low(self.stat_name(sid, short=True))
             step.update(grow=True, label=i18n.beside(name, '%g → %g' % (f['lo'], f['hi'])))
         if f['what'] == 'swap':
-            step.update(over=f['out'], price=self.price_words(f.get('lost')))
+            step.update(over=f['out'], price=self.price_words(f['alone'] if 'alone' in f else f.get('lost')))
         return step
 
     def pre_step(self, item, s):
         """Шаг средства «Нужд» для строк ответа: верный; у сущности — старшая того же рода, что ещё не падает («позже»)."""
-        return {'act': s['act'], 'sure': s['sure'], 'p': s['p'], 'label': s.get('label'), 'note': s.get('note'),
+        return {'act': s['act'], 'sure': s['sure'], 'p': s['p'], 'label': s.get('label'), 'labels': s.get('labels'), 'note': s.get('note'),
                 'later': self.core.essence_later(item, s.get('mod')) if s['act'] == 'essence' else None}
 
     def worn_pre(self, key, item):
@@ -1939,8 +2691,138 @@ class Desk:
             return []
         self.needs()
         orb = sockets.orb(self.cat)
+        # сущность надетому, что судит итог героя, выбирает его ядро (for_worn): «Нуждам» — только руны
+        pre = [s for s in self._pre.get(key) or () if s.get('act') == 'rune' or self.for_worn(self.slot_of_key(key), key) is self]
+        for s in pre:
+            if s.get('act') == 'rune' and 'after' not in s:         # на месте: шаг — один объект у всех, кто о нём спрашивает (worn_order)
+                s['after'] = self.after_runes(key, item, s)
+        # гнёзда оружия, жезла, посоха и скипетра расстановка рун брони не делит: их вставку выбирает урон героя (invest.Measure.inserts)
+        best = self.best_insert(key)[0] if not runeset.takes(self.cat, item) and not any(s.get('act') == 'rune' for s in pre) else None
+        pre += [best] if best else []
         # задание 38, правило 2.2: у одного места — сначала гнёзда, что уже есть, потом добавляемые Сферой астромантии
-        return sorted(self._pre.get(key) or (), key=lambda s: bool(orb) and s.get('act') == 'rune' and orb in (s.get('uses') or ()))
+        return sorted(pre, key=lambda s: bool(orb) and s.get('act') == 'rune' and orb in (s.get('uses') or ()))
+
+    def guard_parts(self, new, key=None, was=None):
+        """Из чего сложилась перемена выживаемости: строки статов защиты, что стали другими, — видом строк окна сравнения (herostats.compare: firm).
+        new — итоги и пределы героя после (totals), was — до; без него — нынешние. Сопротивление сверх предела видно, а в счёт не идёт (over)."""
+        (t0, c0), (t1, c1), out = was or self.totals(), new, []
+        for sid in toughness.STATS:
+            if sid not in self.table:
+                continue
+            a, b, x, y = seen_in(t0, sid), seen_in(t1, sid), c0.get(sid), c1.get(sid)
+            if x is not None and y is not None and x != y:
+                a, b = min(a, x), min(b, y)             # предел с предметом другой: строка — о том, что у героя работает
+            if _num(a) == _num(b):
+                continue
+            gain = (min(b, y) if y is not None else b) - (min(a, x) if x is not None else a)
+            name = self.names.get(sid) or (sid, sid)
+            out.append({'id': sid, 'name': name[0], 'short': name[1], 'hero': _num(a), 'heroNew': _num(b), 'unit': (self.table[sid].get('unit') or ''), 'cap': y,
+                        'delta': (gain > 0) - (gain < 0), 'd': 0, 'firm': True, 'minor': True, 'cls': 'grow' if gain else 'over'})
+        return out
+
+    def after_runes(self, key, item, s):
+        """Предмет item места key после шага рун s: из расстановки (rune_set) — все руны этого шага разом, иначе — вставка шага в свободное гнездо или
+        на место той, что он назвал (over). None — не вставить."""
+        orb = sockets.orb(self.cat)
+        new, tools, over = bool(orb) and orb in s['uses'], [x for x in s['uses'] if x != orb], s.get('over')
+        laid = [x for x in self.rune_set() or () if x['key'] == key and bool(x['orb']) == new]
+        if laid and sorted(x['tool'] for x in laid) == sorted(tools):
+            return self.runed(laid).get(key)
+        host = sockets.with_socket(self.cat, item) if new else item
+        part = next((p for p in self._rune_parts(host) if over in (p['name'], p.get('kin'))), None) if host and over else None
+        if host is None or len(tools) != 1 or over and part is None:
+            return None
+        body = self._rune_body(tools[0], host)
+        return rune_swap(self.cat, host, part, body) if body else None
+
+    def after_step(self, key, new):
+        """Герой после верного шага надетого места key, когда на нём предмет new, — строками окна сравнения (страница: cxLines): «Урон героя», «Выживаемость
+        героя 7827 → 8260, +5%», а под ней её части. Слова автора 31.12.2026: «уклонение мне ничто не говорит оно лишь компонент выживаемости… иначе
+        я не понимаю последствий и просто не хочу следовать инструкциям». Вставки у героя — те, что стоят: окно сравнения ставит обеим сторонам лучшие, и
+        перемены рун в нём не видно. [] — итог прежний или не посчитан."""
+        if new is None:
+            return []
+        out, hits, then = [], self.ask_measure('dealt', key, new), None
+        for a in self.amiss():
+            # атрибут, которого не хватает умению: ради него руну и ставят, а выживаемость с ней ниже
+            then = then or self.totals({key: new})[0]
+            have, got = self.totals()[0].get(a) or 0, then.get(a) or 0
+            if got > have:
+                name = self.names.get(a) or (a, a)
+                out.append({'id': a, 'name': name[0], 'short': name[1], 'hero': _num(have), 'heroNew': _num(got), 'unit': '', 'cap': None, 'delta': 1, 'd': 0, 'cls': 'grow',
+                            'said': self.say(a, True)})
+        if hits:
+            out.append(hits)
+        was, then = (self.alive(), self.alive({key: new})) if self.firm() is not None else (None, None)
+        if was is not None and then is not None:
+            line, parts = herostats.total_line(was, then), self.guard_parts(self.totals({key: new}))
+            if line['rel']:
+                out += [line] + parts
+        return out
+
+    def best_insert(self, key):
+        """(Шаг вставки в гнездо надетого места key, что искать) — invest.Measure.inserts; (None, None) — в кампании: там о вставках судит порог F2."""
+        return ((self.ilvl or 0) >= craftplan.MAPS_FROM and self.ask_measure('inserts', key)) or (None, None)
+
+    def more_rows(self, key, item):
+        """Строки под ответом надетому, которые его слова не меняют (31.12.2026): «искать» и «где» — вставка из особого места, с которой герой
+        сильнее, чем с любой из тех, что падают вокруг (best_insert: её ещё надо найти, и прочих шагов она не заслоняет); почему слабой руне брони
+        не зовут ту, что сильнее (needless): «ГОТОВО» молча читают как ошибку."""
+        out, far = [], self.best_insert(key)[1]
+        if far:
+            out += [{'label': tr('искать'), 'text': self.game.name(far['name']), 'icons': self.icons_of([far['name']]), 'means': True, 'odds': far['value']},
+                    {'label': tr('где'), 'text': far['where'], 'mut': True}]
+        kept = self.catalyst_for(key, item)
+        if kept:
+            out += [{'label': tr('искать'), 'text': self.game.name(kept[0]), 'icons': self.icons_of([kept[0]]), 'means': True, 'odds': kept[1]},
+                    {'label': tr('где'), 'text': kept[2], 'mut': True}]
+        why = self.needless(key, item)
+        return out + ([{'label': '', 'text': why, 'mut': True}] if why else [])
+
+    def risk_of(self, key, item, said=None):
+        """Блок «Рискнуть» под ответом надетому на «Верстаке»: чем для героя кончатся «Божественная сфера» и «Сфера ваал» (riskorb). Слова автора
+        31.12.2026: «в крафте говорить когда уже все готова как предупреждение», «в F2 его не нужно показывать». None — блока нет, wait — его ещё
+        считать: у иной вещи это секунды, и считает поток пути (App._risk_want)."""
+        import riskorb          # riskorb сам импортирует craftdesk: ссылка — здесь, при первом обращении
+        try:
+            got = riskorb.known(self, key, item, said)
+            return 'wait' if got is riskorb.WAIT else got
+        except (KeyError, TypeError, ValueError, AttributeError, IndexError, ZeroDivisionError) as e:
+            i18n.say(tr('Ресурс не посчитан: %s') % e, flush=True)
+            return None
+
+    def catalyst_for(self, key, item):
+        """Катализатор надетому кольцу, амулету или «Цепкой кольчуге»: (английское название, что станет с героем, где берут). Их даёт одно Дерево
+        зарождения, поэтому это «искать», а не шаг: «ГОТОВО» остаётся за тем, что игрок может сделать сейчас. None — вещь его не берёт, или герою
+        от него меньше процента."""
+        import catalyst         # catalyst сам импортирует craftdesk: ссылка — здесь, при первом обращении
+        if not catalyst.takes(self.cat, item):
+            return None
+
+        def count():
+            s = catalyst.step(self, key, item)
+            return s['uses'][0] if s else None, gain_words(self.after_step(key, s['after'])) or s['label'] if s else None
+        name, gain = self.ask_measure('kept', ('catalyst', key), count) or (None, None)
+        return (name, gain, catalyst.where(self.game)) if name else None
+
+    def needless(self, key, item):
+        """Почему руне сопротивления в надетой броне не зовут старшую: сопротивление уже у предела или дойдёт до него с остальными рунами
+        (rune_set). None — руна старшая, её смена среди шагов или она не сопротивления."""
+        steps = self.rune_set() if runeset.takes(self.cat, item) else None
+        if steps is None:
+            return None
+        (now, caps), then = self.totals(), self.totals(self.runed(steps))[0]
+        gone = [s['part'] for s in steps if s['key'] == key and s['part']]
+        for p in self._rune_parts(item):
+            kind = runeset._kind(self.cat, item, p)
+            top = self.rune_for(kind[0], item) if kind and kind[0] in runeset.ELEMENTS else None
+            if not top or top[1] <= kind[1] or any((x['mod'], x['line']) == (p['mod'], p['line']) for x in gone):
+                continue
+            sid, cap = kind[0], caps.get(kind[0])
+            if cap is not None and (then.get(sid) or 0) >= cap:
+                said = tr('руна сильнее не нужна: {0} уже {1} из {2}') if (now.get(sid) or 0) >= cap else tr('руна сильнее не нужна: с остальными рунами {0} станет {1} из {2}')
+                return said.format(self.say(sid, True), '%d%%' % (now if (now.get(sid) or 0) >= cap else then)[sid], '%d%%' % cap)
+        return None
 
     @staticmethod
     def _own_data(recs, vals):
@@ -2166,7 +3048,25 @@ class Desk:
         if kind and herostats.kind_stats(self.cat, [kind]):
             bases = [b for b in self.cat['bases'].values() if b.get('class') == c_cls and b.get('name')
                      and kind in (b.get('tags') or ()) and not {'demigods', 'runeforged'} & set(b.get('tags') or ())]
-        return c_cls, kind, self.searchable(bases)
+        return (c_cls, *self.wished_bases(slot, c_cls, kind, self.searchable(bases)))
+
+    def wished_bases(self, slot, cls, kind, bases):
+        """(Род, базы) места, ради чьих свойств автор плана его держит (Core.wish_of): те, на которых этих свойств бывает больше всего, —
+        энергетического щита на базе «Ловкости» не бывает. Больше не бывает ни на каких — род поля «Защита», как без «Ищем»; из прочих ближе
+        тот, что делит с ним характеристику."""
+        wish = self.core.wish_of(slot)
+        if not wish or not bases:
+            return kind, bases
+        many = lambda some: max((self.core.bears(b, wish) for b in some), default=0)       # noqa: E731
+        kinds, parts = {}, lambda k: set((k or '').split('_')) - {'armour'}
+        for b in self.searchable([b for b in self.cat['bases'].values() if b.get('class') == cls and b.get('name')
+                                  and not {'demigods', 'runeforged'} & set(b.get('tags') or ())]):
+            kinds.setdefault(herostats.kind_of(self.cat, b.get('tags')), []).append(b)
+        top = max(map(many, kinds.values()), default=0)
+        if many(bases) >= top:
+            return kind, bases
+        near = min((k for k, some in kinds.items() if many(some) == top), key=lambda k: (-len(parts(k) & parts(kind)), len(parts(k)), str(k)))
+        return near, kinds[near]
 
     def searchable(self, bases):
         """Какие базы слот ищет — ОДНО место для всего, что называет базу «что искать» (лучшая база, любая база, новая
@@ -2185,11 +3085,18 @@ class Desk:
         only = {id(b) for key, b in (self.cat.get('bases') or {}).items() if re.search(r'Unique\d*$', str(key))}
         return [b for b in bases if id(b) not in only] or bases
 
+    def comes_plain(self, item):
+        """Падает ли база предмета обычным предметом (searchable): алмаз и утерянные самоцветы — нет, чистого такого же не взять."""
+        base = basepick.of_item(self.cat, item)
+        return base is None or bool(self.searchable([base]))
+
     def guard_of(self, kind, slot=None):
         """Статы защиты, которые билд на этом шаге ведёт (у слота slot — его список) и которые база такого рода несёт
         своим числом."""
         want = self.core.want_of(slot) if slot is not None else self.want
-        return [sid for sid in herostats.kind_stats(self.cat, [kind]) if sid in want] if kind else []
+        got = [sid for sid in herostats.kind_stats(self.cat, [kind]) if sid in want] if kind else []
+        wish = self.core.wish_of(slot)
+        return sorted(got, key=lambda sid: sid not in wish) if wish else got
 
     @staticmethod
     def _value(item, cat, sid):
@@ -2289,6 +3196,8 @@ class Desk:
         """Ключ слота — первый стат верхней группы его списка («решают по порядку»), какой этот класс несёт (у плана без
         списков — первый редкий стат билда): {stat, min — порог (target), top — потолок, worn — число надетого, can — лучше
         надетого бывает}. None — нет."""
+        if self.core.priced:
+            return None         # пользу свойств говорит итог героя: главного стата у слота нет
         rare = [sid for sid in self.core.want_of(slot) if sid not in self.no_gear and herostats.may_carry(self.where, sid, slot, cls)
                 and herostats.is_rare(self.where, sid, slot)
                 and any(self.game.gives(m, sid) for m in page['normal'])]
@@ -2389,12 +3298,12 @@ class Desk:
         if 'uses' in s:
             tool = self.tool(s) if bare else craftplan._tool(self.game, s)
             if s.get('over'):
-                tool = tr('{0} на место «{1}»').format(tool, self.game.name(s['over']))
+                tool = tr('{0} на место «{1}»').format(tool, self.over_name(s))
             uses = [x for x in s.get('uses') or () if x]
             # «наверняка» — только у средства, верного по правилам игры; шаг на удачу — не выше 99%
             # шаг меры ответа F2 о ресурсе (label): что заметного он не даст, говорит число, а не пустое место
             luck = luck_words(s.get('p') or 0.0) or ('0%' if s.get('label') else None)
-            odds = odds_words(1.0) if s.get('sure') else estimated(at_least(luck, s.get('atleast')), s.get('est'))
+            odds = odds_words(1.0) if s.get('sure') else estimated(luck, s.get('est'))
             return {'act': s['act'], 'tool': tool, 'aim': craftplan._aim(self.game, s), 'odds': odds, 'uses': uses,
                     'cell': s.get('cell'), 'side': s.get('side'), 'price': s.get('price'), 'icons': self.icons_of(uses)}
         s = self.quiet(s)
@@ -2416,7 +3325,7 @@ class Desk:
         if s['act'] == 'catch' and s.get('bySide'):
             odds = self.catch_sides(s)[0][2]        # шанс главной стороны — у её цели
         return {'act': s['act'], 'tool': tool, 'aim': self.aim_of(s), 'odds': odds, 'cell': self.aim_of(s, cell=True),
-                'uses': uses, 'side': s.get('side'), 'price': s.get('price'), 'icons': self.icons_of(uses)}
+                'uses': uses, 'side': s.get('side'), 'price': self.price_words(s.get('lost')), 'icons': self.icons_of(uses)}
 
     def reveal_words(self):
         """Где и чем раскрыть очернённое свойство (задание 27) — словами игры (каталог, ui): «Колодец душ (The Well of
@@ -2571,7 +3480,7 @@ class Desk:
     def slot_row(self, s, holder=None):
         """Строка слота в «Слотах»: group — откуда придёт улучшение (разделы 9 и 10): свой шаг РОСТА надетого в
         мире после «Нужд» — «Держать» (next — первый шаг, средство «Нужд» — первым); нет, а новая база может стать
-        лучше — «Менять»; ни того, ни другого — «Держать · Готово на сейчас». facts — что искать и зачем."""
+        лучше — «Менять»; ни того, ни другого — «Держать · Готово». facts — что искать и зачем."""
         slot = s['id']
         key = self.keys.get(slot)
         item = (self.worn.get(key) or {}).get('item')
@@ -2583,7 +3492,7 @@ class Desk:
                'next': None, 'blind': slot in self.blind,
                'unique': bool(item and item.get('rarity') == 'unique'), 'corrupted': bool(item and item.get('corrupted'))}
         if self.nothing_sought(slot):
-            row['done'] = {'answer': tr('Не вкладывать'), 'why': tr('на этом слоте ничего не ищем')}
+            row['done'] = {'answer': WORDS['done'], 'why': tr('на этом слоте ничего не ищем')}
             row['none'] = True
             return row
         if slot in self.plain:
@@ -2612,8 +3521,9 @@ class Desk:
         facts += needs
         # откуда придёт улучшение (раздел 10, поправка 1): шаг РОСТА самого предмета в мире после «Нужд» (их средство
         # своим шагом не считается — оно первой строкой) или новая база — тем же миром
-        core = self.after_core()
-        item_a = self.planned_item(key, item) if item else None
+        ours = self.for_worn(slot, key) is not self          # надетое судит итог героя — тем же ядром, что ответ окна
+        core = self.worn_core(key) if ours else self.after_core()
+        item_a = item if ours else self.planned_item(key, item) if item else None
         own = a = None
         if item and not item.get('corrupted') and item.get('rarity') in ('normal', 'magic', 'rare'):
             a = core.answer(slot, key, item_a)
@@ -2630,19 +3540,19 @@ class Desk:
         # строку, чью базу называет план, защита или путь «Нужд», это не касается — там и не меряется
         nb_named = bool(nb and nb['sure'] and item is not None)
         if nb_named and not (fact or named) and not way.get('base'):
-            nb_named = not self.any_base(slot, key, item_a, core, sb, (nb.get('essence') or {}).get('rec'))
+            nb_named = not self.any_base(slot, key, nb['over'], nb['judge'], sb, (nb.get('essence') or {}).get('rec'))
         low, _charms = self.place_low(sb, item, nb if nb_named else None, facts, bool(way.get('base')))
         catch, catch_p = None, None
         if nb and not nb['sure'] and nb['pred']:
             catch = self.place(page, nb['pred'], nb['side'], low, with_p=True)
             catch_p = catch.pop('p', None)
-            if catch.get('kind') == 'none':
-                catch, catch_p = None, None
+            if catch.get('kind') == 'none' or shown(catch_p or 0.0) < nb['least'] - EPS:
+                catch, catch_p = None, None         # шанс ниже порога: такую базу окно назовёт «НЕ НУЖНО»
         # задание 14, Б: редкий шаг надетого — только если его шанс не меньше чем в полтора раза выше шанса новой базы там,
         # где герой играет (мерка автора, задание 17, дополнение 3)
         # К4: «Поиск» говорит слоту «наверняка» — та же мерка с шансом новой базы 1 (редкий шаг уступает «на замену»)
         sure_find = item is not None and self.find_sure(slot)
-        if own is not None and (nb is not None or sure_find) and not needs:
+        if own is not None and (nb is not None or sure_find) and not needs and not ours:
             rep = self.over_step(core, slot, key, item_a, a, 1.0 if sure_find or nb['sure'] else catch_p)
             if rep is not None:
                 own = None
@@ -2685,22 +3595,24 @@ class Desk:
         pre = self.worn_pre(key, item) if item is not None and not change else []
         # задание 6 (порядок ответа окна, answer): средство «Нужд», что меняет свойства, — первым; шаг с гнездом (средство
         # «Нужд» или руна роста) — вторым после шага ядра, первым — только когда шага ядра у строки нет (руна роста — вместо
-        # «Готово на сейчас» / «Пока нечем», К1(38))
+        # «Готово» / «Позже», К1(38))
         first = next((x for x in pre if x.get('act') != 'rune'), None)
         sock = next((x for x in pre if x.get('act') == 'rune'), None)
         if item is not None and not change and not pre and a:
             sock = self.grow_step(key, item, a) if own is not None else self.grow_first(slot, key, item, a)
+        if item is not None and not change and first is None and sock is None and a and (item.get('rarity') == 'rare' if own is not None else a['kind'] in ('done', 'wait')):
+            sock = self.last_step(slot, key, item)           # последним, как у ответа окна (answer)
         if first is None and own is None and sock is not None:
             first, sock = sock, None
-        shown = self.step_row(first) if first is not None else own
-        if shown is not None and not change:
-            row['steps'] = [dict(shown, n=1)] + ([dict(self.step_row(sock), n=2)] if sock is not None else [])
+        lead = self.step_row(first) if first is not None else own
+        if lead is not None and not change:
+            row['steps'] = [dict(lead, n=1)] + ([dict(self.step_row(sock), n=2)] if sock is not None else [])
             row['next'] = row['steps'][0]
         elif not change and a and a['kind'] in ('done', 'wait', 'keep', 'no'):
-            # «Держать» без своего шага: «Готово на сейчас», «Пока нечем» (или «Не вкладывать») всегда с фактом
-            row['done'] = ({'answer': tr('Готово на сейчас'), 'why': self.done_words(a, slot, key, item_a, core)} if a['kind'] == 'done' else
-                           {'answer': tr('Пока нечем'), 'why': self.wait_words(a)} if a['kind'] == 'wait' else
-                           {'answer': tr('Не вкладывать'), 'why': self.reason(slot, key, item_a, a)})
+            # «Держать» без своего шага: «Готово» и «Позже» всегда с фактом
+            row['done'] = ({'answer': WORDS['done'], 'why': self.done_words(a, slot, key, item_a, core)} if a['kind'] == 'done' else
+                           {'answer': WORDS['wait'], 'why': self.wait_words(a)} if a['kind'] == 'wait' else
+                           {'answer': WORDS['done'], 'why': self.reason(slot, key, item_a, a)})
         return row
 
     def plain_row(self, row, slot, key, item):
@@ -2713,7 +3625,7 @@ class Desk:
             row['next'] = row['steps'][0]
             return row
         done = bool(a and a['kind'] == 'done')
-        row['done'] = {'answer': tr('Готово на сейчас') if done else tr('Не вкладывать'), 'why': tr('пока: %s') % self.plain[slot][1]}
+        row['done'] = {'answer': WORDS['done'], 'why': tr('пока: %s') % self.plain[slot][1]}
         row['none'] = not done
         return row
 
@@ -2738,9 +3650,10 @@ class Desk:
             if white is None:
                 return False
             quick = core.after_essence(white, rec) if rec is not None else None
-            if quick is not None and core.versus(slot, key, quick, worn) == 'better':
+            if quick is not None and core.won(slot, key, quick, worn):
                 continue
-            if core.versus(slot, key, core.sure(slot, key, white)[0], worn) != 'better':
+            if not (core.won(slot, key, core.sure(slot, key, white)[0], worn) or
+                    core.d.counted and core.versus(slot, key, white, item) == 'better'):       # мера окна: «НАДЕТЬ» — и без шагов
                 return False
         return bool(every)
 
@@ -2766,9 +3679,22 @@ class Desk:
         return low, charms
 
     def nothing_sought(self, slot):
-        """Свой список статов слота на этом этапе пуст (задание 10): на слоте ничего не ищут — крафт о нём молчит."""
+        """Свой список статов слота на этом этапе пуст (задание 10): на слоте ничего не ищут — крафт о нём молчит. Автор назвал, ради чего место
+        существует (seek.py), или пользу строк даёт итог героя (craftcore.Core.priced) — ищут: списка, который игроку негде поправить, никто не ждёт."""
         lst = herostats.slot_list(self.at, slot)
-        return bool(lst is not None and lst.get('own') and not self.core.want_of(slot))
+        return bool(lst is not None and lst.get('own') and not self.core.priced and not self.core.want_of(slot) and not seek.stats_of(self.at, slot)[1])
+
+    def by_plan(self, slot, worn):
+        """Уникальный ли надетый worn и его ли план зовёт этому месту: верхняя из ступеней места, до которых дошло
+        дело (строка места на «Игре»: top), называет его по имени (slotwear.fits). Замену такому «Поиск» не ищет;
+        прочий уникальный — обычный надетый: и находку, и белую базу под крафт меряют с ним, как с редким."""
+        if worn is None or worn.get('rarity') != 'unique':
+            return False
+        if slot == jewels.ID:
+            return any(g.get('unique') and slotwear.fits(g, worn) for g in jewels.due(self.plan, self.pos))
+        top = (((self.holders.get(slot) or {}).get('base') or {}).get('top') or {}).get('id')
+        goal = next((g for g in self.plan.get('goals') or () if g.get('id') == top), None) or {}
+        return bool(goal.get('unique')) and slotwear.fits(goal, worn)
 
     def sure_fact(self, nb):
         """Что чистая база слота даёт наверняка — её сущность: {kind: sure, how: essence, stat, name, tool, range}.
@@ -2858,11 +3784,11 @@ class Desk:
                 sid = pl.get('word') or pl.get('stat')
                 if pl['state'] != 'line' or pl['kind'] not in ('rare', 'need') or not sid or sid in seen:
                     continue
-                part = itemstats.passport(self.cat, dict(item, mods=[item['mods'][pl['index']]])) or {}
+                part = itemstats.passport(self.cat if sid in self.table else self.game.cat, dict(item, mods=[item['mods'][pl['index']]])) or {}
                 v = itemstats.number(part, sid, _NOT_OWN)
                 if v:
                     seen.add(sid)
-                    out.append(i18n.beside(self.say(sid, True), '%g%s' % (v, (self.table.get(sid) or {}).get('unit') or '')))
+                    out.append(i18n.beside(self.say(sid, True), '%g%s' % (v, (self.game.stats.get(sid) or {}).get('unit') or '')))
         return out
 
     def grow_fact(self, slot, cls, page, item, level):
@@ -2993,7 +3919,7 @@ class Desk:
                     'cells': {}}
         blue = core.turn(start, 'magic', False)
         # строка, что не меняет ни итогов героя, ни статов этапа в паспорте предмета (их мера читает и мимо итогов: сила
-        # колец героев кампании), — вне счёта (поправка ведущей А, 03.12)
+        # колец героев кампании), ни урона героя, — вне счёта (поправка ведущей А, 03.12)
         stage = lambda it: tuple(sorted((k, x) for k, x in ((self.passport(it) or {}).get('stats') or {}).items()   # noqa: E731
                                         if k in core.want and x))
         tot0, pp0 = core.tot(key, blue), stage(blue)
@@ -3027,7 +3953,8 @@ class Desk:
             w = weight[side]
             for g in kinds[side]:
                 top = with1(g[-1])
-                if top is None or core.dumb(top) or (core.tot(key, top) == tot0 and stage(top) == pp0):
+                if top is None or core.dumb(top) or (core.tot(key, top) == tot0 and stage(top) == pp0 and not core.deals(
+                        {x[0] for m in g for x in m.get('st') or ()}, start.get('cls_id'))):
                     continue
                 thr, first = None, len(g)
                 if all(len(m.get('st') or ()) == 1 and all(isinstance(x, (int, float)) for x in m['st'][0][1:3]) for m in g):
@@ -3244,7 +4171,10 @@ class Desk:
             if keep:
                 out.append({'parts': [q for x in keep for q in x['parts']], 'p': sum(x['p'] for x in keep),
                             'rec': keep[0]['rec'], 'thr': keep[0]['thr']})
-            out += [{'parts': x['parts'], 'p': x['p'], 'rec': x['rec'], 'thr': x['thr']} for x in alone]
+            same = {}
+            for x in alone:         # виды с одним порогом (щит со здоровьем и щит с маной) — одной строкой, а не двумя одинаковыми
+                same.setdefault(self.part_number(x['parts'][0]), []).append(x)
+            out += [{'parts': g[0]['parts'], 'p': sum(x['p'] for x in g), 'rec': g[0]['rec'], 'thr': g[0]['thr']} for g in same.values()]
         return out
 
     def weak_rolls(self, slot, page, x, name, v, low):
@@ -3266,7 +4196,8 @@ class Desk:
 
     def find_parts(self, slot, page, rec, val=None):
         """Свойство словами программы (задание 22, п. 4.3–4.4) — [(имя, нижнее число)]. Каждая строка игры, что идёт в
-        меру (статы героя и этапа; здоровье, что модель героя превращает в энергощит, — своим статом): имя стата в
+        меру (статы героя и этапа, защита, которой список слота не назвал, — Core.also; здоровье, что модель героя
+        превращает в энергощит, — своим статом): имя стата в
         именительном («сила», «броня» — «поймать силу» пишут цели, не «Поиск»); у строки в несколько статов — её своё имя
         в программе, как на всей странице («сопротивление всем стихиям», Desk.line_name), а нет своего — имена статов
         вместе («энергетический щит и броня»); число — нижнее число строки (val —
@@ -3278,20 +4209,22 @@ class Desk:
         if val is not None and len(st) == 1:
             st = [[st[0][0], val, val]]
         want = list(self.core.want_of(slot) or ()) + [x for x in self.core.want if x not in self.core.want_of(slot)]
-        owner, reach = self.stat_owner(), self.core.reach_on((page or {}).get('class'))
+        cls, also = (page or {}).get('class'), [x for x in self.core.also(slot) if x not in want]
+        want, owner = want + also, self.stat_owner()
+        reach = self.core.reach_on(cls).union(*(self.core.ids_on(x, cls) for x in also))
         fmts = [str(f) for f in rec.get('fmt') or ()]
         parts = []
         for j, (line, lo, _hi) in enumerate(st):
             sids = [x for x in want if x in owner.get(line, ())]
-            if not sids and line in reach:
-                sids = [x for x in self.table if x in owner.get(line, ())]
+            if not sids and (line in reach or self.core.deals((line,), cls)):
+                sids = [x for x in self.game.stats if x in owner.get(line, ())]
             if not sids or not isinstance(lo, (int, float)):
                 continue
             sids = self.worded_all(sids, {'st': [[line]]})
             # строка игры, среди статов которой есть она сама свойством (план держит её в списке свойством рядом со
             # связкой автора, что её тоже считает), называется этим свойством — одна, без имён остальных статов: это и
             # есть её своё имя в программе; порядок списка на вид не влияет (поправка П3 ведущего к заданию 2)
-            prop = next((x for x in sids if (self.table.get(x) or {}).get('line') == line), None)
+            prop = next((x for x in sids if (self.game.stats.get(x) or {}).get('line') == line), None)
             names = [self.say(prop)] if prop else merged([self.say(x) for x in sids])
             if len(names) == 1:
                 name = names[0]
@@ -3322,7 +4255,8 @@ class Desk:
         if k in cache:
             return cache[k]
         got = None
-        keys = [x for x in rec.get('lines') or () if line in str(x).split()]
+        # у самоцвета в гнезде строка — в обёртке «… пассивные умения в радиусе также дают …» (craftplan.seat_page)
+        keys = [x for x in rec.get('lines') or () if line in map(itemstats.unwrap, str(x).split())]
         st = [x for x in rec.get('st') or () if x[0] == line]
         if keys and st:
             j = list(rec.get('lines') or ()).index(keys[0])
@@ -3361,6 +4295,10 @@ class Desk:
                     out.append(text)
         return ' · '.join(out)
 
+    def wish_ids(self, slot):
+        """Свойства игры, ради которых автор плана держит место (Core.wish_of)."""
+        return set().union(*(itemstats.game_ids(self.table.get(s)) for s in self.core.wish_of(slot)))
+
     def odds_lines(self, slot, page, r):
         """Строки шанса словами «Поиска» (задание 22, п. 4.3–4.4; задание 24 — те же у дешёвого пути окна, «если
         выпадет»): свойства (merge_singles) по доле; пары (pair_lines, merge_pairs) — первые четыре от 0,1%; остаток пар —
@@ -3373,7 +4311,8 @@ class Desk:
             parts = self.find_parts(slot, page, rec, thr)
             if parts:
                 kinds.append({'parts': list(parts), 'p': share, 'rec': rec, 'thr': thr, 'g': g, 'first': first})
-        conds = sorted(self.merge_singles(slot, page, kinds), key=lambda x: -x['p'])
+        wish = self.wish_ids(slot)          # что автор плана ищет на месте — раньше прочего
+        conds = sorted(self.merge_singles(slot, page, kinds), key=lambda x: (wish.isdisjoint(y[0] for y in x['rec'].get('st') or ()) if wish else 0, -x['p']))
         lines = [{'kind': 'cond', 'text': self.find_words(c['parts']), 'odds': estimated(luck_words(c['p']), est), 'p': c['p']}
                  for c in conds]
         pairs = sorted(self.merge_pairs(slot, page, r, self.pair_lines(r)), key=lambda x: -x['p'])
@@ -3396,10 +4335,17 @@ class Desk:
 
     def twin_words(self, bases, rest):
         """Чем базы bases отличаются от rest, которые игра зовёт так же: ('own', слова) — собственным свойством («+20–25% к
-        сопротивлению холоду»), ('fact', слова) — при том же свойстве защитой («уклонение базы 148»). None — нечем."""
+        сопротивлению холоду»), ('gift', слова) — умением, которое дарует база («Дарует умение: Спасение от холода»), ('fact',
+        слова) — при том же свойстве защитой («уклонение базы 148»). None — нечем."""
         own = list(dict.fromkeys(self.implicit_words(b) for b in bases))
         if all(own) and not set(own) & {self.implicit_words(b) for b in rest}:
             return 'own', either_words(own)
+        gives = lambda b: ', '.join(i18n.game_name(gamedata.gem_name(self.cat, self.lang, g['skill']), g['skill'], self.lang)      # noqa: E731
+                                    for g in (self.white_of(b) or {}).get('grants') or ())
+        gift = list(dict.fromkeys(gives(b) for b in bases))
+        if all(gift) and not set(gift) & {gives(b) for b in rest}:
+            names = {} if self.lang == 'en' else (gamedata.names_pack(self.cat, self.lang) or {}).get('names') or {}
+            return 'gift', i18n.join(': ', [names.get('Grants Skill') or 'Grants Skill', either_words(gift)])
         for sid, st in self.table.items():
             num = [(b.get('props') or {}).get(st.get('prop')) or 0 for b in bases]
             if num[0] and len(set(num)) == 1 and num[0] not in [(b.get('props') or {}).get(st['prop']) for b in rest]:
@@ -3420,7 +4366,8 @@ class Desk:
         нет и поля, lines — справа по порядку: {kind: head — «лучше надетого, если на нём», odds} | {kind: cond,
         text, odds, p} | {kind: pair, a, b, odds, p} | {kind: rest — «другие сочетания», odds} | {kind: sure}, grey — серым:
         {kind: own | fact | later | top | charms, text} | {kind: other, names, more, odds | sure} | {kind: any, odds}}.
-        Считается раз на Desk (на состояние). Окно читает его только у надетого: строка «искать» (seek_row, задание 33, А)."""
+        unique — надет уникальный предмет, которого зовёт план (by_plan): замену не ищут. Считается раз на Desk (на
+        состояние). Окно читает его только у надетого: строка «искать» (seek_row, задание 33, А)."""
         cache = self.__dict__.setdefault('_finds', {})
         if slot not in cache:
             cache[slot] = self._find(slot, row or {})
@@ -3436,7 +4383,7 @@ class Desk:
         if row.get('none') or self.nothing_sought(slot):
             return {'state': 'none', 'base': self.worn_base(worn) if worn is not None else None,
                     'icon': gamedata.item_icon(self.cat, worn, self.icons) if worn is not None else None}
-        if worn is not None and worn.get('rarity') == 'unique':
+        if self.by_plan(slot, worn):
             return {'state': 'unique', 'base': self.worn_base(worn), 'icon': gamedata.item_icon(self.cat, worn, self.icons)}
         sb = self.slot_base(slot)
         if not sb or not sb.get('base'):
@@ -3447,8 +4394,8 @@ class Desk:
         names = [b['name'] for b in sought]
         for base in sought:
             white = self.find_white(base, worn)
-            if white is None:
-                continue
+            if white is None or self.core.priced and worn is not None and self.starves(key, white) or self.silences(slot, key, white):
+                continue            # базу, с которой умениям не хватит духа или которая их выключит, не ищут: окно о такой вещи скажет то же
             page = craftplan.page_of(self.cat, base) or sb['page']
             blue = dict(white, rarity='magic')
             # шанс обещает то, что окно скажет о находке: её меряет Desk с мерой окна (for_found: пороги автора, ячейки пояса).
@@ -3467,6 +4414,9 @@ class Desk:
             r = memo[sign]
             got.setdefault((base['name'], self.told(slot, r) if names.count(base['name']) > 1 else None), (r, []))[1].append(base)
         out = {'empty': worn is None, 'blind': slot in self.blind, 'base': None, 'icon': None}
+        if not got and self.core.priced and worn is not None:
+            # ни с одной базой умениям не хватит духа: строка — о том, что надето, как и у «искать нечего»
+            return dict(out, state='nothing', p=0.0, base=self.worn_base(worn), icon=gamedata.item_icon(self.cat, worn, self.icons))
         if not got:
             return dict(out, state='nothing')
         worn_base = (worn or {}).get('base_en')
@@ -3632,7 +4582,7 @@ class Desk:
         и раньше не было); у верного шага — его итог и «наверняка». Задание 33, А.5: строки шага — те же, что у окна
         надетого (outcome_lines — одна функция с why_rows): подпись окна — глаголом в тексте («поймать …», у верного —
         «даёт …»), ступени ниже верхней — mut (приглушённо). swap — руна на место руны: {tool — руна, out — та, что
-        уйдёт}: фразу клеит страница («на место «…»» — серым хвостом). key — место (у слота с несколькими местами —
+        уйдёт}: фразу клеит страница («на место «…»» — серым хвостом), price — чем герой платит («уклонение 15982 → 15705»), как в «Нуждах». key — место (у слота с несколькими местами —
         гнездо самоцвета; по умолчанию — место слота). Задание 6: after — шаг с гнездом «потом» после строк шага (after_of;
         ключа нет — шага «потом» нет). small — почему средство шага не стоит тратить (weighed): строка приглушена и внизу."""
         key = key or self.keys.get(slot)
@@ -3643,15 +4593,15 @@ class Desk:
         st = a.get('step')
         if not isinstance(st, dict) or a.get('kind') not in ('next', 'yes'):
             return None
-        then, alts, lines, swap = None, [], [], None
+        then, alts, lines, swap, price = None, [], [], None, None
         # первым — тот же шаг, что у окна (worn_order): шаг не ядра — как средство «Нужд» (верный шаг не ядра; руна роста
         # первой — К1(38)), иначе шаг ядра; шаг с гнездом «потом» — после строк (задание 6)
         first, sock = self.worn_order(slot, key, item) or (None, None)
         pre = [first] if first is not None else []
         if pre:
-            p = 1.0 if pre[0].get('sure') else (pre[0].get('p') or 0.0)
+            p, price = 1.0 if pre[0].get('sure') else (pre[0].get('p') or 0.0), pre[0].get('price')
             if pre[0].get('over'):
-                swap = {'tool': craftplan._tool(self.game, pre[0]), 'out': self.game.name(pre[0]['over'])}
+                swap = {'tool': craftplan._tool(self.game, pre[0]), 'out': self.over_name(pre[0])}
             # задание 33, А.5: строки — те же, что у окна надетого (why_rows средства «Нужд»): у верного — «даёт …»
             lines = self.page_lines(self.outcome_lines(st, self.pre_step(item, pre[0])))
         else:
@@ -3675,19 +4625,29 @@ class Desk:
                 lines = self.page_lines(self.outcome_lines(st, s, self.stat_lines(s, slot, key, used, self.worn_core(key))))
         if not lines:
             lines = [{'text': (then or st).get('aim'), 'odds': (then or st).get('odds')}]
+        if a.get('gain'):
+            lines, price = self.gain_lines(a['gain']), None
+        if first is not None and first.get('node'):
+            lines = [{'text': i18n.join(' · ', [tr('на амулет'), first['node']]), 'odds': None}] + (lines if a.get('gain') else [])
         return {'tool': st.get('tool'), 'aim': st.get('aim'), 'odds': st.get('odds'), 'icons': st.get('icons') or [],
-                'then': then, 'or': alts, 'lines': lines, 'swap': swap, 'p': shown(p), 'base': self.worn_base(item),
+                'then': then, 'or': alts, 'lines': lines, 'swap': swap, 'p': shown(p), 'price': price, 'base': self.worn_base(item),
                 'icon': gamedata.item_icon(self.cat, item, self.icons), 'small': a.get('small'),
                 **({'after': self.after_of(item, sock)} if sock is not None else {})}
 
     def after_of(self, item, s):
         """«Улучшение надетого», задание 6: шаг с гнездом s «потом» после строк шага — {tool, icons, swap — у руны на место
         руны {tool — руна, out — та, что уйдёт} (фразу клеит страница, как у шага первым), lines — что даёт и «наверняка»
-        [{text, odds}]}: те же слова, что у строк «потом» окна (then_rows); цены у шага списка нет и первым."""
+        [{text, odds}], price — чем герой платит за руну на место руны}: те же слова, что у строк «потом» окна (then_rows)."""
         row = self.step_row(s)
-        swap = {'tool': craftplan._tool(self.game, s), 'out': self.game.name(s['over'])} if s.get('over') else None
-        return {'tool': row['tool'], 'icons': row['icons'] or [], 'swap': swap,
-                'lines': [{'text': self.then_gives(item, s, row), 'odds': odds_words(1.0)}]}
+        swap = {'tool': craftplan._tool(self.game, s), 'out': self.over_name(s)} if s.get('over') else None
+        gain = self.gain_after(self.lies_at(item), s)
+        return {'tool': row['tool'], 'icons': row['icons'] or [], 'swap': swap, 'price': None if gain else row['price'], 'label': self.beside_craft(s),
+                'lines': self.gain_lines(gain) if gain else [] if s.get('node') else [{'text': self.then_gives(item, s, row), 'odds': odds_words(1.0)}]}
+
+    def gain_lines(self, gain):
+        """Итог героя и его части строками «Улучшения надетого»: [{text, odds}]; у шага, что даёт один урон, частей нет."""
+        more = part_words(self, gain)
+        return [{'text': gain_words(gain), 'odds': odds_words(1.0)}] + ([{'text': more, 'odds': None, 'mut': True}] if more else [])
 
     def then_step(self, slot, key, item, s):
         """Шаг, ради которого подготовительный (Сфера царей, превращения, снятие), — строка «потом» окна и «Улучшения
@@ -3724,21 +4684,29 @@ class Desk:
     def holes(self, key, item, skip=None, extra=None):
         """Дыры от замены предмета места key на item (None — место пустеет): статы с пределом ниже предела.
         [(стат, было, станет, потеря)] от большей потери; skip — стат, который замена сама закрывает; extra — прибавки
-        назначенных средств «Нужд»."""
+        назначенных средств «Нужд». Найденный предмет окно меряет с лучшими рунами (herostats.compare) — и сопротивления здесь те же (fitted)."""
         now, caps = self.totals()
         # вещь другой руки уходит вместе с предметом (строка руки swap, поправка 5 ведущей): после замены — без неё
         then, _ = self.totals(dict({k: None for k in self.gone if k != key}, **{key: item}) if self.gone else (key, item))
         extra = extra or {}
         out = []
-        moot = self.moot()
+        moot, fitted = self.moot(), self.fitted(key, item)
         for sid, cap in caps.items():
             if sid in moot or sid == skip:
                 continue                # стат, который план делает ненужным, дырой не бывает
-            a, b = (now.get(sid) or 0) + extra.get(sid, 0), (then.get(sid) or 0) + extra.get(sid, 0)
+            a, b = fitted[sid] if sid in fitted else ((now.get(sid) or 0) + extra.get(sid, 0), (then.get(sid) or 0) + extra.get(sid, 0))
             loss = min(a, cap) - min(b, cap)
             if loss > 0 and b < cap:
                 out.append((sid, a, b, loss))
         return sorted(out, key=lambda h: -h[3])
+
+    def fitted(self, key, item):
+        """{сопротивление стихии: (с надетым, с найденным item)} героя с лучшими рунами — как в строках окна; пусто — руны не переставляют или
+        предмет не найденный (for_found)."""
+        found, worn = self.gauge, (self.worn.get(key) or {}).get('item')
+        if not found or found['key'] != key or item is None or worn is None:
+            return {}
+        return (self.core.word(found['slot'], key, item, worn) or {}).get('fitted') or {}
 
     def hole(self, key, item, skip=None, extra=None):
         """Самая большая из дыр замены (holes): (стат, было, станет, потеря). None — дыры нет."""
@@ -3761,8 +4729,8 @@ class Desk:
                         'p': s.get('pTop'), 'p0': s['p0']})
         if s['act'] == 'bone' and s.get('echo') and s.get('p2') is not None:
             out.append({'name': s['echo'], 'p': s['p2']})
-        return [dict(o, odds=estimated(at_least(luck_words(o['p']), s.get('atleast')), s.get('est')),
-                     odds0=estimated(at_least(luck_words(o['p0']), s.get('atleast')), s.get('est')) if 'p0' in o else None,
+        return [dict(o, odds=estimated(luck_words(o['p']), s.get('est')),
+                     odds0=estimated(luck_words(o['p0']), s.get('est')) if 'p0' in o else None,
                      name=self.game.name(o['name']), icon=self.res_icon(o['name'])) for o in out]
 
     def become(self, slot, key, s, thing, item):
@@ -3817,13 +4785,15 @@ class Desk:
             new = g['new']
             loc = _local_of(self.cat, new, [new['mods'][-1]])
             want = core.want_of(slot)
-            lines = [ln for ln in (g.get('res') or {}).get('lines') or ()
+            lines = [ln for ln in (craftcore.full_of(g) or {}).get('lines') or ()
                      if (ln.get('delta') or 0) > 0 and ln.get('id') in want]
-            sids = [x for x in g['stats'] if x in want] or [ln['id'] for ln in lines][:1]
+            sids = [x for x in g['stats'] if x in want] or [ln['id'] for ln in lines][:1] or list(g['stats'])
             res = []
             tot0, tot1 = self.core.tot(key, item), self.core.tot(key, new)
             for sid in sids[:2]:
-                if sid in loc:
+                if sid == herostats.DAMAGE:         # своего стата у строки нет — урон героя до и после неё
+                    res.append(next((sid, ln['now'], ln['new']) for ln in craftcore.full_of(g)['lines'] if ln['id'] == sid))
+                elif sid in loc:
                     res.append((sid, None, _half_up(self._value(new, self.cat, sid))))
                 else:
                     res.append((sid, tot0.get(sid) or 0, tot1.get(sid) or 0))
@@ -3834,24 +4804,27 @@ class Desk:
             if got is None:
                 got = {'kind': kind, 'cls': g['cls'], 'rec': rec, 'res': res, 'steps': []}
                 types.append(got)
-            num = ('%s' % (_whole(res[0][2]) if res[0][1] is not None else res[0][2])) if len(res) == 1 else \
-                i18n.join(', ', [i18n.beside(self.say(x, True), '%s' % (_whole(b) if a is not None else b)) for x, a, b in res])
+            alone = len(res) == 1 and res[0][0] != herostats.DAMAGE     # одно число — без имени: оно о самой строке
+            num = ('%s' % (_whole(res[0][2]) if res[0][1] is not None else res[0][2])) if alone else \
+                i18n.join(', ', [i18n.beside(self.say(x, True), _said(x, a, b)[1] if a is not None else '%s' % b) for x, a, b in res])
             got['steps'].append(i18n.join(' → ', [self.game.first_num(rec), num]))
         if not types:
             return None
         rows = []
         for x in types:
             text = self.game.shape(x['rec'])
-            hero = [(sid, a) for sid, a, _b in x['res'] if a is not None]
+            hero = [(sid, _said(sid, a, b)[0]) for sid, a, b in x['res'] if a is not None]
             if hero:
-                now = '%s' % _whole(hero[0][1]) if len(x['res']) == 1 else i18n.join(', ', [i18n.beside(
-                    self.say(sid, True), '%s' % _whole(a)) for sid, a in hero])
+                now = hero[0][1] if len(x['res']) == 1 and hero[0][0] != herostats.DAMAGE else i18n.join(', ', [i18n.beside(
+                    self.say(sid, True), a) for sid, a in hero])
                 # «(сейчас 53)» — слово программы на языке страницы (строка «%» сделала бы его русским)
                 text = i18n.join('', [text, ' (', tr('сейчас'), ' ', now, ')'])
             # что важнее, говорит порядок строк (задание 12, пункт 4): слов программы у строки нет
             rows.append({'text': text, 'tiers': x['steps']})
-        return {'head': tr('Что брать из трёх — сверху лучший тип') if s['act'] == 'bone' else tr('Что из выпавшего полезно — сверху лучшее'),
-                'rows': rows}
+        head = tr('Что брать из трёх — сверху лучший тип') if s['act'] == 'bone' else tr('Что из выпавшего полезно — сверху лучшее')
+        if any(sid == herostats.DAMAGE for x in types for sid, _a, _b in x['res']) and core.meter.note:    # без чьего урона эти числа
+            head = i18n.join(' · ', [head, i18n.join(' ', [self.say(herostats.DAMAGE, True), core.meter.note])])
+        return {'head': head, 'rows': rows}
 
     def valued_lords(self, s, slot, key, item, core=None):
         """Строки владык на стороне шага кости или раскрытия, которые мера ценит (одна выборка — «Что брать из трёх» и исходы
@@ -3869,20 +4842,21 @@ class Desk:
         if not craftplan.liege_side(page, level, side):
             return []
         reach = self.reach_all()
+        gives = lambda ids: not reach.isdisjoint(ids) or core.deals(ids, item.get('cls_id'))        # noqa: E731
         valued = []
         for m in page.get('desecrated') or ():
             if m.get('side') != side or (m.get('lvl') or 0) > level or st['taken'] & set(m.get('fams') or ()):
                 continue
-            g = core.line(slot, key, item, m) if {x[0] for x in m.get('st') or ()} & reach else None
+            g = core.line(slot, key, item, m) if gives({x[0] for x in m.get('st') or ()}) else None
             if g and g['cls'] and g.get('new') is not None:
                 valued.append((m, g))
         return valued
 
     def stat_owner(self):
-        """Свойство игры -> статы таблицы, в которые оно идёт (ids, local, слои модели героя)."""
+        """Свойство игры -> статы, в которые оно идёт (ids, local, слои модели героя): таблицы плана, а каких в ней нет — каталога слов."""
         if getattr(self, '_owner', None) is None:
             out = {}
-            for sid, st in self.table.items():
+            for sid, st in self.game.stats.items():
                 for i in itemstats.game_ids(st):
                     out.setdefault(i, set()).add(sid)
             self._owner = out
@@ -3905,7 +4879,7 @@ class Desk:
         if not (x.get('more') or q >= p * STRONGER + EPS or (1 - q) <= (1 - p) / STRONGER - EPS):
             return None
         return {'name': self.grade_name(s, x['name']), 'where': self.drop_where(x.get('drop')),
-                'odds': None if x.get('more') else estimated(at_least(luck_words(q), s.get('atleast')), s.get('est')),
+                'odds': None if x.get('more') else estimated(luck_words(q), s.get('est')),
                 'icons': self.icons_of([self.grade_tool(s, x['name'])])}
 
     def drop_where(self, lv):
@@ -3970,9 +4944,9 @@ class Desk:
         """Что ловит шаг — строками блока «КРАФТ», без глагола (он — подпись строки, задание 12): верхний класс цели из
         нескольких типов строк — по типу на строку, вторая и дальше — со словом «или» (исходы одного места, а не сумма);
         общее слово названий — один раз; у каждого — нижний тир. Ловля — цель главной стороны (вторая — серой строкой
-        ниже, lower_rows)."""
+        ниже, lower_rows). Верный шаг из нескольких рун (joined) — по строке на стат."""
         if s.get('sure'):
-            return [row['aim']]
+            return s.get('labels') or [row['aim']]
         top, tier = self.top_band(s)
         if top == 2 or s['act'] == 'catch' or s.get('side') not in SIDES:
             return [self.aim_of(s, verb=False)]
@@ -3998,7 +4972,7 @@ class Desk:
             return [('catch' if x['word'] == 'first' else None, tr('или %s') % x['text'] if x['word'] == 'or' else x['text'],
                      x['odds'], not x['top']) for x in lines]
         verb = 'give' if s.get('sure') else 'catch'
-        out = [(verb if n == 0 else None, text, row['odds'] if n == 0 else None, False)
+        out = [(verb if n == 0 else None, text, row['odds'] if n == 0 or s.get('labels') else None, False)
                for n, text in enumerate(self.aim_lines(s, row))]
         return out + [(None, x['text'], x['odds'], True) for x in self.lower_rows(s, verb=False)]
 
@@ -4047,8 +5021,8 @@ class Desk:
                 out.append({'label': tr('потом'), 'text': i18n.join(' → ', [later['tool'], later['aim']]), 'odds': later['odds']})
         if row.get('price'):
             out.append({'label': tr('цена'), 'text': row['price']})
-        elif sure and s['act'] != 'regal' and not s.get('note'):
-            out.append({'label': '', 'text': tr('хуже не станет'), 'mut': True})
+        elif (sure and s['act'] != 'regal' or s.get('adds')) and not s.get('note') and self.harmless():
+            out.append({'label': '', 'text': self.harmless(), 'mut': True})
         if s.get('note'):
             out.append({'label': '', 'text': s['note'], 'mut': True})
         if base:
@@ -4059,6 +5033,10 @@ class Desk:
         if x:
             out.append({'label': tr('позже'), 'text': i18n.join(' — ', [x['name'], x['where']]), 'odds': x['odds'], 'mut': True})
         return out
+
+    def harmless(self):
+        """«хуже не станет» — обещание итогом героя: пока его урон не посчитан (weighs), обещать нечем — None."""
+        return tr('хуже не станет') if self.weighs() else None
 
     def order_note(self, s, thing):
         """Шаг, которого на этом предмете потом не сделать, — одним фактом (заход 5, Д)."""
@@ -4085,12 +5063,38 @@ class Desk:
         step, new = shown(goal['p']), shown(p_new)
         return p_new if step < RAISED * new - EPS else None
 
-    def replace_answer(self, slot, p):
-        """Надетый — «Не вкладывать: на замену» (задание 33, А): новая база лучше надетого наверняка (p — 1) — строкой
+    def white_row(self, slot, key):
+        """Строка «искать» у надетого, которое судит итог героя (for_worn): белая база, которую место стоит крафтить, и её шанс — те же, что у строки
+        «белая база под крафт» и у находки (white_told); how — как её получить, когда сама она не падает (forge_words). В кампании вещи чаще
+        находят: там годится и строка «Поиска» — лучше надетого каждая пятая находка базы и чаще. None — шанс ниже DEAR_FLOOR: искать незачем —
+        или ещё не посчитан: под нажатием (brisk) его не ждут, а задание досчитать — в seek_due."""
+        white, p = self.white_told(slot, key) if self.white_known(slot, key) else (None, _NONE)
+        if p is _NONE:
+            self.seek_ask(slot, key)
+            return None
+        if p is not None:
+            how = self.forge_words(basepick.of_item(self.cat, white))
+            return dict({'label': tr('искать'), 'text': self.white_name(white, slot), 'odds': odds_words(p)}, **({'how': how} if how else {}))
+        if key != self.keys.get(slot) or (self.ilvl or 0) >= craftplan.MAPS_FROM:
+            return None
+        found = self.find_of(slot, self.row_of(slot)) or {}
+        return self.seek_row(slot, change=False) if found.get('state') == 'odds' and (found.get('p') or 0.0) >= DEAR_FLOOR - EPS else None
+
+    def seek_ask(self, slot, key):
+        """Задание досчитать строку «искать» места key (white_row) — потоку пути, когда окно уже ответило без неё (server: _seek_run). Счёт упал — не
+        просит."""
+        worn = (self.worn.get(key) or {}).get('item')
+        fail = self.fail_of(slot, key, ('seek', craftcore.sig(worn)))
+        if worn is not None and fail not in self.path_failed:
+            self.seek_due[(slot, key)] = {'slot': slot, 'key': key, 'item': worn, 'bar': None, 'fail': fail, 'gauge': None, 'seat': self.seat,
+                                          'seek': True}
+
+    def replace_answer(self, slot, p, key=None):
+        """Надетый — «На замену» (задание 33, А): новая база лучше надетого наверняка (p — 1) — строкой
         факта; что искать — строкой «Поиска» (seek_row). Шанс новой базы (ловля сферами; p меньше 1 или None — «Нужды»)
         словами не говорится: место факта у строки «искать». Нет ни «наверняка», ни строки «Поиска» — None: ответа «на
-        замену» нет, ответ тот, что был бы без него (шаг или «Готово»)."""
-        seek = self.seek_row(slot, change=False)
+        замену» нет, ответ тот, что был бы без него (шаг или «Готово»). key — место надетого, которое судит итог героя: его строка — white_row."""
+        seek = self.white_row(slot, key) if key else self.seek_row(slot, change=False)
         sure = p is not None and p >= 1 - EPS
         if not sure and not seek:
             return None
@@ -4100,7 +5104,7 @@ class Desk:
         if seek:
             rows.append(seek)
             words += [tr('искать: %s') % seek['text'], seek['odds']]
-        return {'kind': 'keep', 'replace': True, 'tag': tr('Крафт'), 'answer': tr('Не вкладывать: на замену'),
+        return {'kind': 'keep', 'replace': True, 'tag': tr('Крафт'), 'answer': WORDS['replace'],
                 'why': i18n.join(' · ', words), 'rows': rows}
 
     @staticmethod
@@ -4110,40 +5114,73 @@ class Desk:
 
     @staticmethod
     def sell(kind, why):
-        """«Продать» и одна причина-факт."""
-        return {'kind': kind, 'hold': 'sell', 'tag': tr('Крафт'), 'answer': tr('Продать'), 'why': why}
+        """«Не нужно» и одна причина-факт."""
+        return {'kind': kind, 'hold': 'sell', 'tag': tr('Крафт'), 'answer': WORDS['sell'], 'why': why}
 
-    def for_found(self, slot, key, item, base=None, verdict=None):
-        """Тот же счёт для найденного предмета, когда окно меряет его против надетого не так, как крафт: у окна — пороги автора
-        этого места, «Ячейки для оберегов» пояса и база, которую план зовёт по имени (base — строка окна, itemcopy.compare), а
-        крафт надетого их не знает: порог — не цель (задание 9), ячеек и базы крафт не меняет. Копия Desk (as_found), чьё
-        ядро говорит «лучше» сравнением окна (craftcore.Core._judge): «ОСТАВИТЬ», «ПОПРОБОВАТЬ N%» и шанс пути обещают то, что
-        окно потом подтвердит. Мера та же или это надетый предмет — сам Desk. verdict — ответ окна о предмете, как он есть:
-        разошёлся с ответом крафта — мера окна, какой бы ни была причина; None — окно его ещё не спрашивали."""
-        w = self.window
+    def for_found(self, slot, key, item, base=None):
+        """Тот же счёт для найденного предмета: окно судит его по итогу героя (herostats.hero_word), а крафт надетого — по порядку
+        списка слота (craftcore.Core.prep). Копия Desk (as_found), чьё ядро говорит «лучше» сравнением окна (craftcore.Core._judge):
+        «УЛУЧШИТЬ», «ПОПРОБОВАТЬ N%» и шанс пути обещают то, что окно потом подтвердит. base — строка окна о базе, которую план зовёт
+        по имени (itemcopy.compare). Надетый предмет, пустое место и Desk без меры окна — сам Desk."""
         worn = (self.worn.get(key) or {}).get('item')
-        if self.gauge or not w or worn is None or not item or herostats.signature(worn) == herostats.signature(item):
+        if self.gauge or not self.window or worn is None or not item or herostats.signature(worn) == herostats.signature(item):
             return self
-        plan = jewels.with_slot(w['plan']) if slot in self.slot_places else w['plan']
-        floors = (plan.get('floors') or {}).get(key) or []
+        return self.as_found(self.scale(slot, key, base))
+
+    def for_worn(self, slot, key):
+        """Тот же счёт для надетого места key (слово автора 30.12.2026): что с ним делать, решает итог героя — та же мера окна, что у находки
+        (for_found), — а не место свойства в списке слота. Копия Desk (as_found), чьё ядро зовёт только то, что стоит своего средства
+        (craftcore.Core.own); герой — каков он сейчас, без средств «Нужд». Урон или выживаемость героя не посчитаны (weighs), место пусто — сам
+        Desk: шаг выбирает прежний список слота."""
+        if self.gauge or self.gone or not slot or not self.weighs() or (self.worn.get(key) or {}).get('item') is None:
+            return self
+        m = self.scale(slot, key)
+        got = self.as_found(dict(m, own=True, sig=m['sig'] + '-own')) if m else self
+        return got if got.counted else self
+
+    def known(self):
+        """Чем судить крафт — итогом героя: программа считает его урон (geardmg.Meter). Без урона итог — одна выживаемость, и крафт спрашивает
+        списки плана; а нет у плана и списков (редактор их больше не ведёт: пусто — подбирает программа), то судит она."""
+        return bool(self.window and ((self.hero or {}).get('meter') is not None or not self.listed()))
+
+    def listed(self):
+        """Назвал ли план хоть один стат на этом этапе — общим списком или своим списком места (статы поля «Защита» программа дописывает
+        сама: herostats.stage_lists)."""
+        st = herostats.stage(self.plan, self.pos) or {}
+        return any(map(buildstage.flat, (st.get('stats'), *(st.get('slotStats') or {}).values())))
+
+    def weighs(self):
+        """Знает ли программа итог этого героя целиком — и выживаемость, и урон: им и судят крафт (craftcore.Core.priced)."""
+        return self.core.priced
+
+    def scale(self, slot, key, base=None):
+        """Мера окна для вещи места key — итог героя (herostats.hero_word): {slot, key, plan, worn, extra, limits, base, sig}, раз на состояние.
+        Ею судят найденное (for_found) и то, чем крафт надетого кончится для героя (craftcore.Core.total). None — окна у Desk нет."""
+        if self.gauge and (self.gauge['slot'], self.gauge['key']) == (slot, key):
+            return self.gauge
+        w = self.window
+        if not w:
+            return None
         base = base if (base or {}).get('delta') else None
-        seq = herostats.slot_seq(plan, slot)
-        mine = {x['id'] for x, _g in herostats.slot_seq(self.at, slot)}
-        a, b = (self.bare(self.passport(x) or herostats.EMPTY)['stats'] for x in (item, worn))
-        got = {'slot': slot, 'key': key, 'plan': plan, 'worn': w['worn'], 'extra': w['extra'], 'limits': w['limits'], 'base': base}
-        if not (floors or base or any(a.get(x['id'], 0) != b.get(x['id'], 0) for x, _g in seq if x['id'] not in mine)):
-            said = verdict or (self.core.cmp(slot, key, item, worn, seen=got) or {}).get('verdict')
-            if said not in ('better', 'same', 'worse') or self.core.versus(slot, key, item, worn) == said:
-                return self
-        blob = json.dumps([slot, key, seq, floors, w['extra'], w['limits'], base and [base.get(x) for x in ('now', 'new', 'delta')]],
-                          sort_keys=True, default=str, ensure_ascii=False)
-        return self.as_found(dict(got, sig=hashlib.md5(blob.encode('utf-8')).hexdigest()))
+        named = tuple(base.get(x) for x in ('now', 'new', 'delta', 'wish')) if base else None
+        k = (slot, key, json.dumps(named, sort_keys=True, default=str))
+        got = self._gauge_of.get(k)
+        if got is None:
+            plan = jewels.with_slot(w['plan']) if slot in self.slot_places else w['plan']
+            # потерю ячеек судят по надетым оберегам (herostats.cells_told), а подпись самого Desk их не знает
+            cells = herostats.source_slots(herostats.carriers(self.cat, plan), flaskplaces.CELLS)
+            charms = [(n, herostats.signature(e['item'])) for n, e in flaskplaces.worn_cells(w['worn']).items()] if slot in cells else []
+            blob = json.dumps([slot, key, herostats.slot_seq(plan, slot), (plan.get('floors') or {}).get(key) or [], w['extra'], w['limits'], named, charms],
+                              sort_keys=True, default=str, ensure_ascii=False)
+            got = self._gauge_of[k] = {'slot': slot, 'key': key, 'plan': plan, 'worn': w['worn'], 'extra': w['extra'], 'limits': w['limits'],
+                                       'base': base, 'sig': hashlib.md5(blob.encode('utf-8')).hexdigest()}
+        return got
 
     def for_white(self, slot, key, white):
         """Desk, которым окно ответит о белой базе white слота, когда герой её найдёт: шанс строки «под крафт» и слово окна о
         найденной базе — одни (craft_line)."""
         base = itemcopy.base_row((self.holders.get(slot) or {}).get('base'), self.plan.get('goals'), white)
-        return self.for_found(slot, key, white, base)
+        return (self.home or self).for_found(slot, key, white, base)
 
     def as_found(self, found):
         """Копия Desk с мерой окна found (for_found): ядро, памяти и подпись — свои (ответы зависят от меры), паспорта и итоги
@@ -4152,15 +5189,31 @@ class Desk:
         got = self._gauges.get(k)
         if got is None:
             got = copy.copy(self)
-            got.gauge, got._msig = found, (self.memo_sig(), found['sig'])
+            got.gauge, got.home, got._msig = found, self, (self.memo_sig(), found['sig'])
             for name in ('_rows', '_grown', '_order', '_gone', '_gauges', '_elder', '_gates', '_beaten'):
                 if hasattr(got, name):
                     setattr(got, name, {})         # ответы и копии этих памятей — другой меры
             got.prep = {'passport': got.passport, 'bare': got.bare, 'totals': got.hero_totals}
             got._memo = self._memo.setdefault(('found', found['sig']) + self.gone, {}) if self._memo is not None else None
             got.core = craftcore.Core(got, self._taken, memo=got._memo, gone=self.gone)
+            got.counted = got.core._firm_on
             self._gauges[k] = got
         got.pause = self.pause          # копия живёт дольше задания счёта: уступает она нынешнему
+        return got
+
+    def for_row(self, seat):
+        """Тот же счёт для строки руки, которую судит свой список или ради которой надетое перекладывают (seat — handrow.Rows;
+        None — общий: сам Desk). Живёт состояние, как он; пути найденных предметов — в его же заданиях."""
+        if seat is None:
+            return self
+        got = self._seats.get(seat['sig'])
+        if got is None:
+            args, kw = seat['bench'](seat)
+            memo = self._memo.setdefault(('seat', seat['sig']), {}) if self._memo is not None else {}
+            got = self._seats[seat['sig']] = Desk(*args, lang=self.lang, **dict(kw, grow=memo))
+            got.seat, got._msig, got.path_due, got.path_failed = seat, (self.memo_sig(), seat['sig']), self.path_due, self.path_failed
+            got.brisk, got.seek_due = self.brisk, self.seek_due
+        got.pause = self.pause
         return got
 
     def for_gone(self, gone):
@@ -4196,12 +5249,16 @@ class Desk:
         """Слово «продать» (h) — только из-за уровня героя? Вещь прошлого, более высокого героя даёт ступени, до которых
         нынешний не дорос (Core.early): сейчас тратить на неё нечего, но уровень — не довод продавать (правило автора:
         «когда-то же я дойду»). Наименьший уровень героя, с которого та же мера с этими ступенями скажет «оставить» или
-        «попробовать» с шансом от DEAR_FLOOR (не будет такого — с любым): слово тогда — «оставить», причина — того ответа, by —
-        с какого уровня. None — не поможет и с ними."""
+        «попробовать» с шансом от DEAR_FLOOR (без итога героя: не будет такого — с любым): слово тогда — «оставить» (ripe — с какого
+        уровня), причина — того ответа. None — не поможет и с ними."""
         need = self.core.ripens(item) if h['kind'] == 'sell' and h['got'].get('weak') is None else None
         if not need:
             return None
-        word = lambda n: self.for_level(need[n]).plain_word(slot, key, item, light=True)      # noqa: E731
+
+        def word(n):
+            d = self.for_level(need[n])
+            w = d.plain_word(slot, key, item, light=True)
+            return d.fair(slot, key, item, w, white=False) if d.counted else w
         good = lambda w: w['kind'] == 'keep' or w.get('dear') or (w['p'] or 0.0) >= DEAR_FLOOR - EPS     # noqa: E731
         top = word(-1)
         if top['kind'] == 'sell':
@@ -4211,19 +5268,79 @@ class Desk:
         while lo < hi:
             mid = (lo + hi) // 2
             lo, hi = (lo, mid) if fits(word(mid)) else (mid + 1, hi)
-        return dict(h, kind='keep', ripe=need[hi], why=word(hi)['why'], part=None,
-                    by=tr('с %d уровня героя (сейчас %d)') % (need[hi], self.level))
+        return dict(h, kind='keep', ripe=need[hi], why=word(hi)['why'], by=None)
 
-    def keep_answer(self, kind, why, rows):
-        """«Оставить»: первой строкой — зачем, дальше — строки шага."""
-        return {'kind': kind, 'hold': 'keep', 'tag': tr('Крафт'), 'answer': tr('Оставить'), 'why': why,
-                'rows': [{'label': tr('зачем'), 'text': why}] + rows}
+    def tools_ahead(self):
+        """Уровни зон, с которых герою начнут падать новые средства крафта, — не дальше TOOLS_AHEAD от нынешнего (ilvl), по возрастанию."""
+        if self._ahead is None:
+            rule = self.rule
+            names = {*(rule.get('items') or {}).values(), *(n for g in (rule.get('grades') or {}).values() for n, _need in g),
+                     *(v for b in (rule.get('bones') or {}).values() if isinstance(b, dict) for k, v in b.items() if k != 'classes'),
+                     *(r['essence'] for p in ((self.cat.get('craft') or {}).get('pages') or {}).values() for r in p.get('essence') or ())}
+            lv0 = self.ilvl or 0
+            due = {craftplan.drop_of(self.cat, n) for n in names if isinstance(n, str)}
+            self._ahead = sorted(lv for lv in due if lv0 < lv <= lv0 + TOOLS_AHEAD)
+        return self._ahead
+
+    def for_zone(self, lv):
+        """Тот же счёт, когда герою падает всё, что падает в зоне уровня lv (falls): надетое, герой и его уровень — нынешние."""
+        got = self._elder.get(('zone', lv))
+        if got is None:
+            got = copy.copy(self)
+            got.ilvl, got._msig, got._memo, got._ahead = lv, None, None, None
+            for name in ('_elder', '_gone', '_rows', '_grown', '_order', '_gates', '_beaten', '_gauges', '_whites', '_gauge_of', 'path_due',
+                         '_white_lists', '_white_names', 'seek_due'):
+                setattr(got, name, {})
+            got.brisk = True            # о средствах впереди спрашивают много находок подряд: белую базу зоны судят одну
+            got.core = craftcore.Core(got, self._taken, memo=None, gone=self.gone)
+            self._elder[('zone', lv)] = got
+        return got
+
+    def awaits(self, slot, key, item, h):
+        """«Не нужно» (h) — только потому, что нужное средство герою ещё не падает? Та же мера у ближайших зон впереди (tools_ahead): с какой
+        находка станет «улучшить» или «попробовать» — рядом с белой базой той же зоны, — и какого средства ей не хватает: {name, drop}. None —
+        не поможет и оно."""
+        if h['kind'] != 'sell' or h.get('wait') or not self.counted or not self.gauge or h['got'].get('weak') is not None:
+            return None
+        home = self.home or self
+        for lv in home.tools_ahead():
+            d = home.for_zone(lv).for_found(slot, key, item, self.gauge['base'])
+            w = d.fair(slot, key, item, d.plain_word(slot, key, item, light=True))
+            if w['kind'] == 'sell':
+                continue
+            due = [(craftplan.drop_of(self.cat, n), n) for n in d.step_tools(slot, key, item, w) if not self.falls(n)]
+            if due:
+                drop, name = max(due)
+                return dict(h, kind='keep', awaits={'name': name, 'drop': drop}, why=w['why'], by=None)
+        return None
+
+    def step_tools(self, slot, key, item, w):
+        """Средства шага, которым слово w (fair) делает предмет лучше, — английскими названиями: верный шаг, редкий шаг, синие сферы (а нужна после
+        них сущность — и она: та, что ляжет на самый частый удачный исход)."""
+        dear, cheap = w.get('dear'), w.get('cheap')
+        names, steps = [], w['got']['steps']
+        if dear:
+            names, steps = [dear['regal']], list(dear['sure'] or ()) + [dear['step']]
+        elif w['kind'] == 'try' and not w.get('white'):
+            names, steps, r = list(cheap['tools']), (), cheap['r']
+            best = max(r.get('singles') or (), key=lambda x: x[0], default=None)
+            if best is not None:
+                _share, _side, tiers, val, first = best
+                after = self.core.put(self.core.turn(item, 'magic', False), tiers[min(first, len(tiers) - 1)], None, low=True, val=val)
+                steps = (self.core.sure(slot, key, after)[1] or ()) if after is not None else ()
+        return {n for n in names + [n for s in steps for n in [s.get('name'), *(s.get('uses') or ())]] if n}
+
+    def keep_answer(self, why, rows=()):
+        """Предмет нужен герою: есть верный шаг (rows — его строки) — «next», иначе он чего-то ждёт — «keep» (word_of). Первой строкой — зачем."""
+        kind = 'next' if rows else 'keep'
+        return {'kind': kind, 'hold': 'keep', 'tag': tr('Крафт'), 'answer': WORDS[kind], 'why': why,
+                'rows': [{'label': tr('зачем'), 'text': why}] + list(rows)}
 
     def keep_word(self, slot, key, item, room=True):
         """Мерка «оставить» (задание 23, слова автора: «нужно сравнивать улучшение с улучшением»): найденный предмет
         после своего верного шага против надетого после его верного шага — той же функцией (Core.sure: белый — Сфера
         превращения и сущность, синий — сущность, жёлтый — он сам); строки сущности — нижним числом. Шаги на удачу
-        (сферы) слова «оставить» не дают. Одна мера — у слова окна сравнения и у ответа «Оставить / Продать» (answer:
+        (сферы) слова «оставить» не дают. Одна мера — у слова окна сравнения и у ответа «Улучшить / Позже / Не нужно» (answer:
         «Верстак», блок карточки слота). База предмета слабее той, что падает сейчас (Core.base_weak, задание 16: тратить
         сущность на такую базу программа не советует), — «оставить» нет (поправка К1 ведущей к заданию 23); такой предмет —
         «продать» со словами о базе (sell_why). Задание 26 (слова автора: «по сути они равны, но у этого предмета с обоих
@@ -4231,7 +5348,8 @@ class Desk:
         же», как надетое после своего, а полезных свободных мест (room_of) у него больше — тоже «оставить»; места решают
         последними, после всех прежних правил равенства меры. Задание 44: после сущности «оставить» — только когда предмет
         ЯВНО лучше (Core.clearly: выигрыш не меньше MIXED × потери); места решают, только когда среди верных шагов нет
-        сущности. {keep — оставить ли, after — предмет после своего шага (None —
+        сущности. У найденного (мера окна, counted) решает один итог героя: верный шаг — от herostats.WON процентов, места и род базы в счёт не
+        идут. {keep — оставить ли, after — предмет после своего шага (None —
         шага нет), steps — его верные шаги, weak — чистая база слота, что падает сейчас и сильнее его базы (None — база не
         слабее), room — решили места: {was — у надетого после шага, now — у предмета, sides — места предмета по сторонам}
         или None}; unseen — решили бы места, но у надетого их не видно: оно записано простой копией (itemcopy.short).
@@ -4245,9 +5363,10 @@ class Desk:
                 or not self.held(slot, item) or craftplan.copied_item(self.cat, item) is None):
             return {'keep': False, 'after': None, 'steps': [], 'weak': None, 'room': None}
         after, steps = self.core.sure(slot, key, item)
-        weak = self.core.base_weak(slot, key, item, after, self.core.bar(slot, key, item)) if after is not None else None
+        weak = self.weak_base(slot, key, item, after) if after is not None else None
         if weak is not None or after is None:
             return {'keep': False, 'after': None, 'steps': list(steps or ()), 'weak': weak, 'room': None}
+        room = room and not self.counted        # итог героя свободных мест не считает
         mine = (self.core.sure(slot, key, worn)[0] or worn) if worn is not None else None
         vs = self.core.versus(slot, key, after, mine)
         # задание 44: сущность — только за явное улучшение (Core.clearly); места решают без сущности
@@ -4259,7 +5378,7 @@ class Desk:
             if all(self.core.clearly(slot, key, o, mine) for o in outs):
                 return {'keep': True, 'after': after, 'steps': list(steps), 'weak': None, 'room': None}
             return {'keep': False, 'after': None, 'steps': list(steps), 'weak': None, 'room': None}
-        if steps and vs == 'better' and (not ess or self.core.clearly(slot, key, after, mine)):
+        if steps and vs == 'better' and (not (ess or self.counted) or self.core.clearly(slot, key, after, mine)):
             return {'keep': True, 'after': after, 'steps': list(steps), 'weak': None, 'room': None}
         if vs == 'same' and room and not ess and mine is not None:
             rf, rw = self.room_of(slot, key, after), self.room_of(slot, key, mine)
@@ -4270,6 +5389,11 @@ class Desk:
                 return {'keep': True, 'after': after if steps else None, 'steps': list(steps), 'weak': None,
                         'room': {'was': rw[0], 'now': rf[0], 'sides': rf[1]}}
         return {'keep': False, 'after': None, 'steps': list(steps), 'weak': None, 'room': None}
+
+    def weak_base(self, slot, key, item, after):
+        """Чистая база слота, что падает сейчас и сильнее базы предмета (after — он после своих верных шагов), — или None (Core.base_weak). У
+        найденного (counted) так не судят: слабость базы уже в итоге героя, а белую базу места с ним сравнивает fair."""
+        return None if self.counted else self.core.base_weak(slot, key, item, after, self.core.bar(slot, key, item))
 
     def room_of(self, slot, key, item):
         """Полезные свободные места предмета (задание 26): по сторонам — места жёлтого (правило slots) минус занятые
@@ -4293,34 +5417,70 @@ class Desk:
         return {'id': 'room', 'name': tr('Свободные места'), 'short': tr('Свободные места'), 'hero': room['was'],
                 'heroNew': room['now'], 'unit': '', 'delta': 1, 'd': 0.0, 'cls': 'room', 'minor': False, 'sub': sub}
 
-    def sell_why(self, slot, item, got):
-        """Причина «Продать» по мерке keep_word (got): база слабее той, что падает сейчас, — «не лучше надетого» и слова о
-        базе прежние (weak_words: мерка голой базы, близость рода к плановому или «слабее базы, что падает сейчас»); иначе —
-        sell_words."""
+    def sell_why(self, slot, key, item, got):
+        """Почему предмет лучше не станет — вторая половина причины «Не нужно» по мерке keep_word (got): база слабее той, что падает
+        сейчас, — слова о базе (weak_words: мерка голой базы, близость рода к плановому или «слабее базы, что падает сейчас»); есть
+        верный шаг — чего он даёт против надетого после своего: «с сущностью — хуже на 3%», и что с ним перестанет работать (halts); иначе —
+        None."""
         if got.get('weak') is not None:
-            return i18n.join(' · ', [tr('не лучше надетого'), self.weak_words(slot, item, got['weak'])])
-        return self.sell_words(got.get('steps'))
+            return self.weak_words(slot, item, got['weak'])
+        acts = {s.get('act') for s in got.get('steps') or ()} & {'essence', 'emotion'}      # эмоция бывает только у самоцвета
+        worn = (self.worn.get(key) or {}).get('item')
+        if not acts or worn is None:
+            return None
+        sure = self.core.sure(slot, key, item)[0] or item
+        lacking = self.halts(slot, key, sure) if self.counted else None
+        lacking = None if lacking and self.cover(slot, key, sure, lacking) else lacking
+        return (tr('с сущностью — {0}') if 'essence' in acts else tr('с эмоцией — {0}')).format(
+            self.why_of(key, self.with_sure(slot, key, item), (lacking or {}).get('stops') or ()))
+
+    def with_sure(self, slot, key, item):
+        """Сравнение окна: предмет после своих верных шагов против надетого после его. Надетого нет — None."""
+        worn = (self.worn.get(key) or {}).get('item')
+        return self.beside_worn(slot, key, self.core.sure(slot, key, item)[0] or item, self.core.sure(slot, key, worn)[0] or worn) if worn is not None else None
+
+    def beside_worn(self, slot, key, item, worn):
+        """Сравнение, чью причину скажут словами (why_of): крафт меряет без строк о герое, а когда герой с предметом сильнее и слово всё же не «лучше»
+        (stronger), что помешало, видно только по ним — полным сравнением окна."""
+        res = self.core.cmp(slot, key, item, worn, seen=self.gauge)
+        more = stronger(res) or craftcore.sought_in(res) is not None        # решило то, что ищут на месте, — его и называют (differs_by)
+        return (self.core.cmp(slot, key, item, worn, seen=self.gauge, full=True) or res) if more else res
+
+    def why_of(self, key, res, stops=(), told=False):
+        """Причина словами (differs_by) у сравнения res с надетым места key; stops — помехи надевания (halts), told — о них скажет само окно."""
+        return differs_by(res, self.lang, self.cat, (self.worn.get(key) or {}).get('item'), stops, told)
+
+    def differs(self, slot, key, item, worn=None):
+        """Чем найденный предмет отличается от надетого (worn — от надетого после его шага) — словом и числом, как в окне
+        (differs_by)."""
+        worn = worn if worn is not None else (self.worn.get(key) or {}).get('item')
+        return self.why_of(key, self.beside_worn(slot, key, item, worn) if worn is not None else None)
 
     # --- дешёвый путь: синие сферы до броска (задание 24, часть А) -------------------------------------------------------
 
     def memo_sig(self):
         """Подпись того, от чего зависит ответ дешёвого пути (пункт 1 ответа ведущей к заданию 24): этап (at), надетое,
         герой (дерево, уровень, награды), остальное (extra), уровень героя и того, что падает (сущности и чистая база слота),
-        взятые узлы, слоты «вслепую», язык. Память дешёвого пути (_CHEAP) живёт между состояниями, пока подпись та же:
+        взятые узлы (атласа — те, с которыми падают средства), слоты «вслепую», язык. Память дешёвого пути (_CHEAP) живёт между состояниями, пока подпись та же:
         строка лога её не меняет. Найденное меряет окно (for_found) — в подписи и пороги автора, и базы, что план зовёт
         по имени. У копии с мерой окна (as_found) — пара: подпись Desk и подпись меры."""
         if self._msig is None:
             worn = sorted((k, herostats.signature(x.get('item')) if x.get('item') else None) for k, x in self.worn.items())
             bases = [(s, h['base'].get('chain'), (h['base'].get('have') or h['base'].get('bag') or {}).get('id'))
                      for s, h in sorted(self.holders.items()) if h.get('base')]
-            found = [((self.window or {}).get('plan') or {}).get('floors'), bases]
+            found = [((self.window or {}).get('plan') or {}).get('floors'), bases,
+                     [n for n in sorted(self.rule.get('dropAtlas') or {}) if self.atlas is None or n in self.atlas]]
+            named = [(g['place'], g.get('title'), g.get('emotion')) for g in jewels.due(self.plan, self.pos)]
+            if named:
+                found.append(named)         # самоцветы плана: чью замену не ищут (by_plan) и чем их намазывают (planned_oil)
             blob = json.dumps([self.at, worn, self.hero, self.extra, self.level, self.ilvl, sorted(self._taken or ()),
-                               sorted(self.blind), self.lang, found], sort_keys=True, default=str, ensure_ascii=False)
+                               sorted(self.blind), self.lang, found, self.demands], sort_keys=True, default=str, ensure_ascii=False)
             self._msig = hashlib.md5(blob.encode('utf-8')).hexdigest()
         return self._msig
 
     def cheap_ok(self, slot, key, worn, room=True):
-        """Удача дешёвого пути (задание 24): исход лучше надетого как есть ИЛИ «оставить» (keep_word: после своей верной
+        """Удача дешёвого пути (задание 24): исход лучше надетого как есть (Core.won: у найденного — настолько, чтобы стоить сфер) ИЛИ
+        «оставить» (keep_word: после своей верной
         сущности лучше надетого после его верного шага, база не слабее падающей). Отсечения одним сравнением (верны, пока
         лишние свойства не ухудшают ответ сравнения; сверено равенством шансов с точным счётом на трёх состояниях): исход со
         ВСЕМИ своими сущностями не лучше надетого после его шага — keep_word не зовётся; вид префикса со старшими ступенями
@@ -4328,6 +5488,7 @@ class Desk:
         ним нет. (ok, skip, keep) — для odds; keep: {asis — лучше как есть, fams — роды верной сущности предмета}."""
         core = self.core
         mine = (core.sure(slot, key, worn)[0] or worn) if worn is not None else None
+        room = room and not self.counted        # итог героя свободных мест не считает
         room_w = []
 
         def all_ess(it, src=None):
@@ -4337,7 +5498,7 @@ class Desk:
                 return None
             cur = bare = core.bared(slot, key, it)
             for x in core.essences(src, p[1], p[2]):
-                if {q[0] for q in x.get('st') or ()} & core.reach_on(src.get('cls_id')):
+                if core.reaches({q[0] for q in x.get('st') or ()}, src.get('cls_id')):
                     cur = core.after_essence(cur, x) or cur
             return cur if cur is not bare else None
 
@@ -4348,20 +5509,22 @@ class Desk:
             if mine is None:
                 return False
             u = all_ess(it, src)
-            v = core.versus(slot, key, u if u is not None else it, mine)
-            if v == 'better':
+            if core.won(slot, key, u if u is not None else it, mine):
                 return u is not None
-            if v != 'same' or not room or u is not None:
+            if not room or u is not None or core.versus(slot, key, it, mine) != 'same':
                 return False        # задание 44, В: после сущности равенство — не причина оставлять
             if not room_w:
                 room_w.append(self.room_of(slot, key, mine)[0])
             return self.room_of(slot, key, it if src is None else src)[0] > room_w[0]
 
         def asis(it):
-            return core.versus(slot, key, it, worn) == 'better'
+            return core.won(slot, key, it, worn)
 
         def ok(it):
-            return asis(it) or (may_keep(it) and self.keep_word(slot, key, it, room)['keep'])
+            if asis(it):
+                return True
+            got = self.keep_word(slot, key, it, room) if may_keep(it) else {'keep': False}
+            return got['keep'] and not (got['after'] is not None and self.costs(slot, key, got['after']))
 
         def skip(top, tops):
             sup = top
@@ -4410,7 +5573,7 @@ class Desk:
         (start_odds lvl). От младшей вверх: ступень выше берётся, если против выбранной сокращает попытки на удачу (1 / p)
         не меньше чем на GRADE_SAVES и не меньше чем на долю GRADE_CUT; дорогой ещё нужен шанс от DEAR_FLOOR.
         {r — счёт выбранной ступени, p, tool — имя её сферы, lvl, dear — выбрана дорогая, low — дешёвых нет, а шанс дорогой
-        больше нуля и ниже DEAR_FLOOR («ПРОДАТЬ», шанс в причине), grades — [(имя, порог, p)]}."""
+        больше нуля и ниже DEAR_FLOOR («НЕ НУЖНО», шанс в причине), grades — [(имя, порог, p)]}."""
         cands, dear = self.grade_drops(side, ilvl)
 
         def count(n, lv):
@@ -4521,7 +5684,8 @@ class Desk:
         owner = self.stat_owner()
         names = []
         for line, _lo, _hi in rec.get('st') or ():
-            for n in merged([self.say(x) for x in self.worded_all([x for x in want if x in owner.get(line, ())], {'st': [[line]]})]):
+            sids = [x for x in want if x in owner.get(line, ())] or [herostats.DAMAGE] * self.core.deals((line,), (page or {}).get('class'))
+            for n in merged([self.say(x) for x in self.worded_all(sids, {'st': [[line]]})]):
                 if str(n) not in [str(y) for y in names]:
                     names.append(n)
         if not names:
@@ -4564,23 +5728,18 @@ class Desk:
         сфера: у белого — Сфера превращения выбранной ступени, у синего — Сфера усиления. {p, white, tools — [имя
         средства], lines, side — занятая сторона синего, need, grade — выбор ступени} или None — пути нет (жёлтый, синий с
         двумя строками, осквернённый, базы нет в данных)."""
-        thing = craftplan.copied_item(self.cat, item)
-        worn = (self.worn.get(key) or {}).get('item')
+        parts, worn = self.core.parts(item), (self.worn.get(key) or {}).get('item')
         # пустое гнездо слота с несколькими местами (самоцветы, кусок 3) — мерка «пустое место»; у прочих слотов надетого нет —
         # пути нет, как было
         empty = worn is None and key in (self.slot_places.get(slot) or ())
-        if thing is None or (worn is None and not empty) or thing.get('corrupted') or thing['rarity'] not in ('normal', 'magic'):
+        if not parts or (worn is None and not empty) or parts[0].get('corrupted') or parts[0]['rarity'] not in ('normal', 'magic'):
             return None
-        base = self.game.base_of(thing)
-        page = craftplan.page_of(self.cat, base) if base else None
-        if page is None:
-            return None
+        thing, page, st = parts
         ilvl = thing.get('ilvl') or self.ilvl
         if thing['rarity'] == 'normal':
             g = self.grade_odds(slot, key, worn, item, page, ilvl, light=light)
             return {'p': g['p'], 'white': True, 'r': g['r'], 'page': page, 'side': None, 'need': [], 'tools': [g['tool']],
                     'grade': g}
-        st = craftplan.state(self.game, thing, page)
         if len(st['mods']) != 1:
             return None
         rec = st['mods'][0]
@@ -4623,20 +5782,17 @@ class Desk:
         """Средства по имени игры — [{tool, icons}] (имя на языке страницы и картинка)."""
         return [{'tool': self.game.name(n), 'icons': self.icons_of([n])} for n in names]
 
-    def cheap_why(self, slot, item, got, cheap):
-        """Причина «Продать» по таблице 1.2 задания 24: синий, чья нужная сторона занята, — «не лучше надетого · префикс
-        занят — <нужная строка> здесь не появится» (два вида — через «или»); стороны свободны или нужной строки нет, а
-        удачных исходов нет — «не лучше надетого · синими сферами лучше не станет»; пути нет (синий с двумя строками,
-        жёлтый) — прежняя (sell_why). Вид с тем же именем, что у строки, что стоит на занятой стороне, не называется (задание
-        28, Г, и К1 ведущей): совпали все — «синими сферами лучше не станет». (причина, вторая часть причины — для окна с
-        двумя слотами | None)."""
+    def cheap_why(self, slot, key, item, got, cheap):
+        """Почему предмет лучше не станет — вторая половина причины «Не нужно» по таблице 1.2 задания 24: синий, чья нужная сторона
+        занята, — «префикс занят — <нужная строка> здесь не появится» (два вида — через «или»); стороны свободны или нужной строки
+        нет, а удачных исходов нет — «синими сферами лучше не станет»; шанс есть, но мал — числом; пути нет (синий с двумя
+        строками, жёлтый) — прежняя (sell_why). Вид с тем же именем, что у строки, что стоит на занятой стороне, не называется
+        (задание 28, Г, и К1 ведущей): совпали все — «синими сферами лучше не станет»."""
         if cheap is None:
-            return self.sell_why(slot, item, got), None
-        if (cheap.get('grade') or {}).get('low'):
-            # задание 25, правило 5: дешёвых ступеней нет (кампания), шанс дорогой ниже DEAR_FLOOR — сказан числом
-            part = (tr('шанс синими сферами по оценке %s') if self.est_item(item) else
-                    tr('шанс синими сферами %s')) % luck_words(cheap['p'])
-            return i18n.join(' · ', [tr('не лучше надетого'), part]), part
+            return self.sell_why(slot, key, item, got)
+        if cheap['p'] > 0:
+            # задание 25, правило 5: шанс ниже DEAR_FLOOR — сказан числом
+            return (tr('шанс синими сферами по оценке %s') if self.est_item(item) else tr('шанс синими сферами %s')) % luck_words(cheap['p'])
         names = cheap.get('need') or ()
         if cheap.get('have') is not None:
             # задание 28, Г (и К1 ведущей): вид с тем же именем, что у строки, что там стоит, не называется («у предмета с
@@ -4645,25 +5801,503 @@ class Desk:
             names = [n for n in names if str(n) != str(cheap['have'])]
         if cheap.get('side') and names:
             what = names[0] if len(names) == 1 else i18n.join(' ', [names[0], tr('или %s') % names[1]])
-            part = (tr('префикс занят — %s здесь не появится') if cheap['side'] == 'P'
+            return (tr('префикс занят — %s здесь не появится') if cheap['side'] == 'P'
                     else tr('суффикс занят — %s здесь не появится')) % what
-        else:
-            part = tr('синими сферами лучше не станет')
-        return i18n.join(' · ', [tr('не лучше надетого'), part]), part
+        return tr('синими сферами лучше не станет')
 
-    def hold_word(self, slot, key, item, h=None):
-        """Слово найденного предмета, что не лучше надетого как есть: слово окна без ступени пути (plain_word). «Продать» —
-        только из-за уровня героя — «оставить» до уровня (ripe; раньше пути: сферы сейчас на вещь не тратят). Иначе —
-        ступень пути (задание 34, шаг 2: path_rung) — «ПОПРОБОВАТЬ P%» полным крафтом. Готового ответа модуля пути
+    def hold_word(self, slot, key, item, h=None, lacking=None, told=False, said=None):
+        """Слово найденного предмета, что не лучше надетого как есть: слово окна без ступени пути (plain_word); у найденного — с порогом
+        шанса и против белой базы места, в пустом гнезде самоцвета — с одним порогом (fair). «Не нужно» — только из-за уровня героя —
+        «оставить» до уровня (ripe; раньше пути: сферы сейчас на вещь не тратят). Иначе — ступень пути (задание 34, шаг 2: path_rung) — «ПОПРОБОВАТЬ P%» полным крафтом. Готового ответа модуля пути
         нет — слово без ступени с отметкой wait (задание счёта — в path_due): окно говорит «СЧИТАЮ», пока путь
-        считается (сервер)."""
-        h = h or self.plain_word(slot, key, item)
+        считается (сервер). why — причина целиком: чем предмет отличается от надетого сейчас (с помехами надевания lacking — wearcheck.describe;
+        said — чем предмет отличается от надетого сейчас, когда окно меряет героя уже с руной атрибута (server: _cover_row); told — о них окно скажет своей строкой: повторит их только «ПОПРОБОВАТЬ», где такой строки нет) и что с ним станет; у того, что крафтить рано (уровень героя — ripe; средство ещё не падает — awaits) или что после верного шага герой не
+        наденет (halts), первым — чего ждать. Предмет, с которым герой почти такой же, не ждёт ничего — «не нужно»."""
+        h, stops = h or self.plain_word(slot, key, item), list((lacking or {}).get('stops') or ())
+        empty = slot in self.slot_places and not (self.worn.get(key) or {}).get('item')
+        if self.counted or empty:
+            h = self.fair(slot, key, item, h, white=not empty)
         h = self.ripe(slot, key, item, h) or self.path_rung(slot, key, item, h) or h
+        got = h.get('got') or {}
+        halt = self.halts(slot, key, got['after']) if h['kind'] == 'keep' and got.get('steps') and got.get('after') is not None else None
+        fix = self.cover(slot, key, got['after'], halt) if halt else None
+        if fix:
+            # руна закроет нехватку, и с её ценой вещь всё ещё сильнее надетой: ждать нечего
+            whole = (self.with_sure(slot, key, item) or {}).get('whole') or {}
+            halt = halt if whole.get('pure') and (whole.get('total') or 0) + fix['cost'] < 1 else None
+        if halt:
+            # «УЛУЧШИТЬ» обещает, что после шага окно скажет «НАДЕТЬ» (слово ведущей 30.12.2026), а о такой вещи оно скажет, чего она ждёт: шага нет
+            st, worn = self.with_sure(slot, key, item) or {}, (self.worn.get(key) or {}).get('item')
+            known = told and {str(x) for x in halt['stops']} <= {str(x) for x in stops}
+            kind, why = word_of(st if st.get('whole') else {'verdict': 'better'}, self.lang, self.cat, worn, halt, form=tr('с сущностью — {0}'), told=known)
+            return dict(h, kind=kind, awaits=True, why=why, by=None)
+        h = self.awaits(slot, key, item, h) or h
         if h.get('p') is not None and self.est_item(item):
             h = dict(h, est=True)
-        if slot in self.slot_places and h.get('why'):
-            h = dict(h, why=self.jewel_why(slot, key, h['why'], item))
-        return h
+        if h.get('ripe'):
+            return dict(h, why=i18n.join(' · ', [tr('крафтить с {0} уровня героя (сейчас {1})').format(h['ripe'], self.level), h['why']]))
+        if h.get('awaits'):
+            return dict(h, why=i18n.join(' · ', [self.waits_words(**h['awaits']), h['why']]))
+        now, tail = h['kind'] in ('keep', 'try'), h['why']
+        if empty:
+            head = tr('сейчас нет ничего из списка') if now else tr('в нём нет ничего из списка самоцветов')
+        else:
+            worn = (self.worn.get(key) or {}).get('item')
+            res = self.beside_worn(slot, key, self.seated(key, item) if slot in self.slot_places else item, worn) if worn is not None else None
+            fine = (res or {}).get('verdict') == 'better'
+            head = said or self.why_of(key, res, stops if fine else (), told and h['kind'] != 'try')
+            # «на поясе ищем сопротивления: 35% → нет» и так говорит о вещи, какая она есть
+            head = tr('сейчас {0}').format(head) if now and craftcore.sought_in(res) is None else head
+            if h['kind'] == 'try' and tail and stops and not fine:
+                tail = held_by(tail, stops)         # шаг сделает предмет лучше, а помеха останется
+        return dict(h, why=i18n.join(' · ', [head] + [tail] * bool(tail)))
+
+    def fair(self, slot, key, item, h, white=True):
+        """Правило «ПОПРОБОВАТЬ» найденного предмета (слово автора 30.12.2026) у слова h: шанс — от DEAR_FLOOR, а у синего и жёлтого ещё и
+        в RAISED раз выше, чем у пустой белой базы места (white_word; white False — без неё): иначе проще взять белую. Синие сферы его
+        не дали — редкий шаг (dear); и он нет — «продать». «Оставить» (верный шаг) уступает белой базе, чей верный шаг даёт больше.
+        Раскрытие ничего не стоит — с белой его не сравнивают."""
+        if h['kind'] == 'sell':
+            return h
+        white = white and item.get('rarity') != 'normal'
+        if h['kind'] == 'keep':
+            d, x, sure = self.white_word(slot, key, sure=True) if white else (None, None, None)
+            if sure != 1.0:
+                return h
+            best = d.core.sure(slot, key, x)[0] or x
+            return self.easier(h, slot, key) if self.core.versus(slot, key, h['got']['after'], best) == 'worse' else h
+        for w in (h, None):
+            if w is None and not h.get('dear'):
+                dear = self.dear(slot, key, item)
+                w = dict(h, p=dear['p'], dear=dear, white=False, why=dear['why']) if dear is not None else None
+            if w is None or w['p'] < self.least() - EPS:
+                continue            # белую базу спрашивают, только когда сам шанс порог прошёл: её счёт стоит до секунд
+            free = ((w.get('dear') or {}).get('step') or {}).get('reveal')
+            if free or not white or w['p'] >= self.least(self.white_word(slot, key)[2]) - EPS:
+                return w
+        if h['p'] >= DEAR_FLOOR - EPS:
+            return self.easier(h, slot, key)
+        low = tr('шанс синими сферами по оценке %s') if self.est_item(item) else tr('шанс синими сферами %s')
+        return dict(h, kind='sell', p=None, dear=None, white=False, why=None if h.get('dear') else low % luck_words(h['p']))
+
+    @staticmethod
+    def least(white=None):
+        """Наименьший шанс, с которым найденный предмет — «ПОПРОБОВАТЬ» (fair): DEAR_FLOOR, а рядом с белой базой места шанса white — ещё и в
+        RAISED раз выше её (оба — какими их читает игрок: shown)."""
+        return max(DEAR_FLOOR, (math.ceil(RAISED * shown(white) * 100 - EPS) - 0.5) / 100)
+
+    def easier(self, h, slot, key):
+        """«Не нужно»: крафтить белую базу места выгоднее (fair, path_rung) — какую и с каким шансом: число — то, что игрок видит о ней везде
+        (white_told); не посчитано — без него. how — как её получить, когда сама она не падает."""
+        white, p = self.white_told(slot, key)
+        name, how = self.white_name(white, slot), self.forge_words(basepick.of_item(self.cat, white))
+        odds = odds_words(p) if p not in (None, _NONE) else None
+        return dict(h, kind='sell', p=None, dear=None, white=False, path=None, easy=True, how=how,
+                    why=tr('проще взять белую базу: {0}').format(i18n.join(', ', [name, odds]) if odds else name))
+
+    def white_name(self, white, slot=None):
+        """Название базы белого предмета white_word; slot — вместе с тем, чем она отличается от одноимённых, с которыми герою иначе (twin_words):
+        «Турнирный доспех, +20–25% к сопротивлению холоду»."""
+        base = basepick.of_item(self.cat, white)
+        same, rest = (self.home or self)._white_names.get((slot, basepick.key(self.cat, base)), ((), ()))
+        x = self.twin_words(same, rest) if rest else None
+        return i18n.join(', ', [self.game.base_name(base), x[1]]) if x else self.game.base_name(base)
+
+    def forged(self, bases):
+        """Базы, что сами не падают, а куют из bases — падающих герою: правило верстака (catalog/extra/craft.json, bench: recipes — {база: из каких
+        трёх}, zone — с какой зоны он стоит)."""
+        bench, names = self.rule.get('bench') or {}, {b['name'] for b in bases}
+        if (bench.get('zone') or 0) > (self.ilvl or 0):
+            return []
+        got = [self.game.base(top) for top, parts in sorted((bench.get('recipes') or {}).items()) if names.issuperset(parts)]
+        return [b for b in got if b is not None and b['name'] not in names and (b.get('level') or 1) <= (self.ilvl or 0)]
+
+    def forge_words(self, base):
+        """Как получить базу, что сама не падает, а куётся: «перековать: Амулет с нефритом, Амулет с янтарём, Амулет с лазуритом». None — падает."""
+        parts = ((self.rule.get('bench') or {}).get('recipes') or {}).get((base or {}).get('name'))
+        if not parts or base.get('drop') == 'n':
+            return None
+        return tr('перековать: {0}').format(i18n.join(', ', [self.game.name(x) for x in parts]))
+
+    def white_bases(self, slot, key):
+        """Белые базы, из каких вещь места key стоит крафтить заново: [(запись базы, белый предмет)], лучшие для героя первыми, не больше WHITE_TOP.
+        Слот, чью базу называет план или защита (slot_base), зовёт её саму и те, что падают под тем же названием («Турнирный доспех» — три, с огнём,
+        холодом или молнией); прочие — всё, что падает герою, и то, что из него куют (forged). Порядок — итог героя с голой базой, мерой окна,
+        а раньше — те, с которыми у него ничего не перестанет работать (halts: амулет, что держит интеллект умению), и те, что сами несут больше
+        того, что автор плана на месте ищет (Core.wished); базы, что для героя одно и
+        то же, — раз, при равных первой та, что надета. Чего герою не надеть или с чем умениям не хватит духа, не зовут, пока есть другая. Героя не посчитать — база по плану или защите, у прочих надетая, если падает. Раз на состояние (_BEST)."""
+        home = self.home or self
+        k = (slot, key, home.gone)
+        got = home._white_lists.get(k)
+        if got is None:
+            sign = (home.memo_sig(),) + k + ('order',)
+            got = _BEST.get(sign)
+            if got is None:
+                got = home._white_order(slot, key)
+                keep_best(sign, got)
+            home._white_lists[k] = got
+            home._white_names.update(got[1])
+        return got[0]
+
+    def _white_order(self, slot, key):
+        """Порядок белых баз места (white_bases): (базы, {(слот, база): одноимённые с нею — _white_names})."""
+        sb, worn = self.slot_base(slot), (self.worn.get(key) or {}).get('item')
+        if not sb or not sb.get('base'):
+            return [], {}
+        mine = basepick.of_item(self.cat, worn) if worn is not None else None
+        one = lambda base: [(b, w) for b in [base] for w in [self.find_white(b, worn)] if w is not None]        # noqa: E731
+        named, falls, rows = bool(sb['fact'] or sb['named']), self.sought(sb), []
+        forged = [] if named else self.forged(falls)
+        if named and len(falls) == 1:
+            return one(sb['base']), {}
+        for n, base in enumerate(falls + forged if worn is not None and self.weighs() else ()):
+            if self.pause is not None:
+                self.pause()
+            white = self.find_white(base, worn)
+            if white is None:
+                continue
+            d = self.for_white(slot, key, white)
+            res = d.core.cmp(slot, key, white, worn, seen=d.gauge) if d.gauge else None
+            whole = (res or {}).get('whole')
+            if whole is None:
+                rows = []               # итога героя с такими вещами нет — порядка тоже
+                break
+            # что решает раньше итога (порог плана, скорость), то решает и здесь; а с чем у героя перестанет работать умение или надетое, —
+            # после тех, с чем работает всё: вещь из такой базы он может и не надеть
+            late = whole['own'] and res['verdict'] == 'worse'
+            stops = bool((self.halts(slot, key, white) or {}).get('stops'))
+            wish = -round(self.core.wished(slot, white, worn), 2)       # «Ищем» места: базу, что сама несёт искомое, — раньше
+            rows.append(((late, stops, wish, -round(whole['raw'][2], 9), n >= len(falls), base is not mine, n), base, white, d))
+        if not rows:
+            base = mine if not named and mine is not None and (self.searchable([mine]) or mine in forged) else sb['base']
+            return one(base if named else self.core._wished_base(slot, base, sb)), {}
+        rows.sort(key=lambda r: r[0])
+
+        def alike(base, white, d):
+            # одна мера, страница весов, свойства базы, итоги героя и статы этапа — один и шанс (так же группирует базы «Поиск»: _find)
+            return ((d.gauge or {}).get('sig'), id(craftplan.page_of(self.cat, base) or sb['page']), base.get('class'),
+                    tuple(sorted((k, round(x, 6) if isinstance(x, float) else x) for k, x in self.core.tot(key, white).items())),
+                    tuple(sorted((base.get('props') or {}).items())),
+                    tuple(sorted((k, x) for k, x in ((self.passport(white) or {}).get('stats') or {}).items() if k in self.core.want and x)))
+        out, names, seen = [], {}, set()
+        for _k, base, white, d in rows:
+            sign = alike(base, white, d)
+            if sign in seen or not self.wears(key, base, white) or self.starves(key, white) or self.silences(slot, key, white):
+                continue
+            seen.add(sign)
+            out.append((base, white))
+            twins = [(b, alike(b, w, x)) for _k, b, w, x in rows if b['name'] == base['name']]
+            if len(twins) > 1:
+                names[(slot, basepick.key(self.cat, base))] = [b for b, s in twins if s == sign], [b for b, s in twins if s != sign]
+            if len(out) == WHITE_TOP:
+                break
+        return out or [rows[0][1:3]], names
+
+    def wears(self, key, base, white):
+        """Наденет ли герой голую базу: хватит ли уровня и характеристик — тех, чьему счёту можно верить: его хватает и тому, что уже надето."""
+        req = {a: n for a, n in self.asked(key, white, base.get('req') or {}).items() if n}
+        if self.level and (req.get('level') or 0) > self.level:
+            return False
+        attrs = [a for a in heromodel.ATTRS if a in req]
+        if not attrs:
+            return True
+        now, then = self.totals()[0], self.totals((key, white))[0]
+        held = [self.asked(k, it, (self.passport(it) or {}).get('req') or {}) for k, it in self.items()]
+        return all((then.get(a) or 0) >= req[a] for a in attrs if (now.get(a) or 0) >= max([x.get(a) or 0 for x in held], default=0))
+
+    def white_base(self, slot, key):
+        """Запись белой базы, которую место key стоит крафтить (white_word), без счёта шансов: ещё не выбрана — первая из white_bases. None — базы нет."""
+        home = self.home or self
+        bases = home.white_bases(slot, key)
+        known = _BEST.get((home.memo_sig(), slot, key, home.gone))
+        return next((b for b, _w in bases if known is not None and basepick.key(self.cat, b) == known[0]), bases[0][0]) if bases else None
+
+    def white_word(self, slot, key, sure=False):
+        """Белая база, которую место key стоит крафтить заново, — ОДНА на «искать» окна, «проще взять белую базу», строку «белая база под крафт» и
+        «Нужды»: (Desk с мерой окна, предмет, её шанс синими сферами и сущностью; 1.0 — верный шаг или лучше надетого как есть). Из white_bases —
+        та, у которой шанс больше; посчитанный выбор — в _BEST. Счёт трёх баз стоит до полминуты: под нажатием (brisk), пока прогрев до них не
+        дошёл, — первая из них. Базы нет — (None, None, None). sure — нужно лишь «наверняка ли»: шанса, который ещё не считан, не считают
+        (None)."""
+        home = self.home or self
+        k = (slot, key, home.gone)
+        got = home._whites.get(k)               # (Desk, предмет, шанс, посчитаны ли все)
+        if got is None or not got[3]:
+            got = home._whites[k] = home._white_pick(slot, key, sure, got)
+        return got[:3]
+
+    def white_known(self, slot, key):
+        """Выбрана ли белая база места (white_word) счётом всех, кого судят."""
+        home = self.home or self
+        if not home.brisk:
+            return True
+        got = home._whites.get((slot, key, home.gone))
+        return bool(got and got[3]) or (home.memo_sig(), slot, key, home.gone) in _BEST
+
+    def _white_pick(self, slot, key, sure, was):
+        """Выбор белой базы места (white_word): (Desk, предмет, шанс, посчитаны ли все). was — что уже известно этому Desk."""
+        bases = self.white_bases(slot, key)
+        if not bases:
+            return None, None, None, True
+        k = (self.memo_sig(), slot, key, self.gone)
+        known = _BEST.get(k)
+        white = next((w for b, w in bases if known is not None and basepick.key(self.cat, b) == known[0]), None)
+        if white is not None:
+            return self.for_white(slot, key, white), white, known[1], True
+        if was is not None and (sure or self.brisk and was[2] is not None):
+            return was
+        best = None
+        for base, white in bases[:1] if self.brisk else bases:
+            d, q = self.white_odds(slot, key, white, sure)
+            if best is None or (q or 0.0) > (best[3] or 0.0) + EPS:
+                best = base, d, white, q
+            if (q or 0.0) >= 1.0 - EPS:
+                break
+        base, d, white, q = best
+        done = q is not None and (not self.brisk or len(bases) == 1 or q >= 1.0 - EPS)
+        if done:
+            keep_best(k, (basepick.key(self.cat, base), q))
+        return d, white, q, done
+
+    def white_odds(self, slot, key, white, sure=False):
+        """Шанс белой базы white места key: (Desk с мерой окна, шанс синими сферами и сущностью); 1.0 — верный шаг или лучше надетого как есть."""
+        d, worn = self.for_white(slot, key, white), (self.worn.get(key) or {}).get('item')
+        if self.starves(key, d.core.sure(slot, key, white)[0] or white):
+            return d, 0.0               # окно о такой вещи скажет «умениям не хватит»: проще она не станет
+        if d.core.versus(slot, key, white, worn) == 'better' and not d.costs(slot, key, white):
+            return d, 1.0
+        if sure and not d.keep_word(slot, key, white)['keep']:
+            return d, None
+        w = d.plain_word(slot, key, white, light=True)
+        return d, 1.0 if w['kind'] == 'keep' else (w['p'] if w['kind'] == 'try' else (w.get('cheap') or {}).get('p')) or 0.0
+
+    def white_told(self, slot, key):
+        """Белая база места и шанс, какой о ней читает игрок, — одно число у «искать», «проще взять белую базу» и «белой базы под крафт»: (предмет,
+        шанс). Синими сферами и сущностью — от DEAR_FLOOR; меньше — всем крафтом, как скажет окно о ней самой (hold_word). Шанс None — и он ниже
+        порога; _NONE — ещё не посчитан."""
+        d, white, p = self.white_word(slot, key)
+        if d is None or p >= DEAR_FLOOR - EPS:
+            return white, p
+        if not self.white_known(slot, key):
+            return white, _NONE
+        own = slot, key, craftcore.sig(white)
+        kept = d.path_due.get(own)
+        h = d.hold_word(slot, key, white, d.plain_word(slot, key, white, light=True))
+        if kept is None:
+            d.path_due.pop(own, None)       # задание о ней самой — не об этой вещи: строке его ставит seek_ask
+        if h.get('wait'):
+            return white, _NONE
+        p = h['p'] if h['kind'] == 'try' else None
+        return white, p if p is not None and p >= DEAR_FLOOR - EPS else None
+
+    def halts(self, slot, key, new):
+        """Чего не хватит герою, чтобы надеть new на место key, — та же проверка, что у строки окна (server: _wearing): {level, lacks, stops}
+        (wearcheck.describe) или None — всего хватает. Проверить нечем (fits) — хватит ли умениям духа. Самоцветов проверка не касается, как и
+        в окне."""
+        if slot in self.slot_places:
+            return None
+        if self.fits is None:
+            return {'level': None, 'lacks': [], 'stops': [tr('умениям не хватит духа')]} if self.starves(key, new) else None
+        return self.fits(slot, key, new, self.gone)
+
+    @property
+    def spares(self):
+        """Меряет ли этот Desk вещь, которой у героя ещё нет (находку, белую базу): нехватку атрибута при ней закроет руна (cover)."""
+        return bool(self.gauge) and not self.gauge.get('own')
+
+    def cover(self, slot, key, new, lacking, rough=False):
+        """Руны атрибутов, с которыми герой наденет new на место key: ему не хватает только числа атрибутов (lacking — wearcheck.describe), а
+        руна в гнезде брони его даёт. Гнездо — где потеря выживаемости меньше. {runes: [{rune, key, over}], cost — сколько процентов
+        выживаемости это стоит (не больше нуля; остальные руны стоят как лучше — rested), laid — {место: вещь с этой руной}}; None — не хватает
+        другого, таких рун герою не падает или их нужно больше COVERS. rough — судят удачный исход крафта: их тысячи, и место руны у них одно, а цена — одна на близкие сопротивления. Слова автора 31.12.2026: «крафт блокируется,
+        хотя это как с рунами параллельные процессы… на шапке буду вставлять руну на интеллект»."""
+        short = (lacking or {}).get('short') or {}
+        if not short or lacking.get('level') or slot in self.slot_places or self.hero is None or self.firm() is None:
+            return None
+        # копии Desk на другой уровень героя или зоны (for_level, for_zone) делят эту память, а руны им падают другие
+        lack = (slot, key, self.gone, self.level, self.ilvl, tuple(sorted(short.items())))
+        if not rough:
+            sign = lack + (craftcore.sig(new),)
+            if sign not in self._covers:
+                self._covers[sign] = None if self.starves(key, new) else self._covered(key, new, short)
+            return self._covers[sign]
+        if lack not in self._covers:
+            self._covers[lack] = self._covered(key, new, short)
+        home, tot = self._covers[lack], self.totals((key, new))[0]
+        # место руны — то же, а цена её зависит от сопротивлений: сколько рун ещё нужно им
+        sign = lack + tuple(int((tot.get(s) or 0) // RUNG) for s in runeset.ELEMENTS)
+        if home and sign not in self._covers:
+            world = dict({k: None for k in self.gone if k != key}, **{key: new})
+            first, then = self.rested(world), self.rested(dict(world, **home['laid']))
+            self._covers[sign] = dict(home, cost=min(0, herostats.total_line(first, then)['rel']) if None not in (first, then) else home['cost'])
+        return self._covers[sign] if home else None
+
+    def _covered(self, key, new, short):
+        """Счёт cover: руна за руной, каждая — в гнездо, где потеря меньше."""
+        world = dict({k: None for k in self.gone if k != key}, **({key: new} if key else {}))
+        first, runes, laid = self.rested(world), [], {}
+        for a, n in sorted(short.items()):
+            while n > 0:
+                have, tries = self.totals(world)[0].get(a) or 0, []
+                for k, it in [x for x in self.items(world) if x[0] != key] if first is not None and len(runes) < COVERS else ():
+                    told = [(v, name) for name, v, lv in self._runes(a, it.get('cls_id'), it.get('tags')) if self.level is None or lv <= self.level]
+                    body = self._rune_body(max(told)[1], it) if told and runeset.takes(self.cat, it) else None
+                    if body is None:
+                        continue
+                    # менять — обычные руны: у остального в гнёздах другой смысл (runeset); пустое гнездо — раньше всех
+                    kinds = {runeset._kind(self.cat, it, p): p for p in self._rune_parts(it)}
+                    holes = [None] if any(x == k for x, _it, _n in self._sockets(world)) else [p for kind, p in kinds.items() if kind]
+                    for part in holes:
+                        put = rune_swap(self.cat, it, part, body)
+                        then = dict(world, **{k: put}) if put is not None else None
+                        up = (self.totals(then)[0].get(a) or 0) - have if then else 0
+                        left = self.rested(then) if up > 0 else None
+                        if left is not None:
+                            tries.append((left, up, then, {'rune': max(told)[1], 'key': k, 'over': part and part.get('name'), 'part': part, 'stat': a}))
+                if not tries:
+                    return None
+                _left, up, world, rune = max(tries, key=lambda x: x[0])
+                n -= up
+                runes.append(rune)
+                laid[rune['key']] = world[rune['key']]
+        if not runes:
+            return None
+        return {'runes': runes, 'cost': min(0, herostats.total_line(first, _left)['rel']), 'laid': laid}
+
+    def rested(self, world):
+        """Выживаемость героя (логарифмом) в надетом world, когда обычные руны стоят как лучше (rune_side), — какой её меряет окно F2."""
+        side = self.rune_side(world)
+        at = side.fit()[1] if side is not None else None
+        return self.firm().worth(at) if at is not None else self.alive(world)
+
+    def toll(self, slot, key, new):
+        """Сколько процентов выживаемости герой отдаст за руну атрибута, которого при предмете new не хватит (cover); 0 — хватает всего."""
+        lost, toll = self._cost(slot, key, new)
+        return 0 if lost else toll
+
+    def cover_words(self, runes):
+        """Чем закрыть нехватку атрибута (runes у cover) — строкой: «закроет: Большая руна решительности → Сапоги вместо «Большая руна железа»»."""
+        slots = {s['id']: s.get('name') or s['id'] for s in self.plan.get('slots') or ()}
+        names = {key: slots.get(slot) or slot for slot, key in self.keys.items()}
+        rows = []
+        for r in runes:
+            rune, place = self.game.name(r['rune']), names.get(r['key']) or r['key']
+            rows.append(tr('{0} → {1} вместо «{2}»').format(rune, place, self.game.name(r['over'])) if r['over'] else i18n.join(' → ', [rune, place]))
+        return tr('закроет: {0}').format(i18n.join(', ', rows))
+
+    def costs(self, slot, key, new):
+        """Перестанет ли с new на месте key работать надетое или умение: не хватит атрибута или духа. Уровня самого предмета это не касается — до
+        него герой дорастёт."""
+        return self._cost(slot, key, new)[0]
+
+    def _cost(self, slot, key, new):
+        """(перестанет ли — costs, сколько процентов выживаемости стоит руна — toll) — раз на предмет: удачные исходы пути повторяются."""
+        if self.fits is None or slot in self.slot_places:
+            return False, 0
+        k = slot, key, self.gone, self.spares, self.level, self.ilvl, craftcore.sig(new)
+        got = self._costs.get(k)
+        if got is None:
+            lack = self.fits(slot, key, new, self.gone, True)
+            # атрибут, которого не хватит при находке, даст руна: крафт этого не ждёт. У надетого шаг ничего не ломает и без неё
+            fix = self.cover(slot, key, new, lack, True) if lack and self.spares else None
+            got = self._costs[k] = (bool(lack) and not fix or self.starves(key, new)), (-fix['cost'] if fix and fix['cost'] else 0)
+        return got
+
+    def silences(self, slot, key, new):
+        """Выключит ли new на месте key умение, которым герой пользуется («Не может использовать атаки снарядами» у «Церемониальной
+        алебарды»): под крафт такую базу не берут — готовой вещи окно скажет «НЕ НУЖНО» (wearcheck.describe: off)."""
+        return bool(hands.bans_on(self.cat, [new])) and self.fits is not None and slot not in self.slot_places and bool(
+            (self.fits(slot, key, new, self.gone, True) or {}).get('off'))
+
+    def starves(self, key, new):
+        """Не хватит ли умениям, что в ходу, духа, когда на месте key встанет new: станет и меньше нужного, и меньше нынешнего (limits.py: reserve; о том
+        же окно предупреждает — herostats.shortfall)."""
+        now, then = self.totals()[0], self.totals((key, new))[0]
+        return any((then.get(s) or 0) < min(need, now.get(s) or 0) for s, need in self.reserve().items())
+
+    @staticmethod
+    def enough(p):
+        """Наибольший шанс белой базы, рядом с которым предмету хватает его шанса p, — least наоборот; порог счёта пути (over)."""
+        return (math.floor(math.floor(p * 100 + 0.5 + EPS) / RAISED + EPS) + 0.5) / 100 - 2 * EPS
+
+    def white_ask(self, slot, key):
+        """Вопрос пути (craftpath: known, low, early, chance) о пустой белой базе места: (ядро, слот, место, база, планка). None — базы нет, путь
+        ей не нужен или его счёт упал."""
+        d, white, q = self.white_word(slot, key)
+        worn = d.path_gate(slot, key, white) if d is not None and q < 1.0 - EPS else None
+        if worn is None or d.fail_of(slot, key, craftcore.sig(white)) in self.path_failed:
+            return None
+        return d.core, slot, key, white, worn
+
+    def white_path(self, slot, key, item, p):
+        """Проще ли то же сделать всем крафтом из пустой белой базы места (path_rung): p — шанс пути синего или жёлтого item; None — числа ещё
+        нет, но порог оно прошло. -> None — не проще; число — шанс базы (0.0 — числа нет, а больше он наверняка); _NONE — ещё не ясно: при p
+        задание о базе — в path_due, под подписью item. Весь шанс белой базы стоит до полминуты счёта, поэтому вопрос один — больше ли он
+        того, рядом с которым вещи её шанса ещё хватает (enough): счёт кончается, как только это ясно. Заранее на него отвечает прогрев."""
+        import craftpath
+        d, white, q = self.white_word(slot, key)
+        mine = (p or DEAR_FLOOR) + EPS
+        ask = self.white_ask(slot, key) if d is not None and self.least(q) <= mine else None
+        if ask is not None:
+            way, over = craftpath.known(*ask), self.enough(p or DEAR_FLOOR)
+            if way is not None:
+                q = max(q, way.get('p') or 0.0)
+            elif craftpath.early(*ask, over) is not None:
+                return _NONE if p is None else 0.0
+            elif not craftpath.low(*ask, over):
+                if p is not None:
+                    self.path_due[(slot, (key, 'white'), craftcore.sig(item))] = {
+                        'slot': slot, 'key': key, 'item': white, 'bar': ask[-1], 'fail': d.fail_of(slot, key, craftcore.sig(white)),
+                        'gauge': d.gauge, 'seat': d.seat, 'over': over}
+                return _NONE
+        return None if d is None or self.least(q) <= mine else _NONE if p is None else q
+
+    def fail_of(self, slot, key, sig):
+        """Ключ задания счёта пути. У копии (for_row, for_found) первой — подпись самого Desk: по ней сервер знает, живо ли задание."""
+        base, more = self.memo_sig(), ()
+        while isinstance(base, tuple):
+            base, more = base[0], (base[1],) + more
+        return base, slot, key, (sig,) + more if more else sig
+
+    def rise(self, how, slot, certain=False):
+        """Чем предмет может стать лучше — вторая половина причины «ПОПРОБОВАТЬ» — и на сколько, когда удачу меряет итог героя: шанс — о
+        прибавке от herostats.WON процентов (Core.won). certain — исход шага известен точно, и окно пишет «100%» (try_words): «станет».
+        Автор плана сказал, что ищут на месте (Core.wish_of), — без числа: удача там и искомое, а сколько оно прибавит по расчёту, не важно."""
+        said = self._rise(how, slot, certain)
+        return (tr('{0} на {1} и больше').format(said, '%d%%' % round(herostats.WON * self.core._share(slot)))
+                if self.counted and not self.core.wish_of(slot) else said)
+
+    def _rise(self, how, slot, certain):
+        """Средство словами (rise). У самоцвета сущностей нет, а кость — «Сохранившийся череп» (Preserved Cranium)."""
+        if certain:
+            return tr('этими шагами станет лучше')
+        jewel = slot in self.slot_places
+        if how == 'cheap':
+            return tr('синими сферами может стать лучше') if jewel else tr('синими сферами и сущностью может стать лучше')
+        if how == 'path':
+            return tr('полным крафтом может стать лучше')
+        if how == 'reveal':
+            return tr('после раскрытия может стать лучше')
+        regal, ess, bone = how
+        if regal:
+            return (tr('Сферой царей и Сферой возвышения может стать лучше') if not bone else tr('Сферой царей и черепом может стать лучше') if jewel
+                    else tr('Сферой царей и костью может стать лучше'))
+        if ess:
+            return tr('сущностью и костью может стать лучше') if bone else tr('сущностью и Сферой возвышения может стать лучше')
+        return (tr('Сферой возвышения может стать лучше') if not bone else tr('черепом может стать лучше') if jewel
+                else tr('костью может стать лучше'))
+
+    def rise_sure(self, slot, key, item=None):
+        """Что даст верный шаг — вторая половина причины «УЛУЧШИТЬ»: сущность (item — и насколько лучше надетого после его шага, когда
+        это посчитано итогом героя), у самоцвета — жидкая эмоция (тоже с числом; не посчитано — в какое гнездо)."""
+        st = self.with_sure(slot, key, item) if item is not None and self.counted else None
+        if (st or {}).get('whole'):
+            return (tr('с сущностью — {0}') if slot not in self.slot_places else tr('с эмоцией — {0}')).format(self.why_of(key, st))
+        if slot not in self.slot_places:
+            return tr('с сущностью — лучше')
+        n = self.place_n(slot, key)
+        if n is None:
+            return tr('с эмоцией — лучше')
+        return (tr('с эмоцией — лучше, чем в гнезде %d') if (self.worn.get(key) or {}).get('item') else tr('с эмоцией — в пустое гнездо %d')) % n
 
     def place_n(self, slot, key):
         """Номер гнезда самоцвета (на весь план) или None — у слота одно место."""
@@ -4671,73 +6305,12 @@ class Desk:
             return None
         return next((sp['n'] for sp in (self.at.get('jewels') or {}).get('spots') or () if sp['key'] == key), None)
 
-    def emotion_inserts(self, slot, key, item):
-        """Скажет ли окно «ВСТАВИТЬ» самоцвету после его верной эмоции (поправка 3 ведущей): хоть один исход (строка эмоции
-        нижним броском, Core.sure_emotion) лучше хоть одного вставленного как есть, или гнездо пусто. Нет верной эмоции — нет."""
-        outs = (self.core.sure_emotion(slot, key, item) or {}).get('outs') or () if item is not None else ()
-        for k in self.slot_places.get(slot) or ():
-            w = (self.worn.get(k) or {}).get('item')
-            if outs and (w is None or any(self.core.versus(slot, k, o, w) == 'better' for o in outs)):
-                return True
-        return False
-
     def seated(self, key, item):
         """Самоцвет item, каким он был бы в гнезде key: утерянному узлы вокруг каждого гнезда дают своё (jewelradius.seated).
-        Нужен там, где сравнивают вставленные в разные гнёзда: шагов крафта у утерянных самоцветов нет (страниц весов их баз нет)."""
-        return item if self.near is None else jewelradius.seated(self.cat, item, self.near.get(jewels.node_of(key)))
-
-    def jewel_why(self, slot, key, why, item=None):
-        """Причина у самоцвета (кусок 3, фаза Б) — словами гнезда, продолжая формы окна куска 2: гнездо пусто — «нет
-        ничего из списка» (мерка пустого места), в гнезде самоцвет — «не лучше вставленного», а у самого слабого из
-        нескольких, когда копия сейчас не лучше ни одного из них, — «ни одного из вставленных»; верный шаг жёлтого самоцвета — жидкая эмоция
-        (сущностей у самоцветов нет), очернение — «Сохранившийся череп» (Preserved Cranium). Причины вещей, каких у
-        самоцвета не бывает (сущность), не меняются."""
-        if not why or slot not in self.slot_places:
-            return why
-        empty = not (self.worn.get(key) or {}).get('item')
-        n = self.place_n(slot, key)
-        filled = [k for k in self.slot_places[slot] if (self.worn.get(k) or {}).get('item')]
-        # «ни одного из вставленных» — копия сейчас не лучше ни одного вставленного, каждый — в своём гнезде (окно выбирает гнездо
-        # своей мерой)
-        weakest = (not empty and len(filled) > 1 and item is not None and
-                   all(self.core.versus(slot, k, self.seated(k, item), self.worn[k]['item']) != 'better' for k in filled))
-        now = (tr('сейчас нет ничего из списка') if empty else
-               tr('сейчас не лучше ни одного из вставленных') if weakest else tr('сейчас не лучше вставленного'))
-        keep = (tr('с эмоцией — в пустое гнездо %d') % n if empty else tr('с эмоцией — лучше, чем в гнезде %d') % n) \
-            if n is not None else tr('с эмоцией — лучше')
-        whole = (
-            (tr('сейчас не лучше надетого · с сущностью — лучше'), keep),
-            (tr('сейчас не лучше надетого · синими сферами и сущностью может стать лучше'),
-             tr('синими сферами может стать лучше')),
-            (tr('сейчас не лучше надетого · полным крафтом может стать лучше'), tr('полным крафтом может стать лучше')),
-            (tr('сейчас не лучше надетого · после раскрытия может стать лучше'), tr('после раскрытия может стать лучше')),
-            (tr('сейчас не лучше надетого · Сферой царей и костью может стать лучше'),
-             tr('Сферой царей и черепом может стать лучше')),
-            (tr('сейчас не лучше надетого · Сферой царей и Сферой возвышения может стать лучше'),
-             tr('Сферой царей и Сферой возвышения может стать лучше')),
-            (tr('сейчас не лучше надетого · костью может стать лучше'), tr('черепом может стать лучше')),
-            (tr('сейчас не лучше надетого · Сферой возвышения может стать лучше'), tr('Сферой возвышения может стать лучше')),
-        )
-        s = str(why)
-        for old, tail in whole:
-            if s == str(old):
-                return i18n.join(' · ', [now, tail])
-        if s == str(tr('по свойствам как надетое')):
-            return tr('по свойствам как вставленный')
-        if s == str(tr('не лучше надетого — ни сейчас, ни с эмоцией')):
-            if empty or self.emotion_inserts(slot, key, item):
-                # поправка 3 ведущей: после эмоции окно само скажет «ВСТАВИТЬ» (исход лучше вставленного как есть) — «ни с
-                # эмоцией» было бы неправдой; «Продать» остаётся (вставленные сами берут ту же верную эмоцию)
-                return (tr('в нём нет ничего из списка самоцветов') if empty else
-                        tr('не лучше ни одного из вставленных') if weakest else tr('не лучше вставленного'))
-            return (tr('не лучше ни одного из вставленных — ни сейчас, ни с эмоцией') if weakest else
-                    tr('не лучше вставленного — ни сейчас, ни с эмоцией'))
-        head = str(tr('не лучше надетого'))
-        if s == head or s.startswith(head + ' · '):
-            new = (tr('в нём нет ничего из списка самоцветов') if empty else
-                   tr('не лучше ни одного из вставленных') if weakest else tr('не лучше вставленного'))
-            return str(new) + s[len(head):]
-        return why
+        Нужен там, где сравнивают вставленные в разные гнёзда."""
+        node = jewels.node_of(key)
+        return item if self.near is None or node is None else jewelradius.seated(
+            self.cat, item, self.near.get(node), self.turn and self.turn(node), self.kinship)
 
     def est_item(self, item):
         """Шансы предмета — оценка: веса его страницы — допущение (craftplan.guessed)."""
@@ -4753,45 +6326,40 @@ class Desk:
         блока карточки слота): keep — верный путь (keep_word; у белого — только когда строка Сферы превращения при любом
         броске оставляет верный путь: transmute_odds = 100%, пункт 5 ответа ведущей); try — шанс больше нуля (cheap; у
         белого, что «оставить» не наверняка, — шанс Сферы превращения, шаги — его верного пути); sell — ни того, ни другого.
-        {kind, got — keep_word, why, part — вторая часть причины «Продать» (для окна с двумя слотами), p, cheap, white — у
-        try: белый, что «оставить» не наверняка, slot, key, by}. Шаг Сферой усиления синего, которому «оставить», — у
+        {kind, got — keep_word, why — вторая половина причины: чем предмет станет лучше или почему не станет (первая — hold_word), p, cheap,
+        white — у try: белый, что «оставить» не наверняка, slot, key, by}. Шаг Сферой усиления синего, которому «оставить», — у
         шагов ответа (keep_first: задание 30; раскрытие жёлтого — задание 29, К3)."""
         if self.pause is not None:
             self.pause()        # задание 34, шаг 2: слово в счёте пути уступает интерпретатор окнам (App._path_yield)
         got = self.keep_word(slot, key, item)
-        out = {'kind': 'sell', 'got': got, 'why': None, 'part': None, 'p': None, 'cheap': None, 'white': False,
-               'slot': slot, 'key': key, 'by': None}
+        out = {'kind': 'sell', 'got': got, 'why': None, 'p': None, 'cheap': None, 'white': False, 'slot': slot, 'key': key, 'by': None}
         if got['weak'] is not None:
-            out['why'] = None if light else self.sell_why(slot, item, got)
+            out['why'] = None if light else self.sell_why(slot, key, item, got)
             return out
-        thing = craftplan.copied_item(self.cat, item)
-        if got['keep']:
+        thing, page, _st = (self.core.parts(item) if got['keep'] else None) or (None, None, None)
+        # белый, с которым после верного шага перестанет работать другое: остаётся удача синих сфер
+        if got['keep'] and not (thing is not None and thing['rarity'] == 'normal' and got['after'] is not None and self.costs(slot, key, got['after'])):
             if thing is not None and thing['rarity'] == 'normal':
-                base = self.game.base_of(thing)
-                page = craftplan.page_of(self.cat, base) if base else None
-                c1 = self.transmute_odds(slot, key, item, page, thing.get('ilvl') or self.ilvl) if page else 1.0
+                c1 = self.transmute_odds(slot, key, item, page, thing.get('ilvl') or self.ilvl)
                 if c1 < DEAR_FLOOR - EPS and len(self.core.catch_pairs()) < 2:
                     # ступени, что герою рано, оставили от верного пути меньше порога редкой сферы — как у дешёвого пути
                     # (grade_odds: low): сейчас сферу не тратят
-                    part = tr('шанс синими сферами %s') % luck_words(c1)
-                    out.update(why=i18n.join(' · ', [tr('не лучше надетого'), part]), part=part)
+                    out.update(why=tr('шанс синими сферами %s') % luck_words(c1))
                     return out
                 if c1 < 1.0 - EPS:
-                    out.update(kind='try', p=c1, white=True,
-                               why=tr('сейчас не лучше надетого · синими сферами и сущностью может стать лучше'))
+                    out.update(kind='try', p=c1, white=True, why=self.rise('cheap', slot))
                     return out
             if got.get('room'):
                 # задание 26: по свойствам равны, решают свободные места — тем, что решило, как в части Б задания 24. Сущности
                 # среди верных шагов здесь нет (keep_word): у белого шаг — одна Сфера превращения
-                out.update(kind='keep', why=tr('по свойствам как надетое'),
-                           by=tr('решают свободные места: {0} → {1}').format(got['room']['was'], got['room']['now']))
+                out.update(kind='keep', by=tr('решают свободные места: {0} → {1}').format(got['room']['was'], got['room']['now']))
                 return out
-            out.update(kind='keep', why=tr('сейчас не лучше надетого · с сущностью — лучше'))
+            out.update(kind='keep', why=self.rise_sure(slot, key, None if light else item))
             return out
         cheap = self.cheap(slot, key, item, light)
         out['cheap'] = cheap
         if cheap is not None and cheap['p'] > 0 and not cheap['grade']['low']:
-            out.update(kind='try', p=cheap['p'], why=tr('сейчас не лучше надетого · синими сферами и сущностью может стать лучше'))
+            out.update(kind='try', p=cheap['p'], why=self.rise('cheap', slot))
             return out
         # задание 29: синий или жёлтый в одном редком шаге от «лучше надетого» — «Попробовать N%» шагом ядра
         dear = self.dear(slot, key, item, light)
@@ -4799,12 +6367,12 @@ class Desk:
             out.update(kind='try', p=dear['p'], dear=dear, why=dear['why'])
             return out
         if not light:
-            out['why'], out['part'] = self.cheap_why(slot, item, got, cheap)
+            out['why'] = self.cheap_why(slot, key, item, got, cheap)
         return out
 
     def path_rung(self, slot, key, item, h):
         """Ступень пути (задание 34, шаг 2; бриф, разделы 1 и 1б): найденному предмету, чьё слово без неё —
-        «ПРОДАТЬ» или «ПОПРОБОВАТЬ» синими сферами ниже DEAR_FLOOR (условие 1), когда надетому этого слота после его
+        «НЕ НУЖНО» или «ПОПРОБОВАТЬ» синими сферами ниже DEAR_FLOOR (условие 1), когда надетому этого слота после его
         верного шага некуда расти (условие 2: полезных свободных мест нет — room_of; мест не узнать — пути нет), у
         предмета нет строки без пользы на стоящей стороне (junk_sides; строка цели слабее той же у надетого путь не
         останавливает), база не слабее падающей и он не осквернён (условие 3), — шанс всего пути модулем
@@ -4812,11 +6380,14 @@ class Desk:
         его — задание в path_due и слово без ступени с отметкой wait. Раздел 1в брифа: «ПОПРОБОВАТЬ P%» при любом P
         больше нуля, у любого первого шага (ворота — в модуле); P = 0 — ступени нет. Счёт упал (path_failed) — тоже.
         К2(121): у «попробовать» синими сферами (точный шанс p) ступень встаёт, только когда шанс пути больше p (оценка по
-        400 путям бывает ниже точного p) — иначе слово синих сфер целиком (_beaten). Слово пути (h: kind try, p, path,
-        why), h с wait или None — ступени нет."""
+        400 путям бывает ниже точного p) — иначе слово синих сфер целиком (_beaten). Шанс ещё считается, но уже наверняка
+        больше этого (craftpath.early) — слово пути без числа: p None, wait; окно его показывает, прочие ждут; счёт числа упал —
+        это слово остаётся, уже без wait и без шагов на удачу. Наверняка не больше (craftpath.low) — ступени нет, числа не ждут. У найденного (counted) — правило fair: шанс пути от DEAR_FLOOR, а у синего и
+        жёлтого — в RAISED раз выше шанса белой базы места (white_path). Слово пути (h: kind try,
+        p, path, why), h с wait или None — ступени нет."""
         strong = h['kind'] == 'try' and (h.get('dear') or (h.get('p') or 0.0) >= DEAR_FLOOR - EPS)
-        if h['kind'] == 'keep' or strong or self.gone:
-            return None         # self.gone — мерка против пары (строка руки swap): путь против пары не считается
+        if h['kind'] == 'keep' or strong or self.gone or (self.seat or {}).get('moved'):
+            return None         # мерка против пары (строка руки swap) или с переездом: путь не считается
         import craftpath        # craftpath сам импортирует craftdesk: ссылка — здесь, при первом обращении
         known = getattr(craftpath, 'known', None)
         if known is None:
@@ -4828,32 +6399,53 @@ class Desk:
             worn = self._gates[(slot, key, sig)] = self.path_gate(slot, key, item)
         if worn is None:
             return None         # условия 2–3 не выполнены
-        # у меры окна (for_found) первой — подпись самого Desk: по ней сервер знает, живо ли задание
-        fail = ((self._msig[0], slot, key, (sig, self._msig[1])) if self.gauge else (self.memo_sig(), slot, key, sig))
-        if fail in self.path_failed:
-            return None         # счёт упал — слово без ступени (сервер записал строку в журнал)
-        got = known(core, slot, key, item, worn)
+        fail = self.fail_of(slot, key, sig)
+        lost = fail in self.path_failed         # счёт упал (сервер записал строку в журнал): второй раз его не спрашивают
+        got = None if lost else known(core, slot, key, item, worn)
+        tried = dict(h, kind='try', path=got, dear=None, white=False, why=self.rise('path', slot))
+        job = {'slot': slot, 'key': key, 'item': item, 'bar': worn, 'fail': fail, 'gauge': self.gauge, 'seat': self.seat}
+        # белая база места уже проще (fair): полный крафт вернёт вещи слово, только когда его шанс заметно выше и её шанса
+        least = self.least(self.white_word(slot, key)[2] if h.get('easy') else None)
+        if least > 1:
+            return None
+        over = least - 2 * EPS if self.counted else (h.get('p') or 0.0) if h['kind'] == 'try' else 0.0
+        if got is None and craftpath.low(core, slot, key, item, worn, over):
+            return None
+        if self.counted and item.get('rarity') != 'normal' and (
+                (got.get('p') or 0.0) > over if got is not None else craftpath.early(core, slot, key, item, worn, over)):
+            # шанс дошёл до порога: у белой базы места он должен быть заметно ниже
+            other = self.white_path(slot, key, item, got['p'] if got is not None else DEAR_FLOOR if lost else None)
+            if other is _NONE:
+                if got is None and not lost:        # насколько вещь вернее базы, скажет её число
+                    self.path_due[(slot, key, sig)] = dict(job, over=None)
+                return dict(h, wait=True)
+            if other is not None:
+                return self.easier(h, slot, key)
         if got is None:
-            self.path_due[(slot, key, craftcore.sig(item))] = {'slot': slot, 'key': key, 'item': item, 'bar': worn,
-                                                                 'fail': fail, 'gauge': self.gauge}
-            return dict(h, wait=True)
+            got = craftpath.early(core, slot, key, item, worn, over)
+            if lost:
+                return None if got is None else dict(tried, p=None, path=dict(got, luck=None))
+            self.path_due[(slot, key, sig)] = dict(job, over=over if got is None else None)
+            return dict(h, wait=True) if got is None else dict(tried, p=None, path=got, wait=True)
         p = got.get('p') or 0.0
-        if h['kind'] == 'try' and p <= (h.get('p') or 0.0) + EPS:
+        if h['kind'] == 'try' and p <= over + EPS:
             self._beaten[(slot, key, craftcore.sig(item))] = p
             return None         # К2(121), К4(122): путь не больше точного шанса синих сфер (и 0) — их слово целиком
-        if p <= EPS or got.get('first') is None:
-            # раздел 1в: порога на P нет — число видно, решает игрок; P = 0 — «ПРОДАТЬ». Пути без первого шага не советуют:
+        if p <= over + EPS or got.get('first') is None:
+            # P = 0, а у найденного — ниже порога: «НЕ НУЖНО». Пути без первого шага не советуют:
             # предмет, что лучше планки как есть, сюда не приходит — его окно назвало «ЛУЧШЕ»
             return None
-        return dict(h, kind='try', p=p, path=got, dear=None, white=False,
-                    why=tr('сейчас не лучше надетого · полным крафтом может стать лучше'))
+        return dict(tried, p=p)
 
     def worn_full(self, slot, key):
         """Условие 2 ступени пути: надетому после его верного шага некуда расти (room_of; мест не узнать — пути нет).
-        Надетый — планка счёта, как есть — или None."""
+        Уникальный не растёт вовсе; у того, которого зовёт план, пути нет: замену не ищут (by_plan). Надетый — планка
+        счёта, как есть — или None."""
         worn = (self.worn.get(key) or {}).get('item')
         if worn is None:
             return None
+        if worn.get('rarity') == 'unique':
+            return None if self.by_plan(slot, worn) else worn
         w2 = self.core.sure(slot, key, worn)[0] or worn
         if not self.core.parts(w2) or self.room_of(slot, key, w2)[0] > 0:
             return None
@@ -4872,42 +6464,61 @@ class Desk:
         worn = self.worn_full(slot, key)
         if worn is None:
             return None         # условие 2: надетому есть куда расти (или мест не узнать)
-        bar = core.bar(slot, key, item)
         after = core.sure(slot, key, item)[0] or item
-        if core.junk_sides(slot, key, item) or core.base_weak(slot, key, item, after, bar) is not None:
+        if self.spoilt(slot, key, item) or self.weak_base(slot, key, item, after) is not None:
             return None         # условие 3: строка без пользы на стоящей стороне, база слабее падающей
         return worn
 
+    def alike(self, slot, key, item):
+        """Почти такой ли герой с найденным предметом, как с надетым: словом окна (herostats.hero_word) — ни лучше, ни хуже."""
+        worn = (self.worn.get(key) or {}).get('item')
+        return self.counted and worn is not None and not itemcopy.short(item) and self.core.versus(
+            slot, key, self.seated(key, item) if slot in self.slot_places else item, worn) == 'same'
+
+    def spoilt(self, slot, key, item):
+        """Не стоит ли предмету полный крафт из-за строки без пользы на стоящей стороне (Core.junk_sides). Где пользу даёт итог героя (Core.priced),
+        занятое зря место он уже посчитал: такая строка запрещает крафт только вещи, что хуже надетой, — почти такой же нужен честный шанс."""
+        return bool(self.core.junk_sides(slot, key, item)) and not (self.core.priced and self.alike(slot, key, item))
+
     def craft_gate(self, slot):
-        """Задание 47: белый предмет под крафт — базы, что стоит в шапке строки «Поиска» слота (у слота с базой по плану
-        или защите — slot_base; без названной базы — лучшая по шансу, что «Поиск» выбрал), уровнем выпадения героя
+        """Задание 47: белый предмет под крафт — базы, которую место стоит крафтить (white_word: та же, что у «искать» окна), уровнем выпадения героя
         (white_of: без качества и гнёзд). Нужна строка «Поиска» с шансом или «лучше надетого сейчас не найти» (odds, nothing;
-        у «ничего не ищем», «уникальный предмет», «наверняка» — строки нет), и сам он не лучше надетого: о таком окно
-        скажет «НАДЕТЬ». Есть ли строка, решает слово окна о нём (craft_line); видно ли это до счёта — craft_ahead. Раз на
-        Desk (_craft_gates; Desk.slots считает его вместе со строками «Поиска»: под замком — только память). Модуль пути без
-        ответа из памяти (сборка до 4) — строки нет. (место, предмет, база) или None."""
+        у «ничего не ищем», у уникального предмета плана и у «наверняка» строки нет), и сам он не лучше надетого: о таком
+        окно скажет «НАДЕТЬ». Есть ли строка, решает слово окна о нём (craft_line); видно ли это до счёта — craft_ahead. Раз на
+        Desk (_craft_gates; Desk.slots считает его вместе со строками «Поиска»: под замком — только память); пока базу выбирают — первая из
+        white_bases (_craft_soon). Героя не посчитать — база шапки «Поиска»: лучшая по его шансу. Модуль пути без ответа из памяти (сборка до 4) —
+        строки нет. (место, предмет, база) или None."""
         got = self._craft_gates.get(slot, _NONE)
         if got is not _NONE:
+            return got
+        got = self._craft_soon.get(slot)
+        if got is not None and not self.chosen(slot, got[0]):
             return got
         import craftpath        # craftpath сам импортирует craftdesk: ссылка — здесь, при первом обращении
         got = None
         key = self.keys.get(slot) if getattr(craftpath, 'known', None) is not None else None
         worn = (self.worn.get(key) or {}).get('item')
-        if worn is not None and worn.get('rarity') in ('normal', 'magic', 'rare') and not self.nothing_sought(slot):
+        if worn is not None and not self.nothing_sought(slot):
             f = self.find_of(slot, self.row_of(slot)) or {}
-            base = self._find_best.get(slot)
-            if f.get('state') in ('odds', 'nothing') and base:
-                white = self.find_white(base, worn)
-                if white is not None and self.for_white(slot, key, white).core.versus(slot, key, white, worn) != 'better':
-                    got = (key, white, base)
+            base = (self.white_base(slot, key) if self.weighs() else self._find_best.get(slot)) if f.get('state') in ('odds', 'nothing') else None
+            white = self.find_white(base, worn) if base is not None else None
+            if white is not None and self.for_white(slot, key, white).core.versus(slot, key, white, worn) != 'better':
+                got = (key, white, base)
+            if base is not None and self.weighs() and not self.chosen(slot, key):
+                self._craft_soon[slot] = got
+                return got
         self._craft_gates[slot] = got
         return got
+
+    def chosen(self, slot, key):
+        """Посчитан ли уже выбор белой базы места (white_word): до него она — первая из white_bases."""
+        return (self.memo_sig(), slot, key, self.gone) in _BEST
 
     def craft_ahead(self, slot):
         """Будет ли у белой базы слота (craft_gate) строка «под крафт» — видно ли это до слова окна (его считает прогрев):
         ступень пути возможна (path_gate), или хватает шанса самой находки — у дешёвого пути удач не меньше (cheap_ok: и
-        «лучше надетого», и «оставить»), а порог дорогой сферы тот же (grade_odds: low). Не видно — строка придёт вместе со
-        словом. Раз на Desk, вместе с craft_gate."""
+        «лучше надетого», и «оставить»), а порог дорогой сферы тот же (grade_odds: low), у меры окна — у всякой (fair). Не видно — строка
+        придёт вместе со словом. Раз на Desk, вместе с craft_gate."""
         got = self._craft_ahead.get(slot)
         if got is None:
             g, got = self.craft_gate(slot), False
@@ -4915,9 +6526,9 @@ class Desk:
                 key, white, _base = g
                 p = (self.find_of(slot) or {}).get('p') or 0.0
                 drop, dear = self.grade_drops(None, white.get('ilvl') or self.ilvl)
-                floor = DEAR_FLOOR - EPS if len(drop) == 1 and drop[0][0] == dear else 0.0
-                got = p > 0 and p >= floor or (self.worn_full(slot, key) is not None
-                                               and self.for_white(slot, key, white).path_gate(slot, key, white) is not None)
+                d = self.for_white(slot, key, white)
+                floor = DEAR_FLOOR - EPS if d.counted or len(drop) == 1 and drop[0][0] == dear else 0.0
+                got = p > 0 and p >= floor or self.worn_full(slot, key) is not None and d.path_gate(slot, key, white) is not None
             self._craft_ahead[slot] = got
         return got
 
@@ -4929,7 +6540,7 @@ class Desk:
         g = self.craft_gate(slot)
         if g is None or not (stood or self.craft_ahead(slot)):
             return None
-        return self.with_later(slot, {'base': self.craft_name(slot, g[2]), 'icon': self.base_icon(g[2]), 'pending': True})
+        return self.with_later(slot, dict(self.craft_head(slot, g[2]), pending=True))
 
     def take_search(self, other):
         """«Поиск» и белые базы под крафт, что другой Desk того же состояния (memo_sig одна) уже посчитал: прогрев берёт их
@@ -4941,19 +6552,29 @@ class Desk:
 
     def craft_name(self, slot, base):
         """Название базы строки «под крафт». Чем она отличается от одноимённых, говорит шапка «Поиска»; шапка о другом («лучше
-        надетого сейчас не найти») — говорит само название."""
+        надетого сейчас не найти», другая база) — говорит само название."""
         f = self.find_of(slot) or {}
+        if self._find_best.get(slot) is not base:
+            return self.white_name(self.white_of(base), slot)
         name = self.game.base_name(base)
         return i18n.join(', ', [name, f['own']]) if f.get('own') and f.get('state') == 'nothing' else name
 
+    def craft_head(self, slot, base):
+        """Что в строке «под крафт» есть и до числа: {base, icon, how — как получить базу, что сама не падает (forge_words)}."""
+        how = self.forge_words(base)
+        return dict({'base': self.craft_name(slot, base), 'icon': self.base_icon(base)}, **({'how': how} if how else {}))
+
     def craft_line(self, slot):
-        """Задание 47: строка «под крафт» слота — то, что окно скажет о найденной белой базе шапки «Поиска» (craft_gate; его
-        слово — hold_word его же мерой: for_white). «ПОПРОБОВАТЬ N%» — {base, icon, odds, p, first, firstIcons}: его число
-        и первое средство (hold_step); «ОСТАВИТЬ» — «наверняка» (p 1.0); {base, icon, pending: True} — ответа модуля пути
-        ещё нет (задание — в path_due: его считает прогрев). Окну нечего советовать («ПРОДАТЬ») или вещь станет полезной
+        """Задание 47: строка «под крафт» слота — то, что окно скажет о белой базе, которую место стоит крафтить (craft_gate; его
+        слово — hold_word его же мерой: for_white). «ПОПРОБОВАТЬ N%» — {base, icon, how, odds, p, first, firstIcons}: его число
+        и первое средство (hold_step); «УЛУЧШИТЬ» — «наверняка» (p 1.0); {base, icon, pending: True} — ответа модуля пути
+        ещё нет (задание — в path_due: его считает прогрев). Окну нечего советовать («НЕ НУЖНО») или вещь станет полезной
         только с другого уровня героя (ripe) — None, строки нет. Слово без пути — раз на Desk (_craft_words). Задание 48: у
         готовой и у знака счёта — серая строка later (with_later), когда она есть."""
         g = self.craft_gate(slot)
+        if g is not None and self.weighs() and not self.brisk and not self.chosen(slot, g[0]):
+            self.white_word(slot, g[0])         # сначала — выбор базы: счёт её баз (прогрев)
+            g = self.craft_gate(slot)
         if g is None:
             return None
         key, white, base = g
@@ -4962,11 +6583,11 @@ class Desk:
         if h is None:
             h = self._craft_words[slot] = d.plain_word(slot, key, white)
         h = d.hold_word(slot, key, white, h)
-        line = {'base': self.craft_name(slot, base), 'icon': self.base_icon(base)}
+        line = self.craft_head(slot, base)
         if h.get('wait'):
             return self.with_later(slot, dict(line, pending=True))
-        if h['kind'] not in ('keep', 'try') or h.get('ripe'):
-            return None
+        if h['kind'] not in ('keep', 'try') or h.get('ripe') or h.get('awaits') or h['kind'] == 'try' and h['p'] is None:
+            return None         # числа не будет (счёт упал) — строки нет: в ней оно главное
         t = (d.hold_step(white, h).get('tools') or [{}])[0]
         sure = h['kind'] == 'keep'
         return self.with_later(slot, dict(line, odds=tr('наверняка') if sure else try_words(h), p=1.0 if sure else h['p'],
@@ -5025,7 +6646,7 @@ class Desk:
         без предзнаменования владыки и без раскрытия, шансом не ниже DEAR_FLOOR; из них шаг называет ядро (Core.pick).
         Шанс шага — один, верхней ступени цели (pTop: К1 ведущей), как число шага у надетого (step_row, omens): по нему и
         порог, и шанс ответа. У жёлтого с нераскрытым очернённым свойством первым — шаг раскрытия (К3 ведущей: цель без host,
-        порога нет — шаг бесплатный). «Продать» ядра шаг не отменяет, когда на стороне выбранного шага нет мусорной строки
+        порога нет — шаг бесплатный). «Не нужно» ядра шаг не отменяет, когда на стороне выбранного шага нет мусорной строки
         (задание 32, Б: Core.junk_sides, lost_apart); база слабее падающей — «продать». {p — шанс шага (pTop), step — шаг ядра (detail), item — предмет после верных шагов, sure —
         верные шаги, regal — Сфера царей вместо сущности | None, why} или None. Память — в модуле, по подписи состояния
         (memo_sig)."""
@@ -5046,8 +6667,8 @@ class Desk:
         lost = None
 
         def lost_now():
-            return core.junk_sides(slot, key, item) if core.sells(slot, key, item) else None
-        if not light and core.sells(slot, key, item):
+            return core.junk_sides(slot, key, item) if not core.priced and core.sells(slot, key, item) else None
+        if not light and not core.priced and core.sells(slot, key, item):
             # задание 32, Б: «продать» ядра (мусорная строка, синий без места без своего шага на удачу) — не приговор
             # редкому шагу, когда на стороне выбранного шага мусора нет (проверка — ниже, у шага; Core.junk_sides); база
             # слабее падающей — «продать», как прежде (base_weak ниже)
@@ -5060,7 +6681,7 @@ class Desk:
             if not regal or not self.falls(regal):
                 return None
             x = core.turn(x, 'rare')
-        if core.base_weak(slot, key, item, x, core.bar(slot, key, item)) is not None:
+        if self.weak_base(slot, key, item, x) is not None:
             return None
         w2 = core.sure(slot, key, worn)[0] or worn
         # случайное свойство Сферы царей — до шага: ступень не по уровню герою (Core.early) отнимает у предмета и удачу шага
@@ -5076,7 +6697,7 @@ class Desk:
                 if lost and not self.lost_apart(lost, s):
                     return None
                 return {'p': s.get('pTop', s['p']), 'step': s, 'item': x, 'sure': list(sure or ()), 'regal': None,
-                        'why': tr('сейчас не лучше надетого · после раскрытия может стать лучше'), 'slot': slot, 'key': key}
+                        'why': self.rise('reveal', slot), 'slot': slot, 'key': key}
         # задание 33, В: кость с предзнаменованием владыки — только точная (certain: вариантами будут все строки владыки
         # на стороне), цель — по правилу host (Core._liege_steps); шаги с неизвестным шансом — нет
         def passed(steps):
@@ -5106,16 +6727,8 @@ class Desk:
         if lost and not self.lost_apart(lost, s):
             return None
         ess = any(q.get('act') == 'essence' for q in sure or ())
-        bone = s['act'] == 'bone'
-        why = (tr('сейчас не лучше надетого · сущностью и костью может стать лучше') if ess and bone else
-               tr('сейчас не лучше надетого · сущностью и Сферой возвышения может стать лучше') if ess else
-               tr('сейчас не лучше надетого · Сферой царей и костью может стать лучше') if regal and bone else
-               tr('сейчас не лучше надетого · Сферой царей и Сферой возвышения может стать лучше') if regal else
-               tr('сейчас не лучше надетого · костью может стать лучше') if bone else
-               tr('сейчас не лучше надетого · Сферой возвышения может стать лучше'))
         return {'p': s.get('pTop', s['p']) * kept, 'step': s, 'item': x, 'sure': [] if regal else list(sure or ()), 'regal': regal,
-                'why': why,
-                'slot': slot, 'key': key}
+                'why': self.rise((regal, ess, s['act'] == 'bone'), slot, s.get('certain')), 'slot': slot, 'key': key}
 
     def step_lines(self, s, slot, key, item, core):
         """Исходы шага на удачу строками средства (задания 29 и 30: шаг Сферы усиления у «оставить», редкий шаг у
@@ -5152,7 +6765,7 @@ class Desk:
         return self.keep_first(dear['slot'], dear['key'], item)
 
     def dear_tools(self, item, dear):
-        """Шаги «Попробовать» редким шагом (задание 29), с номерами от двух шагов: верные — как у «ОСТАВИТЬ» (сущность и что она даёт,
+        """Шаги «Попробовать» редким шагом (задание 29), с номерами от двух шагов: верные — как у «УЛУЧШИТЬ» (сущность и что она даёт,
         «наверняка»; Сфера царей — жёлтый предмет со случайным свойством), строкой под средством; шаг на удачу — средство с
         предзнаменованием стороны и его исходы (step_lines); раскрытие — место игры и его исходы. У синего с одной строкой
         первым — Сфера усиления на свободную сторону (orb_first, задание 32, А). [{tool, icons, n, lines}]"""
@@ -5198,7 +6811,8 @@ class Desk:
                  'lines': list(self.step_lines(s, h['slot'], h['key'], item, self.core))}
         k = int(round(path.get('luck') or 0.0))
         if k >= 2:
-            t['lines'].append({'text': tr('шагов на удачу в пути: около %s') % k, 'odds': None, 'mut': True})
+            # счёт ещё идёт — место строки то же, числа пока нет
+            t['lines'].append({'text': tr('шагов на удачу в пути: около %s') % (k if path.get('p') is not None else '…'), 'odds': None, 'mut': True})
         return [t]
 
     def hold_step(self, item, h):
@@ -5311,8 +6925,8 @@ class Desk:
         клеток — из шагов ответа. У «надеть» шагов ответа нет — путь ядра от самого предмета; у «продать», «нельзя» и
         дешёвого пути (синие сферы: шаги стола, не ядра) — ничего."""
         kind = found.get('kind')
-        if kind not in ('wear', 'keep', 'try') or found.get('ripe'):
-            return                      # ripe: вещь не по уровню герою — сейчас с ней ничего не делают
+        if kind not in ('wear', 'keep', 'try') or found.get('ripe') or found.get('awaits'):
+            return                      # ripe: вещь не по уровню герою, awaits: она чего-то ждёт, — сейчас с ней ничего не делают
         h = self.hold_word(slot, key, item) if kind in ('keep', 'try') and found.get('step') else None
         if h is not None and h['kind'] == 'try' and not h.get('dear') and not h.get('white'):
             return
@@ -5398,17 +7012,9 @@ class Desk:
             rows.append({'label': tr('даёт'), 'text': s['out']['text'], 'odds': s['out']['odds']})
         for ln in s['lines']:
             rows.append({'label': tr('если выпадет'), 'text': ln['text'], 'odds': ln['odds']})
-        return {'kind': 'next', 'hold': 'try', 'tag': tr('Крафт'), 'answer': i18n.join(' ', [tr('Попробовать'), try_words(h)]),
+        return {'kind': 'next', 'hold': 'try', 'tag': tr('Крафт'),
+                'answer': WORDS['next'] if sure_try(h) else i18n.join(' ', [WORDS['try']] + [w for w in (try_words(h),) if w]),
                 'why': h['why'], 'rows': rows}
-
-    @staticmethod
-    def sell_words(steps):
-        """Причина «Продать» по мерке keep_word: есть верная сущность — «ни сейчас, ни с сущностью»; нет — коротко."""
-        if any(s.get('act') == 'essence' for s in steps or ()):
-            return tr('не лучше надетого — ни сейчас, ни с сущностью')
-        if any(s.get('act') == 'emotion' for s in steps or ()):
-            return tr('не лучше надетого — ни сейчас, ни с эмоцией')        # верная эмоция бывает только у самоцвета
-        return tr('не лучше надетого')
 
     def sure_rows(self, steps, item=None):
         """Верный шаг словами «Улучшения надетого» (задание 23): строки средств по порядку (у белого — Сфера
@@ -5438,7 +7044,7 @@ class Desk:
         return tools, out
 
     def keep_rows(self, slot, key, item, got):
-        """Строки ответа «Оставить» (блок о крафте карточки слота, «Верстак») — шаги прежней грамматикой блока: «дальше» —
+        """Строки ответа «Улучшить» (блок о крафте карточки слота, «Верстак») — шаги прежней грамматикой блока: «дальше» —
         первое средство, «потом» — следующие, сущность и что она даёт (у белого), «даёт» — исход сущности (у синего); у
         синего с одной строкой первым — шаг ядра Сферой усиления, у жёлтого с нераскрытым свойством — раскрытие, у жёлтого,
         оставленного по местам, — шаг ядра на свободное место, со своими исходами (keep_first: задание 30, задание 29 К3,
@@ -5467,7 +7073,7 @@ class Desk:
                 break
         return rows
 
-    def answer(self, slot, key, item, verdict=None, unwearable=False, gone=()):
+    def answer(self, slot, key, item, verdict=None, unwearable=False, gone=(), lacking=None):
         """Ответ о крафте (окно и «На столе») — из ядра: {kind — next | hole | yes | no | keep | done | stop | short, tag,
         answer, why, step, rows}; short — предмет или надетое, с которым он равен, из простой копии: мест не видно, ответа по
         ней нет (unseen). Надетый — героем после средств «Нужд»: первым — средство «Нужд» на нём; без своего
@@ -5475,9 +7081,12 @@ class Desk:
         продать» (задание 14, А: hold keep | sell). unwearable — строка руки «нельзя» (hands: в эту руку предмет не встанет
         при том, что в другой, — щит при двуручном): надеть нельзя, вопрос тот же — оставить или продать (задание 16,
         дополнение 1); мерка — прежняя. gone — места, чьи вещи уйдут вместе с предметом (строка руки swap: вторая рука
-        при двуручном): мерка — против ПАРЫ, как шапка окна (поправка 5 ведущей). None — сказать нечего."""
+        при двуручном): мерка — против ПАРЫ, как шапка окна (поправка 5 ведущей). lacking — чего не хватает, чтобы его надеть
+        (wearcheck.describe): вид ответа и причина у сильного предмета — как у окна (word_of). None — сказать нечего."""
         if gone and not self.gone:
-            return self.for_gone(gone).answer(slot, key, item, verdict, unwearable)
+            return self.for_gone(gone).answer(slot, key, item, verdict, unwearable, lacking=lacking)
+        if item and item.get('rarity') == 'unique':
+            return self.unique_answer(slot, key, item)
         if not item or item.get('rarity') not in ('normal', 'magic', 'rare') or not self.held(slot, item):
             return None
         thing, short = craftplan.copied_item(self.cat, item), itemcopy.short(item)
@@ -5489,26 +7098,40 @@ class Desk:
         # пустое гнездо слота с несколькими местами (самоцветы, кусок 3) — мерка «пустое место», не «мерить не с чем»
         if hold and worn is None and key not in (self.slot_places.get(slot) or ()):
             # задание 23: надеть нельзя (правило рук), а в слоте ничего нет — мерить «оставить» не с чем (keep_word): ответа
-            # нет; окно сравнения говорит «НЕ НАДЕТЬ» и правило рук
+            # нет; окно сравнения говорит «НЕ НУЖНО» и правило рук
             return None
+        if worn is not None and not is_worn and not short and (hold and self.counted or verdict == 'better' and lacking):
+            res = self.beside_worn(slot, key, item, worn) or {}
+            if res.get('verdict') == 'better' and lacking or (res.get('whole') or {}).get('split'):
+                kind, why = word_of(res, self.lang, self.cat, worn, lacking)
+                if (lacking or {}).get('off'):
+                    return self.sell('no', why)
+                if kind == 'keep':
+                    return self.keep_answer(why)
+                hold = True             # ждать нечего — ответ о крафте, как у прочих
         if item.get('corrupted'):
             if hold:
-                return self.sell('stop', tr('осквернён — изменить нельзя'))
-            return {'kind': 'stop', 'tag': tr('Крафт'), 'answer': tr('Не меняется'), 'why': tr('осквернён — изменить нельзя')}
+                return self.sell('stop', i18n.join(' · ', [self.differs(slot, key, item)] * (worn is not None) + [tr('осквернён — изменить нельзя')]))
+            sock = next((x for x in self.worn_pre(key, item) if x.get('act') == 'rune'), None) if is_worn else None
+            if sock is not None:            # вставку в гнезде меняют и у осквернённого
+                self._order[key] = (herostats.signature(item), sock, None)
+                return self.pre_answer(slot, item, sock)
+            return {'kind': 'stop', 'tag': tr('Крафт'), 'answer': WORDS['done'], 'why': tr('осквернён — изменить нельзя')}
         if self.nothing_sought(slot):
             if hold:
                 return self.sell('keep', tr('на этом слоте ничего не ищем'))
-            return {'kind': 'keep', 'tag': tr('Крафт'), 'answer': tr('Не вкладывать'),
+            return {'kind': 'keep', 'tag': tr('Крафт'), 'answer': WORDS['done'],
                     'why': tr('на этом слоте ничего не ищем')}
         if short:
             return {'kind': 'short', 'tag': tr('Крафт'), 'answer': tr('Нужна подробная копия'), 'why': unseen()}
         if hold:
-            # задание 23: «Оставить / Продать» — та же мера, что у слова окна сравнения (keep_word): улучшение против
+            # задание 23: «Улучшить / Позже / Не нужно» — та же мера, что у слова окна сравнения (keep_word): улучшение против
             # улучшения; задание 24: шанс синих сфер — «Попробовать N%» (hold_word — одна функция с окном)
-            h = self.hold_word(slot, key, item)
+            h = self.hold_word(slot, key, item, lacking=lacking)
             if h['kind'] == 'keep':
-                return self.keep_answer('next', i18n.join(' · ', [h['why'], h['by']]) if h.get('by') else h['why'],
-                                        self.keep_rows(slot, key, item, h['got']) if not h.get('ripe') else [])
+                rows = self.keep_rows(slot, key, item, h['got']) if not h.get('ripe') and not h.get('awaits') else ()
+                wait = [tr('ждёт свойства')] if h['got'].get('room') and not rows else []
+                return self.keep_answer(i18n.join(' · ', wait + [h['why']] + [h['by']] * bool(h.get('by'))), rows)
             if h['kind'] == 'try':
                 return self.try_answer(item, h)
             if h['got'].get('unseen'):
@@ -5527,26 +7150,89 @@ class Desk:
         got, a, own = self._reply(slot, key, item, verdict, thing, worn, is_worn)
         if not is_worn:
             return got
-        if sock is None:
+        if (got or {}).get('replace') and self.for_worn(slot, key) is not self:
+            sock = None                 # в вещь, что ждёт замены наверняка, не вкладывают и руны (К3)
+        elif sock is None:
             # руна роста — по прежним условиям (grow_step: К2, К3, find_sure, место без средств «Нужд»): «потом» после шага
-            # ядра, первым — вместо «Готово на сейчас» / «Пока нечем»; «на замену» и «Не вкладывать» её не называют (К3)
+            # ядра, первым — вместо «Готово» / «Позже»; «на замену» и «Не вкладывать» её не называют (К3)
             sock = self.grow_step(key, item, a)
             if sock is not None and not own and a['kind'] not in ('done', 'wait'):
                 sock = None
+        if sock is None and a is not None and (thing['rarity'] == 'rare' if own else a['kind'] in ('done', 'wait')):
+            sock = self.last_step(slot, key, item)       # от шага на удачу качество не пропадёт: оно — «потом», как руна
         return self.weighed(slot, key, item, sig, None, sock, got, a if own else None)
+
+    def unique_answer(self, slot, key, item):
+        """Ответ надетому уникальному предмету, когда вещи меряет итог героя (for_worn): свойств ему не делают, а руны в нём — часть набора всего
+        героя (rune_set), как у всех. Менять нечего — белая база места, из которой вероятно выйдет вещь лучше (white_row); предмету, которого зовёт
+        план, замену не ищут (by_plan). None — сказать нечего; не надетому — тоже."""
+        worn = (self.worn.get(key) or {}).get('item')
+        if (worn is None or herostats.signature(worn) != herostats.signature(item) or not self.slot_desc(slot) or self.nothing_sought(slot)
+                or self.for_worn(slot, key) is self):
+            return None
+        sock = next(iter(self.worn_pre(key, item)), None) or self.last_step(slot, key, item)
+        if sock is not None:
+            self._order[key] = (herostats.signature(item), sock, None)
+            return self.pre_answer(slot, item, sock)
+        seek = None if self.by_plan(slot, worn) else self.white_row(slot, key)
+        return {'kind': 'done', 'tag': tr('Крафт'), 'answer': WORDS['done'], 'rows': [seek],
+                'why': i18n.join(' · ', [tr('искать: %s') % seek['text'], seek['odds']])} if seek else None
+
+    def last_step(self, slot, key, item):
+        """Верный шаг надетому, который крафту не мешает: зачарование амулета, за ним — качество."""
+        return self.anoint_step(key, item) or self.quality_step(slot, key, item)
+
+    def anoint_step(self, key, item):
+        """Зачаровать надетый амулет жидкими эмоциями (oils): узел, который план берёт с него, а не назвал — самый сильный из ещё не взятых узлов
+        его же дерева. Сферы зачарования не трогают, а осквернённой вещи его не дать, поэтому шаг стоит рядом с крафтом. Слова автора 31.12.2026:
+        «амулет не говорит, что его нужно намазать, просто готово, а это не так». None — зачарован, нечем, осквернён или в кампании."""
+        if not self.oils or (self.ilvl or 0) < craftplan.MAPS_FROM or item.get('corrupted') or not anoint.is_amulet(item):
+            return None
+        told = [(self.ask_measure('noded', key, nid) or [], name, uses) for nid, name, uses in self.oils]
+        grows = lambda lines: sum(x['rel'] for x in lines if x['id'] in (herostats.DAMAGE, herostats.SURVIVAL))      # noqa: E731
+        gain, name, uses = max(told, key=lambda x: grows(x[0]))
+        return {'act': 'anoint', 'side': None, 'sure': True, 'p': 1.0, 'uses': list(uses), 'label': name, 'node': name, 'gain': gain}
+
+    def gain_after(self, key, s):
+        """Что станет с героем после верного шага s надетого места key: строками after_step; у шага без нового предмета (anoint_step) они свои."""
+        return s['gain'] if 'gain' in s else self.after_step(key, s.get('after'))
+
+    def quality_step(self, slot, key, item):
+        """Качество надетому, которое судит итог героя (for_worn), — до полных 20% (invest.with_quality): верный шаг, последним — когда больше делать
+        нечего (слова автора 31.12.2026: «качество… нужно предлагать последним»). На картах — и ради малого числа: детали доспеха падают сами, а вещь
+        носят долго; прежде — когда с ним герой сильнее хоть на
+        процент. None — не сильнее, качество полное, вещь осквернена или в кампании: там о нём судит мера ответа F2 о ресурсе (weighed)."""
+        import invest           # invest сам импортирует craftdesk: ссылка — здесь, при первом обращении
+        d = self.for_worn(slot, key)
+        if d is self or item.get('corrupted') or self.ask_measure('best', key) is not None:
+            return None
+        arm = bool(((self.passport(item) or {}).get(weapondmg.KEY) or {}).get('dmg'))
+        tool = next((x for x, what in invest.QUALITY.items() if what == ('weapon' if arm else 'armour') and self.falls(x)), None)
+        new = invest.with_quality(self.cat, item) if tool else None
+        g = d.core.gain(slot, key, new, item) if new is not None else None
+        maps = (self.ilvl or 0) >= craftplan.MAPS_FROM
+        if not g or g['cls'] != 1 and not maps:
+            return None
+        was, then, caps = d.core.tot(key, item), d.core.tot(key, new), self.totals()[1]
+        rows = [(sid, seen_in(was, sid), seen_in(then, sid)) for sid in (d.core.by_slot(slot, g['stats']) if g['cls'] == 1 else runeset.OWN) if caps.get(sid) is None]
+        if g['cls'] != 1 and not any(_num(b) > _num(a) for _s, a, b in rows):
+            return None
+        told = [i18n.beside(self.say(sid, True), '%s → %s' % (_num(a), _num(b))) for sid, a, b in rows if _num(b) > _num(a)][:2]
+        return {'act': 'quality', 'side': None, 'sure': True, 'p': 1.0, 'uses': [tool], 'after': new, 'label': i18n.join(' · ', told) or tr('заметно усилит'),
+                'note': tr('качество %d → %d%%') % (((self.passport(item) or {}).get('props') or {}).get('quality') or 0, invest.MAX_QUALITY)}
 
     def weighed(self, slot, key, item, sig, first, sock, got, a):
         """Ответ надетому, который держит порог ответа F2 о ресурсе (invest.Measure). first — шаг не ядра первым, без него got —
         ответ _reply (a — ответ ядра, когда в got его шаг, иначе None); sock — шаг с гнездом. Шаг, что своего не стоит, уступает
         гнезду, а оно — лучшему из того, что падает сейчас; не стоит ничего — называют самое сильное и почему его мало (small), а
-        вещи, которую любая новая база лучше, — «на замену». «Готово» и «Пока нечем» — тоже только когда вложить нечего. Рядом с
+        вещи, которую любая новая база лучше, — «на замену». «Готово» и «Позже» — тоже только когда вложить нечего. Рядом с
         годным шагом малое гнездо не называют."""
         say, own = (got or {}).get('kind'), a is not None
         row = self.step_row(first) if first is not None else got['step'] if own else None
         # белая вещь: одной Сферой превращения не кончают — судят её вместе с сущностью, которую ядро зовёт «потом»
         then = (a['step'].get('then') or {}).get('tool') if own and a['step'].get('act') == 'transmute' else None
         small = self.ask_measure('small', key, *row['uses'], then=then and then[0]) if row else None
-        weak = self.ask_measure('small', key, *self.step_row(sock)['uses']) if sock is not None else None
+        weak = self.weak_rune(key, sock) if sock is not None else None
         if row and not small:
             sock = None if weak else sock
         elif sock is not None and not weak:
@@ -5559,6 +7245,13 @@ class Desk:
             elif not row and sock is not None and say != 'keep':
                 first, small = sock, weak
             sock = None
+            seek = self.white_row(slot, key) if small and self.for_worn(slot, key) is not self else None
+            if seek:
+                # шага, что своего не стоит, не зовут, когда есть что искать: «Готово», почему мало и строка «искать»
+                self._order[key] = (sig, None, None)
+                tool = (self.step_row(first) if first is not None else got['step'])['tool']
+                return got if say in ('done', 'wait') else self.with_seek(
+                    {'kind': 'done', 'tag': tr('Крафт'), 'answer': WORDS['done'], 'why': i18n.join(' · ', [tool, small])}, seek)
             rep = self.give_way(slot, None if self.find_sure(slot) else 1.0) if small and key in self.orb_off() else None
             if rep is not None:
                 self._order[key] = (sig, None, None)
@@ -5569,6 +7262,11 @@ class Desk:
         if own and sock is not None:
             got['rows'] = list(got.get('rows') or []) + self.then_rows(item, sock)
         return dict(got, small=small) if own else got
+
+    def weak_rune(self, key, s):
+        """Почему шаг с гнездом s своего не стоит (invest.Measure.small); у нескольких рун разом (joined) — когда не стоит ни одна. None — стоит."""
+        why = [self.ask_measure('small', key, *self.step_row(x)['uses']) for x in s.get('of') or (s,)]
+        return why[0] if all(why) else None
 
     def give_way(self, slot, p):
         """«На замену» вместо шага надетого (p — replace_answer). К4: «наверняка» говорит только «Поиск» — его строкой «искать»;
@@ -5604,9 +7302,14 @@ class Desk:
     def _reply(self, slot, key, item, verdict, thing, worn, is_worn):
         """Ответ о крафте без шага не ядра (answer: средства «Нужд» и руна роста — там): (ответ или None, ответ ядра a или
         None, own — ответ и есть шаг ядра «Дальше: средство»)."""
-        if is_worn:
+        ours = is_worn and self.for_worn(slot, key) is not self       # судит итог героя: «на замену» — слово окна о белой базе (Core.answer: change)
+        if is_worn and not ours:
             self.row_of(slot)       # строка слота: её счёт решает и «на замену» вместо редкого шага (self._replace)
-        if is_worn and self.need_slots().get(slot):
+        if ours and self.find_sure(slot):
+            rep = self.replace_answer(slot, None)       # белая вещь другой базы, как есть, герою уже лучше надетого: её и искать
+            if rep is not None:
+                return rep, None, False
+        if is_worn and not ours and self.need_slots().get(slot):
             # «Нужды» отдали слот новому предмету: «на замену» — со строкой «Поиска» (задание 33, А); «Поиск» говорит
             # «ничего» — опоры нет: ответ тот, что был бы без него
             rep = self.replace_answer(slot, None)
@@ -5618,14 +7321,14 @@ class Desk:
             return None, None, False
         kind = a['kind']
         if kind == 'change':
-            return self.replace_answer(slot, 1.0), a, False
-        if is_worn and kind == 'next' and slot in self._replace:
+            return self.replace_answer(slot, 1.0, key if ours else None), a, False
+        if is_worn and not ours and kind == 'next' and slot in self._replace:
             rep = self.give_way(slot, self._replace[slot])
             if rep is not None:
                 return rep, a, False
-        seek = self.seek_row(slot) if is_worn else None
+        seek = self.white_row(slot, key) if ours and kind != 'next' else self.seek_row(slot) if is_worn and not ours else None
         if kind in ('keep', 'no'):
-            return self.with_seek({'kind': kind, 'tag': tr('Крафт'), 'answer': tr('Не вкладывать'),
+            return self.with_seek({'kind': kind, 'tag': tr('Крафт'), 'answer': WORDS['done'],
                                    'why': self.reason(slot, key, item, a)}, seek), a, False
         if verdict in ('better', 'same', 'worse') and key in self._floored:      # ответ окна решал и порог автора
             verdict = self.core.versus(slot, key, item, worn)
@@ -5634,18 +7337,21 @@ class Desk:
             if h:
                 return self.hole_answer(h, key, item), a, False
             if kind == 'wait':
-                return self.with_seek({'kind': 'wait', 'tag': tr('Крафт'), 'answer': tr('Пока нечем'),
+                return self.with_seek({'kind': 'wait', 'tag': tr('Крафт'), 'answer': WORDS['wait'],
                                        'why': self.wait_words(a)}, seek), a, False
             mine = (self.world_item(key, item), self.worn_core(key)) if is_worn else (item, self.core)
-            return self.with_seek({'kind': 'done', 'tag': tr('Крафт'), 'answer': tr('Готово на сейчас'),
+            return self.with_seek({'kind': 'done', 'tag': tr('Крафт'), 'answer': WORDS['done'],
                                    'why': self.done_words(a, slot, key, *mine)}, seek), a, False
         h = h or (None if is_worn else self.path_hole(key, a))
         s = a['step']
         row = self.step_row(s)
         # исходы по одному стату (задание 20) — тем ядром и на том предмете, что посчитали шаг
         core, used = (self.worn_core(key), self.world_item(key, item)) if is_worn else (self.core, item)
+        if ours and s['act'] in ('bone', 'exalt', 'augment') and not s.get('sure'):
+            s = dict(s, adds=True)          # свойство ложится на свободное место: и неудача надетому не вредит
         ctx = self.then_ctx(slot, key, item, s, core, used)
         nxt = ctx[0] if ctx else None
+        luck = self.worn_luck(slot, key, s, nxt) if ours else None
         if s['act'] == 'regal' and slot in self.slot_places:
             row = dict(row, aim=self.regal_aim(nxt))
         lines = self.stat_lines(s, slot, key, used, core)
@@ -5653,12 +7359,26 @@ class Desk:
                       if nxt and ctx[2] is not None else [])
         base = self.base_words(slot, key, item) if thing['rarity'] == 'normal' else (self.asset_words(a, item, slot) if s.get('base') else None)
         on_base = self.base_words(slot, key, item, row=True) if thing['rarity'] == 'normal' else base      # строка «на базе»
-        rows = self.why_rows(row, s, base=on_base, hole=h, nxt=nxt, tool=False, lines=lines, then_lines=then_lines)
+        rows = self.why_rows(row, dict(s, adds=False) if luck else s, base=on_base, hole=h, nxt=nxt, tool=False, lines=lines, then_lines=then_lines)
         why = i18n.join(' · ', [x for x in (row['aim'], row['odds'], base, self.hole_fact(h)) if x])
         # один словарь во всём режиме (поправка 4): шаг — «Дальше: средство», и у белой базы под «ЛУЧШЕ» (вид ответа —
         # прежний: цвет блока тот же)
-        return {'kind': 'yes' if kind == 'yes' else 'next', 'tag': tr('Крафт'), 'answer': tr('Дальше: %s') % row['tool'],
-                'why': why, 'step': row, 'rows': rows}, a, True
+        return dict({'kind': 'yes' if kind == 'yes' else 'next', 'tag': tr('Крафт'), 'answer': tr('Дальше: %s') % row['tool'],
+                     'why': why, 'step': row, 'rows': rows}, **({'luck': luck} if luck else {})), a, True
+
+    def worn_luck(self, slot, key, s, goal=None):
+        """Слово надетому, когда шаг — на удачу (решено 30.12.2026): «ПОПРОБОВАТЬ N%», как у находки; «УЛУЧШИТЬ» — только когда получится наверняка.
+        goal — шаг, ради которого этот (Сфера царей, превращения, снятие): шанс — его. {odds — общий шанс шага, why — чем и на сколько вещь может
+        стать лучше (rise; чего словами нет — пусто) и «хуже не станет», когда свойство ложится на свободное место (adds)}. None — шаг верный или
+        судит список слота."""
+        d = self.for_worn(slot, key)
+        aim = goal or s
+        if d is self or aim.get('sure') or aim.get('certain') or aim.get('unknown') or aim.get('p') is None:
+            return None
+        bone = aim['act'] == 'bone'
+        how = 'reveal' if aim.get('reveal') else (s['act'] == 'regal', False, bone) if aim['act'] in ('bone', 'exalt') and s['act'] in ('bone', 'exalt', 'regal') else None
+        said = d.rise(how, slot) if how is not None else None
+        return {'odds': self.luck_of(aim, aim.get('pTop', aim['p'])), 'why': i18n.join(' · ', [x for x in (said, self.harmless() if s.get('adds') else None) if x]) or None}
 
     def pre_answer(self, slot, item, s, then=None):
         """Ответ надетому шагом не ядра — средством «Нужд» на нём, руной роста (К1(38)) или лучшим по мере ответа F2 о ресурсе
@@ -5666,31 +7386,62 @@ class Desk:
         строки — why_rows, строка «Поиска» — последней. then — шаг с гнездом «потом» после строк средства, что меняет свойства
         (задание 6, правило 4): then_rows."""
         row = self.step_row(s)
-        seek = self.seek_row(slot)
-        rows = self.why_rows(row, self.pre_step(item, s), nxt=None)
+        seek = self.seek_row(slot) if self.for_worn(slot, self.keys.get(slot)) is self else None      # есть что сделать с самим — новую не зовут
+        rows, gain = self.why_rows(row, self.pre_step(item, s), nxt=None), self.gain_after(self.keys.get(slot), s)
+        if gain:            # что даст и чего стоит — строками о герое под шагом, как в сравнении: словами оно не повторяется
+            rows = [{'label': '', 'text': s['note'], 'mut': True}] if s.get('note') else []
+            row = dict(row, aim=gain_words(gain), price=None)
+        if s.get('node'):
+            rows = [{'label': tr('на амулет'), 'text': s['node']}] + (rows if gain else [])
         if then is not None:
             rows += self.then_rows(item, then)
-        return {'kind': 'next', 'tag': tr('Крафт'), 'answer': tr('Дальше: %s') % row['tool'],
-                'why': i18n.join(' · ', [x for x in (row['aim'], row['odds'], row['price'] or (tr('хуже не станет') if s['sure'] else None))
-                                         if x]), 'step': row,
-                'rows': rows + ([seek] if seek else [])}
+        luck = self.worn_luck(slot, self.keys.get(slot), s)
+        return dict({'kind': 'next', 'tag': tr('Крафт'), 'answer': tr('Дальше: %s') % row['tool'],
+                     'why': i18n.join(' · ', [x for x in (row['aim'], row['odds'], row['price'] or (self.harmless() if s['sure'] else None))
+                                              if x]), 'step': row,
+                     'rows': rows + ([seek] if seek else [])}, **({'luck': luck} if luck else {}), **({'gain': gain} if gain else {}))
 
     def then_rows(self, item, s):
-        """Задание 6, правило 6: шаг с гнездом s «потом» — строками ответа после строк шага, что первым: «потом» и средство
+        """Задание 6, правило 6: шаг с гнездом s — строками ответа после строк шага, что первым: «гнёзда» и средство. Идёт он рядом с крафтом,
+        а не после него: вставку меняют когда угодно, и после «Сферы ваал» тоже (слова автора 31.12.2026). Подпись — средство
         (means: страница пишет его строкой на ингредиент со значком — icons, тот же вид, что «потом» в «Улучшении надетого»);
         под ним — что он даёт (then_gives) и «наверняка»; строки «хуже не станет» нет, у руны на место руны — цена прежними
         словами. Новых слов нет."""
         row = self.step_row(s)
-        out = [{'label': tr('потом'), 'text': row['tool'], 'icons': row['icons'], 'means': True},
+        out = [{'label': self.beside_craft(s), 'text': row['tool'], 'icons': row['icons'], 'means': True},
                {'label': '', 'text': self.then_gives(item, s, row), 'odds': odds_words(1.0)}]
-        if row.get('price'):
+        gain = self.gain_after(self.lies_at(item), s)
+        if s.get('node'):
+            out[:1] = [{'label': tr('на амулет'), 'text': s['node']}, dict(out[0], label='')]
+        if gain:
+            more = part_words(self, gain)
+            out[-1:] = [{'label': '', 'text': gain_words(gain), 'odds': odds_words(1.0)}] + ([{'label': '', 'text': more, 'mut': True}] if more else [])
+        elif s.get('node'):
+            out.pop()
+        elif row.get('price'):
             out.append({'label': tr('цена'), 'text': row['price']})
         return out
+
+    @staticmethod
+    def beside_craft(s):
+        """Подпись шага s рядом с шагом крафта: вставка — «гнёзда» (её черёд любой), качество — «потом» (оно последним)."""
+        return tr('гнёзда') if s.get('act') == 'rune' else i18n.join(' · ', [tr('на амулет'), s['node']]) if s.get('node') else tr('потом')
+
+    def lies_at(self, item):
+        """Место надетого, где лежит предмет item; None — он не надет."""
+        sig = herostats.signature(item) if item else None
+        return next((k for k, e in self.worn.items() if (e or {}).get('item') and herostats.signature(e['item']) == sig), None)
 
     def then_gives(self, item, s, row):
         """Что даёт шаг с гнездом «потом» (задание 6, правило 6): руна роста — строкой игры самой руны на этом предмете, на
         языке страницы (rune_said: после шага со свойствами число героя будет другим — «стат N → M» здесь не годится);
         средство «Нужд» — прежними словами его исхода (aim: «сопротивление холоду +14%»)."""
+        if s.get('of'):         # несколько рун разом (joined): две одинаковые — «… ×2», а сопротивление — одним числом
+            same = {}
+            for x in s['of']:
+                same.setdefault(x['uses'][0], []).append(x)
+            return i18n.join(' · ', [s['told'][x['stat']] if more and not x.get('grow') and x['stat'] in s['told'] else
+                                     i18n.join(' ', [self.then_gives(item, x, self.step_row(x))] + ['×%d' % (len(more) + 1)] * bool(more)) for x, *more in same.values()])
         if s.get('grow'):
             uses = [x for x in s.get('uses') or () if x]
             said = self.rune_said(uses[-1], item) if uses else None
@@ -5701,9 +7452,10 @@ class Desk:
     def then_note(self, item, s):
         """Шаг с гнездом «потом» строкой «Сейчас» «Верстака» (блока окна нет): «потом · средство → что даёт · наверняка» —
         как «потом» подготовительного шага там же; у руны на место руны — и цена прежними словами."""
-        row = self.step_row(s)
-        return i18n.join(' · ', [tr('потом'), i18n.join(' → ', [row['tool'], self.then_gives(item, s, row)]), odds_words(1.0)] +
-                         ([row['price']] if row.get('price') else []))
+        row, gain = self.step_row(s), self.gain_after(self.lies_at(item), s)
+        more = part_words(self, gain) if gain else row.get('price')
+        return i18n.join(' · ', [self.beside_craft(s), i18n.join(' → ', [row['tool'], gain_words(gain) if gain else self.then_gives(item, s, row)]), odds_words(1.0)] +
+                         ([more] if more else []))
 
     def rune_said(self, name, item):
         """Строка игры руны name на предмете item, на языке страницы («50% увеличение урона от чар»): строки её записи для
@@ -5741,7 +7493,7 @@ class Desk:
         """Строка исхода шага на «На столе»: у верного — «хуже не станет», у Сферы царей — «случайное свойство займёт
         место». Что делать при неудаче, карточка не говорит. None — строки нет."""
         if s.get('sure') and s['act'] != 'regal':
-            return tr('хуже не станет')
+            return None if s.get('lost') else self.harmless()       # теряет — цену скажет строка шага (step_row)
         if s['act'] == 'regal':
             return tr('случайное свойство займёт место')
         return None
@@ -5806,15 +7558,16 @@ class Desk:
                          (self.core.answer(r['slot'], self.row_key(r), item) or {}).get('kind') in ('next', 'yes')), None)
         pick = pick or rows[0]
         hand = pick.get('hand') or {}
-        if hand.get('state') == 'swap' and hand.get('gone') and not self.gone:
-            # двуручное в основную — вещь второй руки уйдёт: карточка меряет против пары, как шапка окна (поправка 5)
+        if hand.get('gone') and not self.gone:
+            # двуручное в основную — вещь второй руки уйдёт (или сам предмет — из неё в основную): карточка меряет против
+            # пары, как шапка окна (поправка 5)
             return self.for_gone([self.keys.get(hand['gone']) or herostats.worn_key(hand['gone'])]).table_card(item, [pick], view_rows,
                                                                                                                 found, own)
         slot = pick['slot']
         key = self.row_key(pick)
         worn = (self.worn.get(key) or {}).get('item')
         is_worn = worn is not None and herostats.signature(worn) == herostats.signature(item)
-        d = self.for_found(slot, key, item, pick.get('base'), pick.get('verdict'))
+        d = self.for_found(slot, key, item, pick.get('base'))
         if d is not self:
             return d.table_card(item, [pick], view_rows, found, own)        # мера окна — и у «Верстака» найденного предмета
         name, base = gamedata.item_words(self.cat, item)
@@ -5822,7 +7575,7 @@ class Desk:
                'at': item.get('at'), 'slot': slot, 'slotName': self.place_name(slot, key), 'worn': is_worn,
                'icon': gamedata.item_icon(self.cat, item, self.icons), **({'jewel': True} if slot in self.slot_places else {})}
         no = hand.get('state') == 'no'
-        # в эту руку не встанет (правило рук): как в окне — сравнения нет, «НЕ НАДЕТЬ» и почему (поправка 4 ведущей); у
+        # в эту руку не встанет (правило рук): как в окне — сравнения нет, «НЕ НУЖНО» и почему (поправка 4 ведущей); у
         # строки swap — против пары (что уходит — gone)
         # гнездо самоцвета (слот с несколькими местами): ответ сравнения — строки окна (пустое гнездо лучше только самоцвет
         # со статом списка — server._jewel_rows), не «пустой слот — лучше»
@@ -5833,7 +7586,7 @@ class Desk:
                                hero=self.hero, limits=self.at.get('limits'), prep=self.prep,
                                **({'gone': list(self.gone)} if self.gone else {})) or {}).get('verdict'))
         out['verdict'] = verdict
-        if hand.get('state') in ('no', 'swap'):
+        if hand.get('state') in ('no', 'swap') or hand.get('line'):
             out['hand'] = {'state': hand['state'], 'why': hand.get('why'), 'line': hand.get('line')}
         core = self.worn_core(key) if is_worn else self.core
         item_c = self.world_item(key, item) if is_worn else item
@@ -5860,6 +7613,9 @@ class Desk:
             # задание 35 (договор данных, раздел 3): надетый — блок окна надетого (тот же объект, что у окна: kind, tool,
             # lines, text, textIcons); «Сейчас» у него нет — это шаг блока
             out['own'] = own
+            risk = self.risk_of(key, item, said)
+            if risk:
+                out['risk'] = risk
         if found is not None and not is_worn:
             # задание 31 (договор данных «Верстака», бриф, раздел 2в): найденный предмет — ответ окна (row.answer строки,
             # что выбрало окно, той же функцией) и данные от его шагов (found_card); шага «Сейчас» (step) у него нет
@@ -5872,8 +7628,8 @@ class Desk:
         if pre:
             s = pre[0]
             row = self.step_row(s, bare=True)
-            seek = self.seek_row(slot)
-            row.update(omens=[], worst=None if row['price'] or not s['sure'] else tr('хуже не станет'), order=self.order_note(s, thing),
+            seek = self.seek_row(slot) if self.for_worn(slot, key) is self else None
+            row.update(omens=[], worst=None if row['price'] or not s['sure'] else self.harmless(), order=self.order_note(s, thing),
                        keep=False, become=self.become(slot, key, s, thing, item) if s['act'] == 'essence' else None,
                        later=self.later_words(self.pre_step(item, s)),
                        notes=([self.then_note(item, sock)] if sock is not None else []) +
@@ -6047,12 +7803,12 @@ class Desk:
     def low_of(self, lines, sid, key=None):
         """Нижний тир у шанса (задание 12, пункт 5): наименьшее число стата sid среди строк цели lines (того же типа key —
         (семейства, свойства), если дан) — в виде свойства игры: процент без знака, число со знаком («10%», «+1»).
-        None — числа нет."""
+        У утерянного самоцвета — число его строки, а не всех узлов разом. None — числа нет."""
         best = None
         for rec, _g in lines or ():
             if key is not None and (tuple(rec.get('fams') or ()), tuple(x[0] for x in rec.get('st') or ())) != key:
                 continue
-            r = self.game.span(rec, sid)
+            r = self.game.span(craftplan.as_on_item(rec), sid)
             if r and r[0] is not None and (best is None or r[0] < best[0]):
                 best = (r[0], rec)
         if best is None:
@@ -6065,8 +7821,7 @@ class Desk:
         него."""
         if s.get('sure') or s['act'] not in ('bone', 'exalt'):
             return s
-        words = lambda p: (str(estimated(at_least(luck_words(p), s.get('atleast')), s.get('est')))     # noqa: E731
-                           if p is not None else None)
+        words = lambda p: str(estimated(luck_words(p), s.get('est'))) if p is not None else None        # noqa: E731
         out = s
         if s.get('p0') is not None and len([t for t in s['tool'] if t]) > 1 and words(s.get('pTop')) == words(s['p0']):
             out = dict(out, tool=[s['tool'][0]], p0=None)
@@ -6077,13 +7832,12 @@ class Desk:
     @staticmethod
     def luck_of(s, p):
         """Шанс шага на удачу словами (p — шанс строк цели): у кости с предзнаменованием владыки — «100%» (вариантами будут
-        все его строки) или «шанс неизвестен» (строк больше, чем вариантов, весов у них нет); иначе — процентом, не выше
-        99%, «не меньше» на стороне с владыками."""
+        все его строки) или без числа (строк больше, чем вариантов, весов у них нет); иначе — процентом, не выше 99%."""
         if s.get('unknown'):
-            return tr('шанс неизвестен')
+            return None
         if s.get('certain'):
             return tr('наверняка')          # одно слово для верного исхода во всём режиме (решение ведущей, 01.12)
-        return estimated(at_least(luck_words(p), s.get('atleast')), s.get('est'))
+        return estimated(luck_words(p), s.get('est'))
 
     @staticmethod
     def top_band(s):
@@ -6125,6 +7879,9 @@ class Desk:
             bands = [(None, b) for b in s['by']]
         out = []
         found = [(n, side, b) + self.band_groups(s, b[0], b[3] if len(b) > 3 else 0, side) for n, (side, b) in enumerate(bands)]
+        wish = self.wish_ids(slot)
+        if wish:                # что автор плана ищет на месте — первыми строками своей ступени
+            found = [(*x[:4], sorted(x[4], key=lambda g: all(k is None or wish.isdisjoint(k[1]) for k in g[2]))) for x in found]
         # поправка 2 ведущей (кусок 3): одна строка стата — одно число. Строка одного текста (имя и порог) в нескольких
         # ступенях (двойка свойств: «энергетический щит от 5%» — и в ступени урона приспешников, и в своей) — одной строкой
         # на месте верхней; шанс — расчётом ядра над её строками цели из всех ступеней (одной ступенью: шанс, что выпадет
@@ -6166,40 +7923,28 @@ class Desk:
         return self.with_lords(s, slot, key, item, core, out)
 
     def with_lords(self, s, slot, key, item, core, out):
-        """Исходы шага кости и раскрытия со строками владык, которые мера ценит (задание 28, Б; valued_lords): строка — на своём
-        месте по важности (ступень — класс и место в списке слота), при равной — после строк с известным шансом; имя — вида
-        строки (kind_label: гибрид — обоими статами, «сопротивление огню и хаосу», поправка ведущей), число — нижнее у стата,
-        что ценит мера; строки одного имени — одна, с меньшим числом; шанс — «шанс неизвестен» (весов у свойств владык нет),
-        общий шанс шага — прежний. Строка не приглушена, когда она не ниже верхней ступени шага. Первая строка — «поймать»,
-        остальные — «или»."""
-        lords = [(m, g) for m, g in self.valued_lords(s, slot, key, item, core)
-                 if not any(m is r for r, _g in s.get('aim') or ())]
-        if not lords or not out or s['act'] == 'catch':
+        """Исходы шага кости и раскрытия, а под ними одной приглушённой строкой — свойства владык, которые мера ценит (задание 28, Б;
+        valued_lords) и которые сами делают вещь заметно лучше (Core.notable — та же планка, что у удачи крафта; слово автора 30.12.2026):
+        «может выпасть и свойство владыки: огонь и хаос, молния и хаос». Шанса у них нет (весов у свойств владык нет), и рядом со строками,
+        где он есть, пустое место читалось как поломка; общий шанс шага — прежний."""
+        lords = [] if not out or s['act'] == 'catch' else [
+            (m, g) for m, g in self.valued_lords(s, slot, key, item, core)
+            if not any(m is r for r, _g in s.get('aim') or ()) and core.notable(slot, key, g['new'], item)]
+        if not lords:
             return out
-        page = core.parts(item)[1]
-        top = out[0]['band']
-        bands = {}
-        for m, g in lords:
-            bands.setdefault(core.band(g), []).append((m, g))
-        for band in sorted(bands):
-            names = {}
-            for m, g in bands[band]:
-                name = self.kind_label(slot, page, m)
-                if name is None:
-                    continue
-                low = self.low_of([(m, g)], self.worded(core.by_slot(slot, g['stats'])[0], m)) if g.get('stats') else None
-                k = str(name)
-                if k not in names:
-                    names[k] = [name, low]
-                elif low is not None and (names[k][1] is None or float(str(low).strip('+%')) < float(str(names[k][1]).strip('+%'))):
-                    names[k][1] = low
-            rows = [{'text': either_words([name], [low]), 'odds': tr('шанс неизвестен'), 'p': None, 'top': band <= top,
-                     'word': 'or', 'own': None, 'band': band, 'lord': True} for name, low in names.values()]
-            at = next((i for i, x in enumerate(out) if x['band'] > band), len(out))
-            out[at:at] = rows
-        for i, x in enumerate(out):
-            x['word'] = 'first' if i == 0 else 'or'
-        return out
+        lords.sort(key=lambda x: core.order_key(x[1]))
+        names = _once(self.lord_name(slot, core.parts(item)[1], m) for m, _g in lords)
+        return out + [{'text': tr('может выпасть и свойство владыки: %s') % i18n.join(', ', names), 'odds': None, 'p': None, 'top': False, 'word': 'bare',
+                       'own': None, 'band': out[-1]['band'], 'lord': True}] if names else out
+
+    def lord_name(self, slot, page, rec):
+        """Свойство владыки коротко, для перечисления: статы, что оно даёт, — «огонь и хаос»; ни одного из таблицы — именем вида (kind_label)."""
+        owner = self.stat_owner()
+        want = list(self.core.want_of(slot) or ()) + [x for x in self.core.want if x not in self.core.want_of(slot)]
+        names = _once(self.say(x, True) for line, _lo, _hi in rec.get('st') or () for x in want if x in owner.get(line, ()))
+        if not names:
+            return self.kind_label(slot, page, rec)
+        return names[0] if len(names) == 1 else tr('%s и %s') % (i18n.join(', ', names[:-1]), names[-1])
 
     @staticmethod
     def own_of(s, lines):
@@ -6280,8 +8025,9 @@ class Desk:
                 i = next((k for k, m in enumerate(used.get('mods') or ()) if m.get('how') == 'desecrated'), None)
                 cur = without(self.cat, used, i) if i is not None else None
             return s['then'], core, cur          # cur None — шаг тот же, строк по одному стату нет
-        nxt = (self.core.path(slot, key, item, s, 1) or [None])[0]
-        return (nxt, self.core, self.core.after_item(item, s)) if nxt is not None else None
+        core, used = (core, used) if core.priced else (self.core, item)
+        nxt = (core.path(slot, key, used, s, 1) or [None])[0]
+        return (nxt, core, core.after_item(used, s)) if nxt is not None else None
 
     def place_words(self, pl, page, slot=None):
         """Место предмета против планки словами: «дух 52% · T3 против T7 на надетом», «дух 20% против 21% на
@@ -6333,15 +8079,16 @@ class Desk:
                 return None
             return fact['kindRow'] if row else fact['kindText']     # row — строка «на базе»: подпись уже говорит «база»
         if up and (fact.get('new') or 0) < (fact.get('worn') or 0):
-            return None                 # up — только мерка в пользу базы (зачем у «Оставить»)
+            return None                 # up — только мерка в пользу базы (зачем не продавать)
         if down and (fact.get('new') or 0) >= (fact.get('worn') or 0):
-            return None                 # down — только мерка против базы (причина «Продать»)
+            return None                 # down — только мерка против базы (причина «Не нужно»)
         return i18n.join(' · ', [tr('%s голой базы %s против %s на надетом') % (self.say(fact['stat'], True), fact['new'], fact['worn'])]
                          + ([fact['words']] if fact['words'] else []))
 
     def reason(self, slot, key, item, a):
-        """Причина «Не вкладывать» / «Продать» — одна, фактом: первая потеря по важности; хуже чистой базы —
-        мерка голой базы; иначе — что мешает поднять предмет выше надетого, или «хуже надетого»."""
+        """Причина «Готово» / «Не нужно» — одна, фактом: первая потеря по важности; хуже чистой базы —
+        мерка голой базы; иначе — что мешает поднять предмет выше надетого, или «хуже надетого»; место пустое — не лучше чистой
+        базы после её верных шагов (её взять проще) либо немногим лучше пустого места."""
         p = self.core.parts(item)
         page = p[1] if p else None
         for pl in a.get('losses') or ():
@@ -6351,8 +8098,12 @@ class Desk:
         if a.get('weak') is not None:
             # база слабее чистой базы слота, что падает сейчас: мерка той базы, что решила (задание 16, правило 5)
             return self.weak_words(slot, item, a['weak'])
-        # шага, после которого ответ не «Продать», нет (поправка 1): мерка базы, если она против предмета
-        return self.base_words(slot, key, item, down=True) or tr('хуже надетого')
+        # шага, после которого ответ не «Не нужно», нет (поправка 1): мерка базы, если она против предмета
+        words = self.base_words(slot, key, item, down=True)
+        if words is None and (self.worn.get(key) or {}).get('item') is None:
+            return (tr('проще взять белую базу: {0}').format(i18n.join(', ', [self.white_name(item), tr('наверняка')]))
+                    if a.get('bar') == 'clean' else tr('прибавка мала'))
+        return words or tr('хуже надетого')
 
     def weak_words(self, slot, item, weak):
         """Причина у базы слабее чистой базы слота, что падает сейчас (weak — она после своих верных шагов): у баз разных
@@ -6385,7 +8136,7 @@ class Desk:
         return tr('база дальше от плановой: %s · по плану %s') % (name(herostats.kind_of(self.cat, tags_mine)), name(planned))
 
     def done_words(self, a, slot=None, key=None, item=None, core=None):
-        """«Готово на сейчас» — всегда с фактом (задание 8, 3.1а, п. 4; задание 11, пункт 1): все места заняты, или факт о
+        """«Готово» — всегда с фактом (задание 8, 3.1а, п. 4; задание 11, пункт 1): все места заняты, или факт о
         стороне со свободными местами — «на префиксах для героя ничего нет», и там, где лечь могут только свойства владык,
         а мера ни одно не ценит (часть Д задания 28, слова автора: «если есть что улучшать мы получаем подсказку, если
         нечего, то нечего»); ценит что-то из них, а шага к ним нет, — «на суффиксах для героя — только свойства владык»
@@ -6396,6 +8147,11 @@ class Desk:
         free = [s for s in SIDES if any(pl.get('state') == 'free' for pl in places.get(s) or ())]
         if not free:
             return tr('все места заняты')
+        if core is not None and core.priced and any(pl.get('state') == 'free' and pl.get('worthy') for s in free for pl in places[s]):
+            # место есть, а заметно лучше вещь станет слишком редко (Core._paid) или одной строкой не станет вовсе
+            low, room = a.get('low'), self.free_text({s: sum(pl.get('state') == 'free' for pl in places.get(s) or ()) for s in SIDES})[0]
+            return i18n.join(' · ', [room] + ([self.tool_of(low), tr('мало: заметно усилит с шансом %s, стоит от %s') % (
+                pct_words(low.get('p') or 0.0) or '0%', '%d%%' % round(100 * DEAR_FLOOR))] if low else [tr('прибавка мала')]))
         # сторона, где лечь могут только свойства владык, которых мера не ценит ('blind'), — те же слова, что без них
         lich = {s: (self.lich_side(slot, key, item, s, core) if item is not None else None) for s in free}
         lich = {s: None if v == 'blind' else v for s, v in lich.items()}
@@ -6444,19 +8200,20 @@ class Desk:
         return (tr('свободен %d %s') if n == 1 else tr('свободны %d %s')) % (n, word(sides[0], n)), n == 1
 
     def wait_words(self, a):
-        """«Пока нечем» (задание 10, пункт 7) — с фактом: свободные стоящие места и средство, которое начнёт падать («свободны 3
-        суффикса · позже: Сфера возвышения — с зон 12-го уровня»)."""
+        """«Позже» (задание 10, пункт 7) — чего надетое ждёт и что там свободно: «ждёт: Сфера возвышения, падает с зон 12-го уровня · свободны 2
+        суффикса»."""
         places = a.get('places') or {}
         lich = set(a.get('lichSides') or ())            # стороны, где ценится строка владыки (Core.liege_wait)
         free = {s: sum(1 for pl in places.get(s) or () if pl.get('state') == 'free' and (pl.get('worthy') or s in lich))
                 for s in SIDES}
         text = self.free_text(free)[0] if any(free.values()) else None
         x = a.get('later')
-        if x:
-            later = tr('позже: {0} — {1}').format(self.game.name(x['name']), self.drop_where(x.get('drop')))
-        else:
-            later = tr('средство сейчас не падает')
-        return i18n.join(' · ', [w for w in (text, later) if w])
+        later = self.waits_words(x['name'], x.get('drop')) if x else tr('средство сейчас не падает')
+        return i18n.join(' · ', [w for w in (later, text) if w])
+
+    def waits_words(self, name, drop):
+        """Средство, которого вещь ждёт: «ждёт: Сфера возвышения (Exalted Orb), падает с карт T1»."""
+        return tr('ждёт: {0}, падает {1}').format(self.game.name(name), self.drop_where(drop))
 
     def asset_words(self, a, item, slot=None):
         """Факт о базе, на котором стоит её шаг: что на ней уже стоит сильнее надетого (место против планки) — «дух 52%
@@ -6475,7 +8232,8 @@ class Desk:
         sid, a, b, _ = h
         icons = []
         cap = self.totals()[1].get(sid) or 75
-        fixes = self.solve({sid: cap - b}, (key, item)).get(sid) or []
+        # руны уже стоят как лучше (fitted): ещё одна вместо железа героя только ослабит
+        fixes = [f for f in self.solve({sid: cap - b}, (key, item)).get(sid) or [] if f['what'] not in ('rune', 'swap') or sid not in self.fitted(key, item)]
         if fixes:
             f = fixes[0]
             names = [f['orb'], f['tool']] if f.get('orb') else [f['tool']]     # задание 38: в добавляемое гнездо — со сферой
@@ -6539,10 +8297,19 @@ class Desk:
                                   'stats': [pl['stat']] if pl.get('stat') else [], 'n': pl.get('n') if kind == 'rare' else None})
         return out
 
+    def outdone(self, slot, key):
+        """Заменит ли надетое места key новая белая база наверняка — словом, каким окно F2 ответит о ней самой (white_word: «НАДЕТЬ» или
+        «УЛУЧШИТЬ»). None — место пустое или героя не посчитать: судит мера крафта."""
+        if (self.worn.get(key) or {}).get('item') is None:
+            return None
+        d, _white, q = self.white_word(slot, key, sure=True)
+        return (q or 0.0) >= 1.0 - EPS if d is not None and d.counted else None
+
     def new_base(self, slot, key, item, core=None):
-        """Чем новая база слота может стать лучше надетого — в мире core: {sure — чистая база после верных шагов
-        лучше надетого после его, gains — ради каких статов, page, pred — условие ловли, side, base, sb, essence}. None —
-        базы нет."""
+        """Чем новая база слота может стать лучше надетого — в мире core, а «лучше» — словом окна F2 о ней (outdone, for_white), против того,
+        что на герое сейчас: {sure — чистая база после верных шагов лучше надетого после его, gains — ради каких статов, page, pred — условие
+        ловли, side, base, sb, essence, judge — ядро, чья это мера, over — с чем сравнили, least — наименьший шанс ловли, какой окно ещё
+        советует}. None — базы нет."""
         core = core or self.core
         sb = self.slot_base(slot)
         if not sb or not sb.get('base'):
@@ -6550,25 +8317,32 @@ class Desk:
         white = core.slot_white(slot, key)
         if white is None:
             return None
-        worn_sure = core.sure(slot, key, item)[0] if item else None
-        clean, path = core.sure(slot, key, white)
-        sure = item is None or core.versus(slot, key, clean, worn_sure) == 'better'
+        told, judge = self.outdone(slot, key) if item is not None else None, core
+        if told is not None:
+            judge, item = self.for_white(slot, key, white).core, self.worn[key]['item']
+        worn_sure = judge.sure(slot, key, item)[0] if item else None
+        clean, path = judge.sure(slot, key, white)
+        sure = item is None or (judge.versus(slot, key, clean, worn_sure) == 'better' if told is None else told)
         ids, sides = set(), set()
         if not sure and item is not None:
-            ess = core.essence(slot, key, white)
+            ess = judge.essence(slot, key, white)
             for side in SIDES:
-                for rec in core.lifting(slot, key, white, side, worn_sure, ess[0] if ess else None):
+                for rec in judge.lifting(slot, key, white, side, worn_sure, ess[0] if ess else None):
                     ids.add(rec['id'])
                     sides.add(side)
         pred = (lambda m, ids=frozenset(ids): m['id'] in ids) if ids else None
         ess = next((x for x in path if x['act'] == 'essence'), None)
         gains = core.gain(slot, key, clean, worn_sure)['stats'] if sure and item is not None else []
         return {'sure': sure, 'page': sb['page'], 'pred': pred, 'side': sides.pop() if len(sides) == 1 else None,
-                'base': basepick.of_item(self.cat, white) or sb['base'], 'sb': sb, 'essence': ess, 'gains': gains}
+                'base': basepick.of_item(self.cat, white) or sb['base'], 'sb': sb, 'essence': ess, 'gains': gains,
+                'judge': judge, 'over': item, 'least': 0.0 if told is None else DEAR_FLOOR}
 
     def world_item(self, key, item):
         """Надетый предмет места key после средств «Нужд» (руна в гнездо, замена руны, сущность) — или он сам. Место,
-        которое «Нужды» отдали новому предмету, — сам надетый: новый предмет — другая вещь, не он после шагов."""
+        которое «Нужды» отдали новому предмету, — сам надетый: новый предмет — другая вещь, не он после шагов. Надетое, что судит итог
+        героя (for_worn), — каково оно сейчас."""
+        if self.for_worn(self.slot_of_key(key), key) is not self:
+            return item
         self.needs()
         if key in self._world_new:
             return item
@@ -6581,7 +8355,12 @@ class Desk:
         return (self._world or {}).get(key) or item
 
     def worn_core(self, key):
-        """Ядро ответа надетому месту key: мир после средств «Нужд» (after_core). Место, которое «Нужды» отдали новому
+        """Ядро ответа надетому месту key: оно меряет шаги итогом героя (for_worn); героя не посчитать — ядро «Нужд» (needs_core)."""
+        d = self.for_worn(self.slot_of_key(key), key)
+        return d.core if d is not self else self.needs_core(key)
+
+    def needs_core(self, key):
+        """Ядро надетого места key в мире после средств «Нужд» (after_core). Место, которое «Нужды» отдали новому
         предмету, — в том же мире, но на нём надетое: иначе ядро сочло бы надетым новый предмет и мерило бы шаги на нём."""
         self.needs()
         if key not in self._world_new:
@@ -6717,7 +8496,7 @@ class Desk:
         while all(len(t) > n + 1 for t in tokens) and len({t[n] for t in tokens}) == 1:
             n += 1
         for (_r, st), tail in ((k, x[n:]) for k, x in zip(kinds, tokens)):
-            if len(st) != 1 or (self.table.get(st[0]) or {}).get('own'):
+            if len(st) != 1 or self.own(st[0]):
                 continue
             name = str(self.game.low(self.stat_name(st[0]))).split(' ')
             if len(name) >= len(tail) and [w.lower() for w in name[len(name) - len(tail):]] == [w.lower() for w in tail]:
@@ -6743,8 +8522,9 @@ class Desk:
 
     def stat_low(self, rec, sid):
         """(число, процентное ли) стата sid в строке rec: число того свойства строки, что идёт в стат (ids, local, слои
-        модели героя — stat_owner: «N% увеличение максимума энергетического щита» — энергощит). None — числа нет."""
-        st = rec.get('st') or ()
+        модели героя — stat_owner: «N% увеличение максимума энергетического щита» — энергощит); у утерянного самоцвета — число его
+        строки, а не всех узлов разом. None — числа нет."""
+        st = craftplan.as_on_item(rec).get('st') or ()
         owner = self.stat_owner()
         j = next((i for i, x in enumerate(st) if sid in owner.get(x[0], ())), None)
         if j is None or st[j][1] is None:
@@ -6781,11 +8561,41 @@ class Desk:
         names, lows, _src = self.kind_entries(kinds, lines)
         return names, lows
 
+    def wide_name(self, rec):
+        """Имя строки игры, чьё одно число идёт сразу в несколько статов, — её своё («сопротивление всем стихиям», «сопротивление огню и холоду»:
+        line_name), а нет своего — имена этих статов вместе («силу, ловкость и интеллект»). Именем одного стата её не зовут, даже когда герою
+        полезен он один: «сопротивление огню от 9%» игрок ждёт другой строкой. None — строка одного стата или свойство из нескольких строк."""
+        st = (rec or {}).get('st') or ()
+        if len(st) != 1:
+            return None
+        cache, line = self.__dict__.setdefault('_wide_names', {}), st[0][0]
+        if line not in cache:
+            sids = [s for s, x in self.table.items() if line in (x.get('ids') or ()) and not self.own(s) and not x.get('line')]
+            got = None
+            if len(sids) > 1:
+                pages = ((self.cat.get('craft') or {}).get('pages') or {}).values()
+                got = next((n for p in pages if any(m.get('id') == rec.get('id') for m in p.get('normal') or ())
+                            for n in [self.line_name(p, rec, line, sids)] if n is not None), None)
+                if got is None:
+                    names = [self.goal_name(s) for s in sids]
+                    got = tr('%s и %s') % (i18n.join(', ', names[:-1]), names[-1])
+            cache[line] = got
+        return cache[line]
+
     def kind_entries(self, kinds, lines):
         """kind_names_lows и источник каждой записи — номера типов kinds, чьи строки её дают (задание 20: строка исхода
-        по одному стату берёт имя из текста ступени, шанс — над строками этих типов). (названия, тиры, [{номер типа}])"""
-        names = self.kind_names(kinds)
+        по одному стату берёт имя из текста ступени, шанс — над строками этих типов). Строка, что сама даёт несколько статов, — своей записью и
+        своим именем (wide_name), с кем бы рядом она ни стояла. (названия, тиры, [{номер типа}])"""
         keyed = lambda rec: (tuple(rec.get('fams') or ()), tuple(x[0] for x in rec.get('st') or ()))       # noqa: E731
+        wide = {i: n for i, (rec, st) in enumerate(kinds) for n in [self.wide_name(rec) if st else None] if n is not None}
+        if wide:
+            keys, rest = {keyed(kinds[i][0]) for i in wide}, [i for i in range(len(kinds)) if i not in wide]
+            got = self.kind_entries([kinds[i] for i in rest], [x for x in lines or () if keyed(x[0]) not in keys]) if rest else ((), (), ())
+            rows = [(min(rest[j] for j in src), n, low, {rest[j] for j in src}) for n, low, src in zip(*got)]
+            rows += [(i, n, self.low_of(lines, kinds[i][1][0], keyed(kinds[i][0])), {i}) for i, n in wide.items()]
+            rows.sort(key=lambda r: r[0])
+            return [r[1] for r in rows], [r[2] for r in rows], [r[3] for r in rows]
+        names = self.kind_names(kinds)
         if all(len(st) == 1 for _r, st in kinds):
             sids = self.by_build(list(dict.fromkeys(st[0] for _r, st in kinds)))
             of = lambda sid: {i for i, (_r, st) in enumerate(kinds) if st[0] == sid}           # noqa: E731

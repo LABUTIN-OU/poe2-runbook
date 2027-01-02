@@ -720,6 +720,21 @@ def by_name(ids, names):
     return list(out.values())
 
 
+def arena_levels(code, level, rule):
+    """Уровни арены вершинного босса. Свой (level) — у зоны в таблице; он же единственный, пока ручной слой (rule, manual.json,
+    zones) не говорит другого: repeat — уровень повторного боя (по заданию босса бьют на уровне зоны, потом — на этом), each —
+    [от, до], когда уровень арене даёт путевой камень или карта со входом: каждый из них возможен."""
+    if rule.get('repeat'):
+        if not level or rule['repeat'] <= level:
+            raise SystemExit('manual.json, zones: у %s повторный бой (%s) не выше первого (%s) — уровень зоны в игре сменился: '
+                             'сверить оба (RULES.md, «Уровень боя»)' % (code, rule['repeat'], level))
+        return {'kind': 'repeat', 'list': [level, rule['repeat']]}
+    if rule.get('each'):
+        low, high = rule['each']
+        return {'kind': 'range', 'list': list(range(low, high + 1))}
+    return {'kind': 'fixed', 'list': [level]}
+
+
 def boss_list(T, manual, langs, root):
     """Строки списка: раздел, ключ (id записи справочника или монстра), id монстров, место(а), уровни.
 
@@ -747,6 +762,9 @@ def boss_list(T, manual, langs, root):
         один."""
         level, flags = (areas.get(code) or {}).get('area_level'), (facts.get(code) or {}).get('flags')
         return {'kind': 'range', 'list': grown(level, flags)} if flags else {'kind': 'fixed', 'list': [level]}
+
+    def arena(code):
+        return arena_levels(code, (areas.get(code) or {}).get('area_level'), rules.get(code) or {})
 
     marks = json.loads((Path(root) / 'knowledge' / 'landmarks.json').read_text(encoding='utf-8'))['landmarks']
     lm = manual.get('landmarks') or {}
@@ -813,7 +831,7 @@ def boss_list(T, manual, langs, root):
         if f.get('atlas') and f['map'] and not f['unique']:
             return 'maps', levels_of_tiers()
         if level > tier_levels[0][1]:
-            return 'pinnacle', {'kind': 'fixed', 'list': [level]}
+            return 'pinnacle', arena(code)
         return None, None
 
     def add(ids, codes=(), section=None, levels=None, content=None, forms=False, rarity=None):
@@ -825,7 +843,7 @@ def boss_list(T, manual, langs, root):
         if content or section == 'maps':
             section, lv = section or 'content', levels_of_tiers()
         elif section == 'pinnacle':
-            lv = {'kind': 'fixed', 'list': [a.get('area_level')]}
+            lv = arena(code)
         elif span:
             lv = {'kind': 'range', 'list': ladder(*span)}
         elif act_of(code):
@@ -841,7 +859,8 @@ def boss_list(T, manual, langs, root):
             for place in places:
                 place['levels'] = list(lv['list'])
         more.append({'key': ids[0], 'section': section, 'ids': list(ids), 'places': places, 'levels': lv,
-                     'sort': 0 if section in ('maps', 'content') else lv['list'][0], 'forms': forms or len(ids) > 1,
+                     'sort': 0 if section in ('maps', 'content') else a.get('area_level') if section == 'pinnacle' else lv['list'][0],
+                     'forms': forms or len(ids) > 1,
                      'rarity': rarity})
 
     # боссы зон, которых игра называет в таблице зон, а записи справочника у них нет; кого ручной слой ставит в эту зону
@@ -868,9 +887,9 @@ def boss_list(T, manual, langs, root):
     for code, a in sorted(areas.items()):
         if 'pinnacle_boss' in T.zone_tags(code):
             for b in a.get('bosses') or []:
+                lv = arena(code)
                 rows.append({'key': b, 'section': 'pinnacle', 'ids': [b], 'sort': a.get('area_level') or 0,
-                             'places': [{'zone': code, 'name': zone(code), 'levels': [a.get('area_level')]}],
-                             'levels': {'kind': 'fixed', 'list': [a.get('area_level')]}})
+                             'places': [{'zone': code, 'name': zone(code), 'levels': list(lv['list'])}], 'levels': lv})
     rows += [r for r in more if r['section'] == 'pinnacle']
     maps, order = {}, []
     for code, a in sorted(areas.items()):
@@ -894,6 +913,7 @@ def boss_list(T, manual, langs, root):
                      'places': [{'zone': z, 'name': zone(z)} for z in m['zones']], 'levels': levels_of_tiers()})
     # карта лиги с боссом того же имени, что у другой карты («Караш»), — своя строка: монстр другой, удары не смешиваются
     rows += [r for r in more if r['section'] in ('maps', 'content')]
+    rows = one_fight(rows, manual, T)
     taken = set()
     for r in rows:
         r['ids'] = list(dict.fromkeys(r['ids']))
@@ -902,6 +922,51 @@ def boss_list(T, manual, langs, root):
             r['key'] += '@' + r['places'][0]['zone']
         taken.add(r['key'])
     return rows
+
+
+def one_fight(rows, manual, T):
+    """Босс, который в бою меняет тело, а с ним и имя (граф Жеонор кончает бой порочным волком), — одна строка: у файлов игры это
+    разные монстры, и каждый стал бы своим боссом. Кто с кем — ручной слой, phases: bodies — тела босса по порядку боя, в каждом
+    списке — монстр кампании, карты…; монстры одного боя стоят в списках на одном месте. Строка первого тела берёт остальные, их
+    собственные строки уходят. list — фазы для страницы (stages_of): чьё это тело, каким монстром нарисована картинка фазы (look; без
+    него — само тело), какие умения относятся к ней, когда в одном теле бьются две фазы (pieces), и удары, которые есть и у неё (also)."""
+    for x in manual.get('phases') or ():
+        for n, first in enumerate(x['bodies'][0]):
+            rest = [body[n] for body in x['bodies'][1:]]
+            host = next((r for r in rows if first in r['ids']), None)
+            if not host or not all(T.variety(i) for i in rest):
+                continue                            # версия игры без этого боя
+            alone = [r for r in rows if r is not host and r['ids'] and set(r['ids']) <= set(rest)]
+            zones = {p['zone'] for p in host['places']}
+            if any(not zones & {p['zone'] for p in r['places']} for r in alone):
+                raise SystemExit('manual.json, phases: у %s и %s нет общей зоны боя' % (first, ', '.join(rest)))
+            host['ids'], host['forms'] = host['ids'] + [i for i in rest if i not in host['ids']], True
+            host['phases'] = [dict({k: p[k] for k in ('name', 'pieces') if k in p}, id=(p.get('look') or x['bodies'][p['body']])[n], monster=x['bodies'][p['body']][n],
+                                   **({'also': [{k: a[k] for k in ('key', 'name', 'of')} for a in p['also']]} if 'also' in p else {})) for p in x['list']]
+            rows = [r for r in rows if not any(r is a for a in alone)]
+    return rows
+
+
+def stages_of(row, attacks, others, doubtful, monsters, count):
+    """Чья фаза у каждого удара (phase — номер в phases строки): удар — фазы того тела, чьи это умения; у тела, в котором бьются две
+    фазы, — той, что назвала умение удара (pieces), прочие — первой. also — удар, который есть и у другой фазы того же тела (обычный
+    удар графа и волка — одно умение, а движения разные): своя карточка с теми же числами."""
+    stages = row['phases']
+    own = {m.id: {x['id'] for x in m.effects} for m in monsters}
+
+    def stage(a):
+        body = a.pop('who', None) or next((m for m, ids in own.items() if ids & set(a['pieces'])), monsters[0].id)
+        mine = [n for n, p in enumerate(stages) if p['monster'] == body]
+        return next((n for n in mine if set(stages[n].get('pieces') or ()) & set(a['pieces'])), mine[0])
+    for a in attacks + others + doubtful:
+        a['phase'] = stage(a)
+    for n, p in enumerate(stages):
+        for x in p.get('also') or ():
+            a = next((a for a in attacks if set(x['of']) & set(a['pieces']) and stages[a['phase']]['monster'] == p['monster']), None)
+            if a is None:
+                count['lost'].append((p['id'], x['of']))        # игра изменилась: удара, который повторяет эта фаза, нет
+                continue
+            attacks.append(dict(a, key=x['key'], name=x['name'], phase=n))
 
 
 def unlisted(T, rows, manual):
@@ -1151,7 +1216,7 @@ def attacks_of(T, row, manual):
         en.setdefault(T.catalog_name(mon.id, 'en'), len(en))
     groups, order = {}, []
     hand_attacks, hand_others = [], []
-    forms = row.get('forms')
+    forms, stages = row.get('forms'), row.get('phases')
     marks = {}                  # (чей, кусок) -> красные метки: у форм одного босса файлы действий свои
     owners = []                 # [(монстр, чей)]
     links = {}                  # чей это кусок (tag) -> запуски: какими умениями босс выпускает помощника, который им бьёт
@@ -1199,7 +1264,8 @@ def attacks_of(T, row, manual):
             groups[gk]['pieces'].append((mon, x))
 
     for mon in monsters:
-        who = en[T.catalog_name(mon.id, 'en')] if len(en) > 1 and not forms else None
+        # тела одного босса (phases): удары каждого собираются отдельно — «Меч» волка не вбирает «Взрыв меча» графа
+        who = mon.id if stages else en[T.catalog_name(mon.id, 'en')] if len(en) > 1 and not forms else None
         owners.append((mon, who))
         dead, returned = gone_of(T, mon, manual)
         back += [x for x in returned if x not in back]
@@ -1316,8 +1382,7 @@ def attacks_of(T, row, manual):
                     groups[gk] = {'stem': h['name'], 'pieces': [], 'who': who, 'body': mon.id,
                                   'called': s['who'] if h.get('called') else None}
                     order.append(gk)
-                if 'cd' in h:
-                    groups[gk]['cd'] = h['cd']
+                groups[gk].update((k, h[k]) for k in ('cd', 'hits', 'note') if k in h)
                 for p in h['pieces']:
                     if not any(p == x['id'] and m.id == aid.id for m, x in groups[gk]['pieces']):
                         groups[gk]['pieces'].append((aid, skills[p]))
@@ -1398,7 +1463,8 @@ def attacks_of(T, row, manual):
     def build(pieces, key, name, who, hand=None, group=None):
         """Удар из кусков: числа на каждом уровне. Нет ни одного куска с числом: есть признак урона — удар без числа
         (unknown), нет — None (приём без урона). group — удар помощника сцены: чьё это тело на странице (body — босса), чьим
-        именем он зовётся (called) и перезарядка, если её называет запись (cd)."""
+        именем он зовётся (called) и что называет сама запись: перезарядку (cd), сколько раз удар попадает в героя (hits),
+        записку карточки (note)."""
         hand, group = hand or {}, group or {}
         cd = max([cooldown(x) for _, x in pieces] or [0])
         first = {s for m, x in pieces for s in fired.get(tag(who, m, x), ())}
@@ -1444,6 +1510,7 @@ def attacks_of(T, row, manual):
                 out['scene'] = {x['id']: m.id for m, x in pieces if tag(who, m, x) in placed}
                 if group['called']:
                     out['called'] = group['called']
+                out.update((k, group[k]) for k in ('hits', 'note') if k in group and 'levels' in out)
             elif not hand:
                 game = game_name([x for _, x in pieces])
                 if game:
@@ -1579,7 +1646,7 @@ def attacks_of(T, row, manual):
     for gk in order:
         g = groups[gk]
         key = re.sub(r'(?<!^)(?=[A-Z])', '-', g['stem']).lower()
-        if g['who'] is not None:
+        if g['who'] is not None and not stages:
             key = '%d-%s' % (g['who'] + 1, key)
         n = used.get(key, 0)
         used[key] = n + 1
@@ -1604,6 +1671,8 @@ def attacks_of(T, row, manual):
             count['unproven'].append((a['key'], weak))
     join_partners(T, row, manual, attacks, others, doubtful, count)
     join_measured(row, manual, attacks, others, doubtful, count)
+    if stages:
+        stages_of(row, attacks, others, doubtful, monsters, count)
     return attacks, others, doubtful, count
 
 
@@ -1706,6 +1775,12 @@ def main(argv):
              'sort': row['sort']}
         if row.get('rarity'):           # игра ставит его редким монстром: сопротивления и здоровье — редкого
             b['rarity'] = row['rarity']
+        if row.get('phases'):           # фазы по порядку боя: имя — слово раздела, id — чьё тело на картинке фазы
+            # called — как это тело зовёт клиент, если не так, как босса страницы («Жеонор, порочный волк»): по этому имени его ищут
+            # прочее — по чему удары разошлись по фазам (stages_of): по сохранённому расчёту их пересчитывают заново
+            b['phases'] = [dict({k: p[k] for k in ('id', 'name', 'monster', 'pieces', 'also') if k in p}, **(
+                {} if T.catalog_name(p['id'], 'en') == name['parts'][0]['en'] else {'called': {c: T.catalog_name(p['id'], c) for c in langs}}))
+                for p in row['phases']]
         # напарники, чьи удары на странице: имя — клиента, а нет его там — слово раздела (words.<код>.json); коротко — для программы
         mates = [p for p in partners_of(row, manual) if any(a.get('mate') == p['who'] for a in attacks + doubtful)]
         if mates:
@@ -1882,7 +1957,7 @@ def held(d, row):
     else:
         out['types'] = d['levels'][str(row['levels']['list'][-1])]['types']
         out['doubt'] = sorted({x for e in d['levels'].values() for x in e['doubt']})
-    for k in ('who', 'mate'):
+    for k in ('who', 'mate', 'phase'):
         if d.get(k) is not None:
             out[k] = d[k]
     if d.get('gameNames'):

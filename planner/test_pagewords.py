@@ -28,6 +28,7 @@ ROOT = Path(HERE).parent
 sys.path.insert(0, HERE)
 import anoint  # noqa: E402
 import core  # noqa: E402
+import craftcore  # noqa: E402
 import gamedata  # noqa: E402
 import i18n  # noqa: E402
 import itemcopy  # noqa: E402
@@ -606,7 +607,8 @@ class ItemLineTest(unittest.TestCase):
         order = [('rare', 1), ('normal', 0), ('desecrated', 1), ('fractured', 0), ('amulet', 1), ('amulet-bare', 1), ('amulet', 0)]
         for name, wear in order + [(n, 0) for n in things if n not in dict(order)]:
             at[0] += 50
-            cp = self.copy(things[name](c), at[0])
+            # у каждой вещи своё имя: с одним именем и базой найденная была бы уже надетой (itemcopy.reworked)
+            cp = self.copy(things[name](c).replace('Zzyzx', 'Zzyzx ' + name), at[0])
             for lang in pages:
                 with self.app.cond:
                     said = json.loads(self.app.view_json(lang))['copy']
@@ -640,8 +642,9 @@ class ItemLineTest(unittest.TestCase):
                                      (side, client, lang))
 
     def test_lines_out_of_the_count(self):
-        """Весь путь: копия, сравнение, страница. Доспех английского клиента со свойством, которого план не ищет."""
-        key = 'ascendancy_titan_damage_reduction_rating_from_body_armour_+%_final'
+        """Весь путь: копия, сравнение, страница. Доспех английского клиента со свойством, которого план не ищет и выживаемость героя
+        не знает: о критических ударах."""
+        key = 'base_self_critical_strike_multiplier_-%'
         line = {lang: itemstats.game_line(CAT, key, 20, lang) for lang in LANGS}
         self.copy('\r\n'.join(['Item Class: Body Armours', 'Rarity: Rare', 'Dread Shell', 'Full Plate', '--------', 'Armour: 150', '--------',
                                'Item Level: 40', '--------', '+30 to maximum Life', line['en'], '']), 100.0)
@@ -698,7 +701,9 @@ class CraftLineTest(test_craftdesk.NewDeskCase):
         """Эти места на странице есть, и слова в них — строки игры на языке страницы: у немецкого клиента — и по-русски, и по-японски."""
         for lang in ('ru', 'ja', 'de'):
             say = lambda key, v, lang=lang: ' '.join(itemstats.write_line(self.cat, key, [v], lang)[0].split())                # noqa: E731
-            table, mods = self.craft('remove', 'de', lang)
+            # урон героя в этой пробе не посчитан, и снимать строку окно не позвало бы (Core.may_take): слова шага проверяют, будто посчитан
+            with mock.patch.object(craftcore.Core, 'may_take', lambda _core: True):
+                table, mods = self.craft('remove', 'de', lang)
             cells = [c.get('text') for side in 'PS' for c in table['cells'][side]]
             self.assertEqual([x and itemcopy.RE_RANGE.sub('', x) for x in cells], [
                 say('base_maximum_mana', 125), say('local_energy_shield_+%', 92), None, say('minion_skill_gem_level_+', 2),

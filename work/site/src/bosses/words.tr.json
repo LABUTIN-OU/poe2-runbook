@@ -39,6 +39,8 @@
   "interlude_1": "birinci",
   "interlude_2": "ikinci",
   "interlude_3": "üçüncü",
+  "fight_quest": "görev savaşı",
+  "fight_repeat": "tekrar savaşı",
   "cond_armour": "zırhsız",
   "cond_res": "dirençler %{n}",
   "t_physical": "fiziksel",
@@ -99,6 +101,7 @@
   "bio_none": "yok",
   "bio_offatlas": "Atlas'ta yok",
   "versions": "Sürümler",
+  "phases": "Aşamalar",
   "res_none": "yok",
   "pct": "%{n}",
   "hero": "Karakter",
@@ -147,6 +150,7 @@
   "asinia.maps_h": "Haritalarda",
   "asinia.maps": "Aynı Asinia, {maps} haritalarında {name} adıyla çıkar. Saldırılar aynıdır; hasar ve can ise haritanın seviyesine göredir.",
   "kulemak.eyebrow": "Uçurum · zirve bossu",
+  "damage.changed": "30.12.2026’da oyunda bu bossun hasarı değiştirildi, ama ne kadar değiştiği açıklanmadı. Aşağıdaki sayılar bundan önce hesaplandı: vuruşlar daha güçlü olabilir.",
   "kulemak.lead": "Art arda dört savaş; her birinde daha da güçlenir.",
   "kulemak.green": "Yeşil Savuruş",
   "kulemak.mine": "Mayınlar",
@@ -154,6 +158,7 @@
   "kulemak.beam": "Üçlü Göz Işını",
   "kulemak.beam.hear": "Işından önce Kulemak “ebedî keder”den ya da “sonsuz nefret”ten bahseder.",
   "kulemak.beam.note": "Şok uygular: ilk isabetten sonra sonraki her isabet daha çok acıtır.",
+  "brambleghast.hammer.note": "İki sarmaşık neredeyse aynı anda aynı noktaya vurur: ikisi de isabet ederse hasar iki katına çıkar.",
   "kulemak.tele": "Işınlanma Çarpması",
   "kulemak.cleave2": "Güçlendirilmiş Çifte Savuruş",
   "kulemak.cold": "Soğuk Savuruş",
@@ -175,6 +180,9 @@
   "essie.statue.note": "Yanlardaki mor şeritler: öfke nöbetinden sonra patlar, ardından 20 saniye boyunca kaos hasarı verir.",
   "veil.name": "Perdelerin Efendisi",
   "yama.doubles": "Yama'nın Klonları",
-  "yama.doubles.hear": "Darbeden önce Yama “Yama kaderinde ne yazdığını bilir!” ya da “Layık değilsin!” diye bağırır."
+  "yama.doubles.hear": "Darbeden önce Yama “Yama kaderinde ne yazdığını bilir!” ya da “Layık değilsin!” diye bağırır.",
+  "geonor.count": "Kont",
+  "geonor.wolf": "Kurt Biçimindeki Kont",
+  "geonor.putrid": "Kokuşmuş Kurt"
  }
 }

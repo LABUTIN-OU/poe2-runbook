@@ -325,7 +325,7 @@ class VersionTest(unittest.TestCase):
         if planlib.ready_stats():
             self.assertIn('life', planlib.ready_stats())
             self.assertEqual(planlib.file_version(self.build(new)), 7)
-        self.assertEqual(planlib.NEWEST, 9)     # 9 — место «Монеты» (работа «Монеты Просперо»); 8 — места флаконов и оберегов
+        self.assertEqual(planlib.NEWEST, 11)    # 11 — цель-самоцвет (test_jewelgoal); 10 — раздел «Ищем» (test_seek); 9 — место «Монеты» (работа «Монеты Просперо»); 8 — места флаконов и оберегов
 
     def test_old_program_refuses_7(self):
         data = {'format': planlib.FORMAT, 'version': 7, 'uid': 'abc', 'title': 'x', 'groups': [], 'route': '{}', 'build': '{}'}

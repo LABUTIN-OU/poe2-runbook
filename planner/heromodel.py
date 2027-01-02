@@ -23,6 +23,9 @@
   * у сопротивлений — сумма, порог (75 и прибавки к нему, слой capUp; выше 90, capMax, порога нет — подсказка игры «Maximum
     resistances cannot be raised above 90%»; строка «Ваш максимум сопротивлений: 78%», слой capSet, — сам порог, прибавки к нему
     ничего не меняют) и штраф актов;
+  * шанс блока — число щита и прибавки к нему («+15% к шансу блока»), на которые действуют «увеличения»; больше максимума (most:
+    50% и прибавки к нему теми же слоями capUp и capSet) его не бывает: итог уже не выше него. Строка «35% базового шанса блока
+    от надетого щита вместо его собственного» ставит своё число на место числа щита;
   * рунический барьер — последний запас: удар снимает его, когда здоровье кончилось (подсказка игры «Рунический барьер»).
     Число предмета («Рунический барьер: 56») — с его качеством и рунами внутри, проценты героя множат сумму. Строка «Весь
     получаемый урон обходит рунический барьер» (слой idle) числа не меняет: урона такой барьер не принимает. Барьер, который
@@ -43,7 +46,8 @@
 KEYED; правила о числах самих узлов — её раздел passives (hero_values), о самом ударе по герою — раздел taken (traits).
 Дерево и Восхождение — числами игры из planner/static/treevalues.json (treegeo.py), награды — из событий лога (у награды коды
 свойств игры и текст с числом). Атрибуты героя считает wearcheck (класс, дерево с выбором в узлах «Характеристика», награды
-маршрута, снаряжение): модель берёт их готовыми. Округляет их одна функция на всю программу — attr_total.
+маршрута, снаряжение): сколько их без надетого, модель берёт у него, а надетое прибавляет сама (attrs_of) — вместе с предметом
+меняются и здоровье от силы, и мана от интеллекта. Округляет их одна функция на всю программу — attr_total.
 
 Чистые функции: на входе каталог, взятые узлы, события и паспорта надетых вещей, на выходе числа.
 """
@@ -92,9 +96,37 @@ def attr_pct(cat, items):
     характеристик»; свойства — pct в записи атрибута таблицы статов): {атрибут: процент}."""
     if not any((p or {}).get('asked') for p, _cls in items):
         return dict.fromkeys(ATTRS, 0)
+    table, rows = _table(cat), [x for p, _cls in items for x in (p or {}).get('asked') or ()]
+    of = {a: (table.get(a) or {}).get('pct') or () for a in ATTRS}
+    return {a: _num(sum([x['v'] for x in rows if x['gid'] in of[a]])) for a in ATTRS}
+
+
+def attrs_of(cat, ctx, items):
+    """Атрибуты героя в надетом items ([(паспорт, класс)], числами героя — hands.handed): сколько их без надетого (attrFree у ctx:
+    {атрибут: (сумма числом, повышение в процентах, множитель «20% less Attributes»)} — wearcheck) и что даёт надетое, числом и
+    процентом (attr_pct). Сколько их без надетого, не сказано — те, что названы (attrs): с предметом такие не меняются."""
+    out, free = dict((ctx or {}).get('attrs') or {}), (ctx or {}).get('attrFree') or {}
+    if free:
+        pct, worn = attr_pct(cat, items), [p['stats'] for p, _cls in items if p and p.get('stats')]
+        for a, (flat, inc, more) in free.items():
+            out[a] = attr_total(flat + sum([stats[a] for stats in worn if a in stats]), attr_inc(inc + pct[a], more))
+    return out
+
+
+def by_attrs(cat, ctx, items=()):
+    """Статы, которые герою даёт атрибут: {стат: [атрибут]} — здоровье от силы и мана от интеллекта (раздел hero таблицы статов) и
+    строки «за каждые 10 интеллекта» (byHero) узлов, наград (ctx) и надетого (items). Пусто, когда атрибуты с предметом не меняются
+    (attrs_of)."""
+    if not (ctx or {}).get('attrFree'):
+        return {}
     table = _table(cat)
-    return {a: _num(sum(x['v'] for p, _cls in items for x in (p or {}).get('asked') or ()
-                        if x['gid'] in ((table.get(a) or {}).get('pct') or ()))) for a in ATTRS}
+    out = {sid: list(r['per']) for sid, r in (((cat or {}).get('stats') or {}).get('hero') or {}).items() if r.get('per') and sid in table}
+    for sid, rec in _tying(ctx, items):
+        for gid in rec.get('byHero') or ():
+            of = ((table[sid].get('byHero') or {}).get(gid) or {}).get('of') if sid in table else None
+            if of in ATTRS and of not in out.setdefault(sid, []):
+                out[sid].append(of)
+    return out
 
 
 def _route(cat, gid):
@@ -192,6 +224,19 @@ def _links(table, sid, rec):
     return out + [(of, sid) for of in (_of(table, sid, gid) for gid in rec.get('byHero') or ()) if of]
 
 
+_TIES = {}          # id строк контекста -> (они, таблица, пары): у тысяч сравнений «Крафта» узлы и награды одни и те же
+
+
+def _ties(table, fixed):
+    """Пары статов, что связывают строки узлов и наград (_links; fixed контекста), — раз на контекст."""
+    got = _TIES.get(id(fixed)) if fixed else (fixed, table, [])
+    if got is None or got[0] is not fixed or got[1] is not table:
+        if len(_TIES) > 100:
+            _TIES.clear()
+        got = _TIES[id(fixed)] = (fixed, table, [pair for sid, rec in fixed.items() for pair in _links(table, sid, rec)])
+    return got[2]
+
+
 def binds(p):
     """Есть ли на предмете строка, с которой герой получает один стат от другого или от числа предмета (feeds, turned)."""
     return any(x['layer'] in itemstats.LINKS or x['layer'] in ('byItem', 'byHero') for x in (p or {}).get('layered') or ())
@@ -217,12 +262,15 @@ def _joined(only, ties):
 def turned(cat, ctx, items=()):
     """Статы, которые у героя делаются из другого стата — строкой узла, награды (ctx) или надетого (items — [(паспорт, класс)]):
     «5% максимума здоровья превращается в ЭЩ», «Convert 100% of maximum Energy Shield to maximum Mana», «+1 к максимуму маны за
-    каждые 6 максимума здоровья»: {какой: [из каких]}. Меняются вместе с ним, хотя самого стата на предмете нет."""
+    каждые 6 максимума здоровья», — и те, что даёт атрибут (by_attrs: здоровье от силы): {какой: [из каких]}. Меняются вместе с ним,
+    хотя самого стата на предмете нет."""
     table, out = _table(cat), {}
     for sid, rec in _tying(ctx, items):
         for frm, to in _links(table, sid, rec):
             if frm not in out.setdefault(to, []):
                 out[to].append(frm)
+    for sid, attrs in by_attrs(cat, ctx, items).items():
+        out[sid] = out.get(sid, []) + attrs
     return out
 
 
@@ -238,6 +286,12 @@ def turned_whole(ctx, items=()):
     Shield to maximum Mana» — узлом или надетым предметом): {какой: в какой}. Два навстречу друг другу не в счёт."""
     out = {sid: to for sid, rec in _tying(ctx, items) for to in rec.get('convertAll') or ()}
     return {sid: to for sid, to in out.items() if to not in out}
+
+
+def gives(stats, sid, whole):
+    """Сколько стата sid приходит герою от чисел предмета stats, когда один стат целиком становится другим (whole — turned_whole):
+    уклонение доспеха с «Преобразует всю броню в уклонение» — с его бронёй вместе, а брони герою от него нет."""
+    return 0 if sid in whole else stats.get(sid, 0) + sum(stats.get(x, 0) for x, to in whole.items() if to == sid)
 
 
 def sources(sid, fed, turns, cls=None, shut=()):
@@ -341,6 +395,68 @@ def node_parts(cat, values, nodes, src='tree'):
     return parts
 
 
+def either_parts(cat, values, nodes, src='tree'):
+    """Увеличения узлов, что действуют попеременно (either таблицы статов — свойства игры по состояниям, из которых герой всегда в
+    одном: «если недавно вы получали удар» и «если не получали»), — частями node_parts. В счёт идёт то, что верно в любом из
+    состояний, — меньшая из сумм: «Стратегия бегства» (+100% и −30%) с «Тщательным планированием» (−30% и +100%) — это +70% всегда,
+    одна строка «+40%, если …» — ничего, одна «Стратегия бегства» — −30%."""
+    got, parts = {}, {}
+    for nid in nodes or ():
+        for gid, v in (values or {}).get(nid) or ():
+            got[gid] = got.get(gid, 0) + gamedata.way(cat, gid) * v
+    for sid, st in _table(cat).items():
+        v = min((sum(got.get(gid, 0) for gid in ids) for ids in st.get('either') or ()), default=0)
+        if v:
+            _add(parts, sid, 'inc', _num(v), src)
+    return parts
+
+
+# раз в сколько секунд удар доходит до героя у босса и среди обычных монстров: он снимает все ступени защиты разом (staged)
+BOSS_GAP, CROWD_GAP = 8.0, 3.0
+
+
+def stood(most, every, gap):
+    """Сколько ступеней из most стоит на герое в среднем, когда приходит удар: ступень прибывает за every секунд, а удар, что снимает их
+    все, доходит раз в gap секунд."""
+    return sum(math.exp(-n * every / gap) for n in range(1, int(most) + 1))
+
+
+def staged(stages):
+    """{стат: во сколько раз он больше (у босса, среди обычных монстров, со всеми ступенями — как в окне персонажа, пока по герою не попали)} —
+    stages: [(стат, % за ступень, сколько ступеней, за сколько секунд ступень)]."""
+    out = {}
+    for sid, pct, most, every in stages or ():
+        was = out.get(sid) or (1.0, 1.0, 1.0)
+        out[sid] = tuple(k * (1 + pct * n / 100.0) for k, n in zip(was, (stood(most, every, BOSS_GAP), stood(most, every, CROWD_GAP), most)))
+    return out
+
+
+def seen(t):
+    """Число стата, каким его показывает окно персонажа: рядом компаньон, и все ступени умений на месте (shown у totals). Итог (total) меньше:
+    им меряют удар босса, когда герой один и часть ступеней снята."""
+    n, k = (t or {}).get('total'), (t or {}).get('shown')
+    if n is None or not k:
+        return n
+    whole = t['whole'] if abs(t['whole'] - n) <= 0.5 + 1e-6 else n
+    return math.floor(whole * k + 0.5)
+
+
+def shown(tot):
+    """Статы, чьё число в окне персонажа другое (seen), — ((стат, число), …): их помнят рядом с итогами (craftdesk.seen_in)."""
+    return tuple(sorted((sid, seen(t)) for sid, t in tot.items() if t.get('shown')))
+
+
+def near_parts(cat, values, nodes):
+    """{стат: на сколько процентов его растят узлы, пока рядом компаньон} (near таблицы статов)."""
+    of = {gid: [sid for sid, st in _table(cat).items() if gid in (st.get('near') or ())] for st in _table(cat).values() for gid in st.get('near') or ()}
+    out = {}
+    for nid in nodes or ():
+        for gid, v in (values or {}).get(nid) or ():
+            for sid in of.get(gid) or ():
+                out[sid] = out.get(sid, 0) + _num(gamedata.way(cat, gid) * v)
+    return out
+
+
 def reward_parts(cat, events):
     """Награды маршрута из лога: у события reward — коды свойств игры (keys) и текст, в котором число награды
     («+40 к духу», «5% увеличение максимума здоровья»). Награда, которую игра пишет несколькими кодами одного стата
@@ -405,6 +521,17 @@ def said(ctx, items, gid):
             + sum(x['v'] for p, _cls in items for x in (p or {}).get('asked') or () if x['gid'] == gid))
 
 
+def aura(rec, up):
+    """Сколько стату дают ауры, что даруют надетые вещи: rec — его строки по слоям (слой aura: {умение: [(число, источник)]}), up — на сколько
+    процентов герой их усиливает. Число — целым, к ближайшему, как в окне героя (16% с «+10%» — 17,6, это 18: снимок автора 01.01.2027);
+    одну ауру двух вещей герой получает раз — сильнейшую."""
+    return sum(math.floor(max(v for v, _src in vs) * (1 + up / 100.0) + 0.5 + 1e-9) for vs in (rec.get('aura') or {}).values())
+
+
+ROWS = ('soak', 'rolls', 'deflect')                 # черты из нескольких чисел: чему и от чего (traits)
+SIGNED = ('rolls', 'deflectInc', 'deflectMore')     # черты, у которых минус — тоже число строки: «… удачлив», «уменьшение отклонения»
+
+
 def traits(cat, ctx, items=()):
     """Чем удар по этому герою отличается от удара по герою с такими же здоровьем, щитом, бронёй и сопротивлениями — строками узлов,
     наград (ctx) и надетого (items — [(паспорт, класс)]); какая строка что значит, говорит раздел taken таблицы статов. Числа — в
@@ -412,8 +539,13 @@ def traits(cat, ctx, items=()):
     получает больше, moreDot — больше урона во времени, crit — больше бонус критического удара по герою, armour — больше броня
     против удара, armourCap — предел снижения физического урона, armourGone — от ударов броня не спасает: они её ломают (1), esCap — энергощит не восстанавливается выше брони (1), esGone —
     энергощит герой жертвует, как только он полон (1), noRes — (стихия, …), урону которой сопротивление героя не помеха, turn —
-    ((какой урон, каким принимается, %, только от ударов), …)}; чего нет — того поля нет.
-    Строка с числом в правиле (value) двумя источниками не складывается."""
+    ((какой урон, каким принимается, %, только от ударов), …), ci — здоровья 1, а хаос не трогает (1), soak — ((стат, какой урон, %), …):
+    эта доля брони, уклонения или щита гасит его, как броня — физический, less — физический урон слабее сверх брони, rolls — ((какой
+    урон, %), …): с таким шансом его бросают дважды и берут меньший (минус — больший), avoid — шанс избежать снаряда, evadeCap —
+    предел шанса уклониться, deflect — ((стат, %), …): отклонение от него, deflectInc — его увеличение, deflectMore — на столько больше
+    гасит отклонённый удар, blocked — столько урона доходит от заблокированного удара, blockLuck — шанс блока удачлив (1), mana —
+    (сколько процентов урона, что дошёл бы до здоровья, принимает мана, сколько маны у героя)}; чего нет — того поля нет.
+    Строка с числом в правиле (value) двумя источниками не складывается; предел (…Cap) из нескольких — меньший."""
     rules = (((cat or {}).get('stats') or {}).get('taken')) or {}
     got, held = {gid: sum(vs) for gid, vs in ((ctx or {}).get('asked') or {}).items() if gid in rules}, (ctx or {}).get('held') or 0
     if not got and not held and not any(x['gid'] in rules for p, _cls in items for x in (p or {}).get('asked') or ()):
@@ -423,43 +555,68 @@ def traits(cat, ctx, items=()):
         for x in (p or {}).get('asked') or ():
             if x['gid'] in rules:
                 got[x['gid']] = got.get(x['gid'], 0) + x['v']
-    out, turn = {'reserved': held} if held else {}, []
-    for gid, r in rules.items():
-        v = got.get(gid, 0)
-        if v <= 0 or r.get('on') and not any(p and cls in r['on'] for p, cls in worn):
+    out, turn, rows = {'reserved': held} if held else {}, [], {}
+    for gid in [gid for gid in rules if gid in got]:        # по порядку правил
+        r, v = rules[gid], got[gid]
+        kind = r['as']
+        if not v or v < 0 and kind not in SIGNED or r.get('on') and not any(p and cls in r['on'] for p, cls in worn):
             continue
-        if r['as'] == 'turn':
+        if kind == 'turn':
             turn += [(frm, r['to'], v, bool(r.get('hits'))) for frm in r['from']]
-        elif r['as'] == 'noRes':
+        elif kind == 'noRes':
             out['noRes'] = out.get('noRes', ()) + (r['to'],)
-        elif 'value' in r or r['as'] == 'esCap':
-            out[r['as']] = r.get('value', 1)
+        elif kind in ROWS:
+            for to in r.get('to') or (None,):
+                key = tuple(x for x in (r.get('of'), to) if x)
+                part = rows.setdefault(kind, {})
+                part[key] = part.get(key, 0) + r.get('value', v * r.get('times', 1))
+        elif kind in ('armourCap', 'evadeCap'):
+            out[kind] = min(out.get(kind, 100), r['value'])
+        elif 'value' in r or kind == 'esCap':
+            out[kind] = r.get('value', 1)
         else:
-            out[r['as']] = _num(out.get(r['as'], 0) + v)
+            out[kind] = _num(out.get(kind, 0) + v)
     if turn:
         out['turn'] = tuple(turn)
+    if out.get('mana'):         # вместе с самой маной: на сколько её хватит, решает счёт запаса (bossdanger.hero_of)
+        out['mana'] = min(100, out['mana']), (totals(cat, ctx, items, detail=False, only={'mana'}).get('mana') or {}).get('total') or 0
+    for kind, part in rows.items():
+        out[kind] = tuple(key + (_num(v),) for key, v in sorted(part.items()) if v)
+    return out
+
+
+def bearing(cat, ctx, items, at):
+    """Строки предмета items[at] (items — [(паспорт, класс)] надетого), что меняют сам удар по герою: [(текст строки, черты героя с нею
+    одной — traits)]. Строка, чьё число черт не даёт («уменьшение получаемого урона»), и та, что достаётся не герою, не названы."""
+    ctx, out = dict(ctx or {}, asked={}, held=0), []
+    for x in (items[at][0] or {}).get('asked') or ():
+        got = traits(cat, ctx, [(dict(p or {}, asked=[x] if i == at else []), cls) for i, (p, cls) in enumerate(items)])
+        if got:
+            out.append((x['text'], got))
     return out
 
 
 def context(cat, tree_values=None, nodes=(), events=(), level=None, attrs=None, penalty=0, voided=(), given=None,
-            attr_parts=None, not_from_gear=(), spent=(), counts=None, held=0):
+            attr_parts=None, not_from_gear=(), spent=(), counts=None, held=0, attr_free=None, companion=False, stages=()):
     """То, что у героя не с надетого: дерево и Восхождение (nodes — id взятых узлов, tree_values — их числа, hero_values),
     награды из лога (events), уровень героя, его атрибуты ({str, dex, int} — wearcheck), штраф сопротивлений за акты (penalty),
     voided — статы, которые дерево героя обнуляет («Maximum Life is 1»: здоровье), given — награды целей маршрута,
     которые закрыл не лог (отметка игрока): {стат: число}; attr_parts — из чего атрибуты героя ({атрибут: (сумма числом
     со всем надетым, повышение в процентах, множитель «20% less Attributes»)} — wearcheck): по ним предел атрибута узнаёт,
-    сколько у героя станет, если вещь сменить (herostats.hero_attr); not_from_gear — статы, которых герою не даёт надетое
+    сколько у героя станет, если вещь сменить (herostats.hero_attr); attr_free — то же без надетого: по ним totals считает атрибуты
+    с любым набором (attrs_of); not_from_gear — статы, которых герою не даёт надетое
     (узел «Вы не можете получать дух от снаряжения»); spent — статы, которые герой тратит своими умениями (heroinput.spent);
     counts — сколько у героя того, от чего игра считает строки узлов, а в статах этого нет: камней поддержки во вставленных
     умениях по цветам (supports.str, supports.dex, supports.int, supports.each — столько есть каждого), вставок в надетом,
-    кроме идолов (augments); не сказано — ноль; held — сколько процентов здоровья удерживают его умения (heroinput.life_held). Ответ —
+    кроме идолов (augments); не сказано — ноль; held — сколько процентов здоровья удерживают его умения (heroinput.life_held); companion — есть ли у него компаньон
+    (heroinput.companion): по нему — near, статы рядом с компаньоном (near_parts); stages — ступени защиты его умений (heroinput.stages). Ответ —
     словарь для totals; boosts в нём — узлы, что усиливают бонусы надетых
     предметов (hands.boosts: доля предмета — hands.shares)."""
     hand = {}
     for sid, v in (given or {}).items():
         if isinstance(v, (int, float)) and not isinstance(v, bool):
             _add(hand, sid, 'flat', v, 'reward')
-    fixed = merge(node_parts(cat, tree_values, nodes), reward_parts(cat, events), hand)
+    fixed = merge(node_parts(cat, tree_values, nodes), either_parts(cat, tree_values, nodes), reward_parts(cat, events), hand)
     # стат, который узел забирает строкой слоя zero или convertAll, — ноль: его считает totals, а не «итога нет»
     gone = {sid for sid, rec in fixed.items() if rec.get('zero') or rec.get('convertAll')}
     # строка узла, что обнуляет стат, с одним числом («Maximum Life is 1» — «Иммунитет к хаосу»): стат героя равен ему —
@@ -470,9 +627,10 @@ def context(cat, tree_values=None, nodes=(), events=(), level=None, attrs=None, 
         if len(nums) == 1:
             becomes[sid] = _num(float(nums[0].replace(',', '.')))
     return {'fixed': fixed, 'level': level, 'attrs': dict(attrs or {}), 'penalty': penalty or 0,
-            'voided': set(voided or ()) - gone, 'becomes': becomes, 'attrParts': dict(attr_parts or {}),
+            'voided': set(voided or ()) - gone, 'becomes': becomes, 'attrParts': dict(attr_parts or {}), 'attrFree': dict(attr_free or {}),
             'notFromGear': set(not_from_gear or ()), 'spent': set(spent or ()), 'boosts': hands.boosts(cat, tree_values, nodes),
-            'counts': dict(counts or {}), 'held': held or 0, 'asked': asked(cat, tree_values, nodes, events)}
+            'counts': dict(counts or {}), 'held': held or 0, 'asked': asked(cat, tree_values, nodes, events),
+            'near': near_parts(cat, tree_values, nodes) if companion else {}, 'stages': staged(stages)}
 
 
 def per_attr(cat, sid, lines, attr):
@@ -497,26 +655,6 @@ def hero_base(cat, sid, level, attrs, inherent=None):
         if (attrs or {}).get(a) and k:
             parts.append((_num(k * attrs[a]), a))
     return sum(v for v, _ in parts), parts
-
-
-def bent(cat, ctx, items=()):
-    """Есть ли у героя строка узла, награды (ctx) или надетого (items — [(паспорт, класс)]), с которой атрибут даёт не только
-    свои здоровье и ману (раздел hero таблицы статов, на них — их проценты): стата нет, за единицу — другое число, он уходит в
-    другой стат или от него считают прибавку, «+3% уклонения за каждые 10 интеллекта»."""
-    table = _table(cat)
-    fed = {sid for sid, r in (((cat or {}).get('stats') or {}).get('hero') or {}).items() if r.get('per')}
-    rows = [(sid, layer, key) for sid, rec in ((ctx or {}).get('fixed') or {}).items()
-            for layer in itemstats.FLAGS + itemstats.LINKS + ('byHero',)
-            for key in rec.get(layer) or ()]
-    rows += [(x['stat'], x['layer'], x['cls']) for p, _cls in items for x in (p or {}).get('layered') or ()]
-    for sid, layer, key in rows:
-        if layer in ('zero', 'inherent') and sid in fed:
-            return True
-        if layer == 'byHero' and ((table[sid].get('byHero') or {}).get(key) or {}).get('of') in ATTRS + tuple(fed):
-            return True
-        if layer in itemstats.LINKS and any(not fed.isdisjoint(pair) for pair in _links(table, sid, {layer: {key: ()}})):
-            return True
-    return False
 
 
 def _groups(table, parts):
@@ -550,10 +688,12 @@ def totals(cat, ctx, items, detail=True, only=None, index=None):
     """Статы героя целиком: {стат: {total, flat, inc, more, mult, from, fromMore, byItem, came, whole, cap?, parts}}. items —
     [(паспорт вещи, класс вещи)] надетого (паспорт — itemstats.passport или bare). flat — сумма, на которую действуют общие
     проценты (собственные числа вещей — уже с «больше» одной вещи), byItem — сколько стату дали строки «от числа на надетом
-    предмете», came — сколько плоским пришло от других статов героя (превращение, прибавка, «за каждые 6 здоровья»). mult —
+    предмете», came — сколько плоским пришло от других статов героя (превращение, прибавка, «за каждые 6 здоровья») и от атрибутов. mult —
     во сколько раз итог больше суммы плоских прибавок ((1 + inc / 100) × more): столько герой получает с каждой единицы плоского
     стата, а с единицы собственного числа вещи — own_mult: from — {класс: проценты к числу вещи этого класса}, fromMore —
-    {класс: множитель его «больше»}. whole — итог до округления и вычетов. cap — порог стата с прибавками (capUp). total
+    {класс: множитель его «больше»}. whole — итог до округления и вычетов. cap — порог стата с прибавками (capUp), most — так же
+    максимум, выше которого стата у героя не бывает (итог уже не больше него). near — во сколько раз стат больше, пока рядом компаньон.
+    turns — {класс: сколько из пришедшего (came) — числа самих вещей, ставшие этим статом}: и на них ложатся from и fromMore. total
     None — стат обнулён деревом (voided). Стата, что забрала строка (zero, convertAll), у героя нет: итог 0, mult 0.
     idle — True: урона этот стат не принимает («Весь получаемый урон обходит рунический барьер»), итог его тот же. spent —
     True: герой тратит этот стат сам — умением (spent у ctx), строкой предмета («Атаки расходуют 5% от вашего максимума рунического
@@ -572,8 +712,9 @@ def totals(cat, ctx, items, detail=True, only=None, index=None):
     Итог стата, который модель считает иначе суммы, — целым, как в окне героя: дробь округляется (броня 825 × 1,3 = 1072,5 —
     окно пишет 1073). detail — False: без разбивки parts (крафт её не читает). only — только эти статы: каждый стат считается
     из своих частей, те же сложения в том же порядке; строка, что берёт один стат из другого (_links; у героя или на вещах),
-    связывает статы — тогда и все связанные с ними (_joined). index — у only: паспорт -> (слои по статам, части по статам,
-    какие статы он связывает — tied) — строки стата берутся из него, без перебора всех строк вещи (тот же порядок).
+    связывает статы — тогда и все связанные с ними (_joined), а с атрибутом — и всё, что он даёт (by_attrs). index — у only: паспорт ->
+    (слои по статам, части по статам, какие статы он связывает — tied) — строки стата берутся из него, без перебора всех строк вещи
+    (тот же порядок).
 
     Предмет, чьи бонусы герой получает долей (колчан с «увеличением бонусов от надетого колчана», фокус при посохе —
     «Орудия власти», hands.handed), — числами героя: его паспорт с долей; паспорт, уже взятый долей, — как есть."""
@@ -583,9 +724,18 @@ def totals(cat, ctx, items, detail=True, only=None, index=None):
     fixed = ctx.get('fixed') or {}
     no_gear = ctx.get('notFromGear') or ()          # «Вы не можете получать дух от снаряжения»: чисел с надетого у стата нет
     ix = [(index(p), cls) for p, cls in items] if only is not None and index is not None else None
+    if only is not None and not set(only).isdisjoint(ATTRS):
+        only = set(only) | {sid for sid, by in by_attrs(cat, ctx, worn).items() if not set(only).isdisjoint(by)}
+    known, base_of = {}, ((cat or {}).get('stats') or {}).get('hero') or {}
+
+    def attrs():
+        """Атрибуты героя с этим надетым (attrs_of) — раз на счёт и только когда нужны."""
+        if not known:
+            known.update(attrs_of(cat, ctx, worn))
+        return known
     if only is not None:
-        ties = [pair for sid, rec in fixed.items() for pair in _links(table, sid, rec)]
-        ties += [pair for i, _c in ix for pair in i[2]] if ix is not None else [pair for p, _c in items for pair in tied(cat, p)]
+        ties = _ties(table, fixed) + ([pair for i, _c in ix for pair in i[2]] if ix is not None else
+                                      [pair for p, _c in items for pair in tied(cat, p)])
         only = _joined(only, ties) if ties else only
         fixed = {sid: rec for sid, rec in fixed.items() if sid in only}
         table = {sid: st for sid, st in table.items() if sid in only}
@@ -625,7 +775,8 @@ def totals(cat, ctx, items, detail=True, only=None, index=None):
                 else:
                     g['flat'].append(x['v'])
     # плоские суммы — до процентов: по ним идут превращения
-    flats, bases, froms, mores, extras, gains, adds = {}, {}, {}, {}, {}, {}, {}
+    flats, bases, froms, mores, extras, gains, adds, owns = {}, {}, {}, {}, {}, {}, {}, {}
+    lit = {sid: aura(rec, said(ctx, worn, itemstats.AURA_UP)) for sid, rec in parts.items() if rec.get('aura')}
     for sid, st in table.items():
         rec = parts.get(sid) or {}
         g = gear.get(sid) or {'own': [], 'flat': [], 'base': []}
@@ -633,22 +784,25 @@ def totals(cat, ctx, items, detail=True, only=None, index=None):
         # extras: сколько оно прибавляет сверх общих, до «больше» героя
         frm = froms[sid] = {cls: sum(v for v, _ in vs) for cls, vs in (rec.get('from') or {}).items()}
         unit = st.get('fromMore') or {}
-        one = mores[sid] = {cls: more_mult([(v * unit[cls][gid], src, gid) for v, src, gid in vs])
+        one = mores[sid] = {cls: max(0, more_mult([(v * unit[cls][gid], src, gid) for v, src, gid in vs]))
                             for cls, vs in (rec.get('fromMore') or {}).items()}
         own = [(v * one.get(cls, 1), cls) for v, cls in g['own']]
         extras[sid] = sum(v * frm.get(cls, 0) / 100.0 for v, cls in own)
+        owns[sid] = list(g['own'])
         # прибавки от чисел на самих предметах: каждая строка — целым; куда — слой правила (layer: плоским, процентом, к порогу)
         gains[sid] = [(by_item(st['byItem'][gid], v, worn), gid) for gid, vs in (rec.get('byItem') or {}).items() for v, _ in vs]
         adds[sid] = {}
         for n, gid in gains[sid]:
             layer = st['byItem'][gid].get('layer', 'flat')
             adds[sid][layer] = adds[sid].get(layer, 0) + n
-        base, bases[sid] = (0, []) if sid in ATTRS else hero_base(cat, sid, ctx.get('level'), ctx.get('attrs'), rec.get('inherent'))
+        base, bases[sid] = (0, []) if sid in ATTRS else hero_base(
+            cat, sid, ctx.get('level'), attrs() if (base_of.get(sid) or {}).get('per') else None, rec.get('inherent'))
         # стат с «больше» (above): база — 100, строки, что складываются, — прибавки к ней
         flats[sid] = (sum(v for v, _ in own) + sum(g['flat']) + sum(v for v, _ in rec.get('flat') or ())
-                      + adds[sid].get('flat', 0) + base + (st.get('above') or 0))
-    out, left, came = {}, {}, {}
-    becomes, voided, counts = ctx.get('becomes') or {}, ctx.get('voided') or (), ctx.get('counts') or {}
+                      + adds[sid].get('flat', 0) + base + (st.get('above') or 0) + (0 if sid in itemstats.AURA_TOTAL else lit.get(sid, 0)))
+    out, left, came, turns = {}, {}, {}, {}
+    becomes, voided, counts, nigh = ctx.get('becomes') or {}, ctx.get('voided') or (), ctx.get('counts') or {}, ctx.get('near') or {}
+    lifted = ctx.get('stages') or {}
     gives = {}          # стат -> [(кому он даёт прибавку gain, сколько процентов)]
     for sid in table:
         for frm, vs in ((parts.get(sid) or {}).get('gain') or {}).items():
@@ -665,7 +819,7 @@ def totals(cat, ctx, items, detail=True, only=None, index=None):
         for gid, vs in (rec.get('byHero') or {}).items():
             rule = table[sid]['byHero'][gid]
             of = rule['of']
-            n = ((ctx.get('attrs') or {}).get(of) if of in ATTRS else (out.get(of) or {}).get('total') if of in table
+            n = (attrs().get(of) if of in ATTRS else (out.get(of) or {}).get('total') if of in table
                  else counts.get(of)) or 0
             layer = rule.get('layer', 'flat')
             for v, _src in vs:
@@ -674,6 +828,16 @@ def totals(cat, ctx, items, detail=True, only=None, index=None):
                 if layer == 'flat' and n_in:
                     flats[sid] += n_in
                     came.setdefault(sid, []).append((n_in, of))
+
+    def passed(sid, to, have, pct):
+        """Доля pct плоской суммы have стата sid, что становится статом to: (сколько это, {класс: сколько в ней — числа самих вещей}).
+        Число вещи переходит таким, какое на ней стоит: проценты к прежнему стату его не растят, а к новому — растят, и общие, и «от
+        нательного доспеха» (справка игры, «Stat Conversion»; так же считает Path of Building 2, basePerSlot)."""
+        own = {}
+        for v, cls in owns[sid] if have else ():
+            own[cls] = own.get(cls, 0) + v
+        have += sum(v * (mores[to].get(cls, 1) - mores[sid].get(cls, 1)) for cls, v in own.items())
+        return have if pct == 100 else have * pct / 100.0, {cls: v * pct / 100.0 for cls, v in own.items()}
 
     def pour(group):
         """Превращения и прибавки статов группы — от сумм, какими они были до них."""
@@ -685,25 +849,30 @@ def totals(cat, ctx, items, detail=True, only=None, index=None):
             for to, vs in (rec.get('convert') or {}).items() if not whole else ():
                 n = math.floor(have * min(100, sum(v for v, _ in vs)) / 100.0 + 1e-9)
                 if n and to in flats:
-                    moves.append((sid, to, n, True))
+                    moves.append((sid, to, n, n, {}))
             for to in whole or ():
                 if to in flats:
-                    moves.append((sid, to, have, True))
+                    n, mine = passed(sid, to, have, 100)
+                    moves.append((sid, to, n, have, mine))
             own = table[sid].get('pure')
             for to, pct in gives.get(sid, ()):
                 # прибавка — от всей суммы, хотя бы часть её и превращалась (PoB2, CalcDefence.lua: одна globalBase на обе доли);
                 # целым — доля здоровья и маны (whole), а у доли сопротивления округление с окном героя не сверено — вниз
-                n = (pure(sid, 'ids') if own and have else have) * pct / 100.0
+                n, mine = (pure(sid, 'ids') * pct / 100.0, {}) if own and have else passed(sid, to, have, pct)
                 if own or table[sid].get('whole'):
                     n = math.floor(n + (0 if own else 0.5) + 1e-9)
                 if n > 0:
-                    moves.append((sid, to, n, False))
-        for sid, to, n, lost in moves:
-            if lost:
-                flats[sid] -= n
-                left.setdefault(sid, []).append((-n, to))
+                    moves.append((sid, to, n, None, mine))
+        for sid, to, n, lost, mine in moves:
+            if lost is not None:
+                flats[sid] -= lost
+                left.setdefault(sid, []).append((-lost, to))
             flats[to] += n
             came.setdefault(to, []).append((n, sid))
+            for cls, v in mine.items():
+                owns[to].append((v, cls))
+                extras[to] += v * mores[to].get(cls, 1) * froms[to].get(cls, 0) / 100.0
+                turns.setdefault(to, {})[cls] = turns.get(to, {}).get(cls, 0) + v
         for sid in group:
             if (parts.get(sid) or {}).get('convertAll'):
                 flats[sid], extras[sid] = 0, 0
@@ -723,10 +892,13 @@ def totals(cat, ctx, items, detail=True, only=None, index=None):
         more = more_mult(rec.get('more'))
         for gid in rec.get('times') or ():
             more *= st['times'][gid]
+        steps = lifted.get(sid)
+        if steps:
+            more *= steps[0]                              # ступени защиты: сколько их стоит, когда бьёт босс (staged)
         if rec.get('zero') or rec.get('convertAll'):
             more = 0                                      # стата у героя нет: ни число, ни процент ему ничего не дадут
         mult = (1 + inc / 100.0) * more
-        whole = flat * mult + extras[sid] * more
+        whole = flat * mult + extras[sid] * more + (lit.get(sid, 0) if sid in itemstats.AURA_TOTAL else 0)
         total = whole - (st.get('above') or 0)             # стат с «больше» — на сколько процентов итог выше базы
         if g['base']:
             # скорость: штраф базы умножается на прибавки — (1 − 5%) × (1 + 30%) − 1
@@ -734,27 +906,36 @@ def totals(cat, ctx, items, detail=True, only=None, index=None):
             total = ((1 + pen / 100.0) * (1 + total / 100.0) - 1) * 100
         if st.get('act_penalty'):
             total -= ctx.get('penalty') or 0
-        if sid in ATTRS and (ctx.get('attrs') or {}).get(sid) is not None:
-            total = ctx['attrs'][sid]                     # атрибуты — как их считает wearcheck (класс, дерево, награды, вещи)
+        if sid in ATTRS and attrs().get(sid) is not None:
+            total = attrs()[sid]                          # атрибуты — как их считает wearcheck (класс, дерево, награды, вещи)
         elif modelled(cat, sid):
             total = math.floor(total + 0.5)               # окно героя пишет итог целым: 1072,5 — это 1073
         if rec.get('zero') or rec.get('convertAll'):
             total = 0                                     # и вычет (штраф актов) не с чего снимать: сопротивления нет, а не −60
         r = {'total': becomes[sid] if sid in becomes else None if sid in voided else _num(total),
              'flat': _num(flat), 'inc': _num(inc), 'more': round(more, 4), 'mult': round(mult, 4), 'whole': whole,
-             'byItem': sum(n for n, _ in gains[sid]), 'came': round(sum(n for n, _ in came.get(sid) or ()), 6),
+             'byItem': sum(n for n, _ in gains[sid]),
+             'came': round(sum(n for n, _ in came.get(sid) or ()) + sum(v for v, src in base_parts if src in ATTRS), 6),
              'from': {c: _num(v) for c, v in frm.items() if v}, 'fromMore': {c: round(m, 4) for c, m in mores[sid].items() if m != 1}}
+        if sid in turns:
+            r['turns'] = turns[sid]
+        if (sid in nigh or steps) and whole > 0:
+            beside = 1 + flat * nigh.get(sid, 0) / 100.0 * more / whole
+            r['near'], r['shown'] = (beside * k / steps[0] for k in steps[1:]) if steps else (beside, beside)
         if detail:
             r['parts'] = {'base': base_parts, 'tree': [v for v, s in (rec.get('flat') or ()) if s == 'tree'],
                           'reward': [v for v, s in (rec.get('flat') or ()) if s == 'reward'],
                           'byItem': gains[sid],         # прибавки от чисел на надетых предметах: (сколько, свойство игры)
                           # сколько ушло в другой стат (−) или пришло от другого стата героя (+)
                           'convert': left.get(sid, []) + came.get(sid, [])}
-        if st.get('cap') is not None:
-            r['cap'] = _num(min(st.get('capMax', math.inf), st['cap'] + sum(v for v, _ in rec.get('capUp') or ())
+        bound = next((k for k in ('cap', 'most') if st.get(k) is not None), None)
+        if bound:
+            r[bound] = _num(min(st.get('capMax', math.inf), st[bound] + sum(v for v, _ in rec.get('capUp') or ())
                                 + adds[sid].get('capUp', 0) + sum(pure(frm, 'capUp') for frm in rec.get('capGain') or ())))
             if rec.get('capSet'):
-                r['cap'] = _num(min(v for v, _ in rec['capSet']))
+                r[bound] = _num(min(v for v, _ in rec['capSet']))
+            if bound == 'most' and r['total'] is not None:
+                r['total'] = max(0, min(r['total'], r['most']))
         if rec.get('idle'):
             r['idle'] = True
         if sid in (ctx.get('spent') or ()) or sum(x[0] for x in rec.get('spent') or ()) > 0:

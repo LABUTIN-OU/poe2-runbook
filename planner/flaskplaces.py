@@ -67,6 +67,10 @@ READY = (
     ('flask_per_min', IDS, {'ids': [flasks.PER_SECOND]}, ('line', flasks.PER_SECOND)),
 )
 READY_IDS = tuple(sid for sid, _p, _r, _n in READY)
+# Числа оберега, когда списка «Обереги» план не написал (charm_measure): что он даёт при срабатывании, сколько длится и как часто сработает
+CHARM_USUAL = ('charm_guard', 'charm_life', 'charm_mana', 'charm_secs', 'flask_uses', 'flask_gain', 'flask_on_kill', 'flask_per_min')
+# Чем сравнивают флаконы, когда план об этом молчит (with_usual): список один на все планы — сколько флакон восстанавливает, потом заряды
+USUAL = {place: {'order': (amount,), 'sum': ('flask_per_min', 'flask_gain'), 'tie': ()} for place, amount in ((LIFE, 'flask_life'), (MANA, 'flask_mana'))}
 # строка подсказки, из которой готовый стат берёт число (copy.flask слоя языка): её текст — «число самого предмета «…»»
 TIP = {'flask_life': 'life', 'flask_mana': 'mana', 'flask_instant': None, 'flask_secs': None, 'flask_per_sec': None,
        'charm_secs': 'lasts', 'flask_uses': 'consumes', 'flask_charges': 'consumes'}
@@ -572,6 +576,46 @@ def base_line(cat, at, slot, worn_item, item, lang='ru'):
         return None
     name = _i18n.low(str((herostats._names(cat, lang).get(first) or (first, first))[0]), lang)
     return tr('как база: %s %s → %s') % (name, herostats._num(now), herostats._num(new))
+
+
+BAUBLE = "Glassblower's Bauble"
+
+
+def polish(cat, item, lang='ru'):
+    """Качество флакону жизни или маны item: {was, top — было и предел, %, said — «восстановление здоровья 1250 → 1500»}. Поднимает его «Стекольная
+    масса» («Improves the quality of a flask», таблица игры CurrencyItems): оберегу — нет. None — полное, осквернён, не опознан или не флакон."""
+    import herostats
+    if place_of(item) not in FLASKS or item.get('corrupted') or not item.get('identified', True):
+        return None
+    now, top = flasks.numbers(cat, item), flasks.rule(cat, 'quality').get('max') or 20
+    if not now or now['quality'] >= top or not now.get('recover'):
+        return None
+    stats, keys, when = flasks.item_stats(cat, item)
+    then, sid = flasks.of_base(cat, item.get('base_en'), stats, top, keys=keys, when=when), 'flask_' + now['kind']
+    name = i18n.low(str((herostats._names(cat, lang).get(sid) or (sid, sid))[0]), lang)
+    return {'was': now['quality'], 'top': top, 'said': i18n.beside(name, '%s → %s' % (herostats._num(now['recover']), herostats._num(then['recover'])))}
+
+
+def with_usual(cat, lists):
+    """Списки мест (herostats.stage_lists), где у флакона, о котором план молчит, — обычный (USUAL): итог героя флаконов не видит, и без списка окно
+    о них ничего бы не сказало."""
+    table, out = (((cat or {}).get('stats') or {}).get('stats')) or {}, dict(lists)
+    for place, usual in USUAL.items():
+        if place in out and not any(x['id'] in READY_IDS for g in usual for x in out[place].get(g) or ()):
+            rows = {g: [{'id': sid} for sid in ids if sid in table] for g, ids in usual.items()}
+            out[place] = dict(rows, own=True) if any(rows.values()) else out[place]
+    return out
+
+
+def charm_measure(cat, at):
+    """Чем меряют два оберега: (билд на шаге, обычный ли список). Список «Обереги» плана — он и есть; без него — их же числа (CHARM_USUAL), а не
+    общий список статов: в нём сопротивления и здоровье, которых оберег герою не держит. Числа сравнивают обереги одной базы; что нужнее —
+    иммунитет к поджогу или к заморозке, — они не скажут (charmuse, server._charm_rows)."""
+    table, lists = (((cat or {}).get('stats') or {}).get('stats')) or {}, at.get('lists') if isinstance(at.get('lists'), dict) else {}
+    if any(x['id'] in READY_IDS for g in ('order', 'sum', 'tie') for x in (lists.get(CHARMS) or {}).get(g) or ()):
+        return at, False
+    own = {'own': True, 'order': [], 'sum': [{'id': sid} for sid in CHARM_USUAL if sid in table], 'tie': []}
+    return dict(at, lists=dict(lists, **{CHARMS: own})), True
 
 
 def judged(at, slot, *items):

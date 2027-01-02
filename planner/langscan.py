@@ -29,7 +29,7 @@ JS_CALLS = ('T', 'TK', 'TN', 'plural')
 # --- Python ---------------------------------------------------------------------------------------
 
 def py_literals(src):
-    """Строковые литералы модуля с кириллицей: [{text, line, col, end_line, end_col, call, doc, fstr}].
+    """Строковые литералы модуля с кириллицей и все обёрнутые вызовом перевода: [{text, line, col, end_line, end_col, call, doc, fstr}].
     call — имя вызова перевода, аргументом которого литерал стоит (tr('…') -> 'tr'), иначе None;
     doc — это докстрока (в проверку не идёт); fstr — кусок f-строки (обернуть его нельзя).
     Место — как у ast: строка с 1, столбец в байтах UTF-8."""
@@ -55,7 +55,8 @@ def py_literals(src):
                 calls[id(arg)] = name
     out = []
     for node in ast.walk(tree):
-        if isinstance(node, ast.Constant) and isinstance(node.value, str) and CYR.search(node.value):
+        # обёрнутый литерал — текст программы и без кириллицы: «{0}: {1}» без перевода отдавал бы по-русски всё, что в него вложено
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and (CYR.search(node.value) or id(node) in calls):
             out.append({'text': node.value, 'line': node.lineno, 'col': node.col_offset,
                         'end_line': node.end_lineno, 'end_col': node.end_col_offset,
                         'call': calls.get(id(node)), 'doc': id(node) in docs, 'fstr': id(node) in fparts})

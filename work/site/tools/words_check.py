@@ -14,7 +14,10 @@ Not counted: the English name in brackets right after the local one («Коло�
 them on purpose, so that a guide in English can be found); a word the program's own translation into that language uses
 (the editor's tab «Build»); the code of the page's language on the program's language button; a name of the game that
 the client of this language itself leaves in English — its name there is the same («Withered Wand» in the Thai client)
-or the client's data have no name of their own for it (the Thai «Artificer's Orb»: other languages' data know the name).
+or the client's data have no name of their own for it (the Thai «Artificer's Orb»: other languages' data know the name);
+names people gave, wherever they stand — the titles of the catalogue's plans (site/plans/index.json) and the rare items of the
+trial hero (items.py NAMES: the Thai client calls rare items in English); the unit of a big number («16.8k», «1.48M») and the
+tier of a map («T6»).
 Names come from the catalogue of game data (catalog/data/<version>: areas, lang-<code>.json, names-<code>.json.gz).
 Exit code 1 when something is found."""
 import gzip
@@ -22,6 +25,9 @@ import json
 import re
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from items import NAMES  # noqa: E402
 
 project, raw = Path(sys.argv[1]).resolve(), Path(sys.argv[2])
 codes = sys.argv[3:] or ['en', 'ru', 'de', 'es', 'fr', 'ja', 'ko', 'pt', 'th', 'tr']
@@ -33,6 +39,8 @@ ALLOW = {'poe2', 'runbook', 'hc', 'ssf', 'dov', 'trial', 'f2', 'f3', 'f7', 'alt'
 LATIN = re.compile(r"[A-Za-z][A-Za-z0-9'’-]*")
 PAIR = re.compile(r'\s*\((?:The |A |An )?[A-Z][^()А-Яа-яЁё]*\)')     # «Местное (English)»: the English half of a pair
 CYR = re.compile(r'[А-Яа-яЁё][А-Яа-яЁё-]*')
+SIGNS = re.compile(r'(?<=\d)[kM]\b|\bT\d{1,2}\b')      # «16.8k», «T6»
+PLANS = {t for p in json.loads((project / 'site' / 'plans' / 'index.json').read_text(encoding='utf-8'))['plans'] for t in p['title'].values()}
 data = project / 'catalog' / 'data'
 cat = data / (data / 'current.txt').read_text(encoding='utf-8').strip()
 areas = json.loads((cat / 'areas.json').read_text(encoding='utf-8'))
@@ -93,7 +101,9 @@ for code in codes:
             continue
         for whole in path.read_text(encoding='utf-8').splitlines():
             stripped = PAIR.sub('', whole)                   # the pair's English half goes; a lone «(English)» stays
-            piece = stripped if stripped.strip() else whole
+            piece = SIGNS.sub(' ', stripped if stripped.strip() else whole)
+            for given in PLANS | {n[code] for n in NAMES.values() if code in n}:
+                piece = piece.replace(given, ' ')
             bad = []
             if code != 'ru':
                 bad += ['cyrillic: ' + w for w in CYR.findall(piece)]

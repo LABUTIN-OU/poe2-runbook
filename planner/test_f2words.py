@@ -12,11 +12,13 @@ import json
 import os
 import sys
 import unittest
+from pathlib import Path
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import gamedata  # noqa: E402
+import herostats  # noqa: E402
 import i18n  # noqa: E402
 import itemcopy  # noqa: E402
 import test_coins  # noqa: E402
@@ -171,6 +173,7 @@ class GemTest(Window):
         self.assertEqual(self.note(odd, 'Wonder', 'Проба')[2], 'база «Проба» не найдена в данных игры')
 
 
+@unittest.skipUnless((Path(__file__).resolve().parent / 'static/icons/skill-spectre-powered-zealot.webp').is_file(), 'картинок игры рядом нет (выгрузка исходников)')
 class MonsterPictureTest(test_invest.HeroCase):
     """Камень с монстром в строке F2 — с картинкой его плитки; файла такой картинки нет — с общей картинкой камня."""
     goals = test_invest.MonsterGemTest.goals
@@ -183,6 +186,9 @@ class MonsterPictureTest(test_invest.HeroCase):
         general = [next(g['icon'] for g in self.cat['gems'].values() if g.get('name') == en) for en in test_invest.MONSTERS]
         own = ['skill-spectre-powered-zealot', 'skill-companion-diretusk-boar', 'skill-soul-crystal-bramble-rhoa']
         self.assertEqual(len(set(general)), 3)
+        # плитка «Игры» — та же картинка: пока программа её не называла, место картинки было пустым и мигало при каждой перерисовке (30.12.2026)
+        tiles = lambda goals: [g.get('gemIcon') for g in goals if g['id'].startswith('skill-monster-')]     # noqa: E731
+        self.assertEqual(tiles(app.plan['goals']), [own[0]] + general[1:])
 
         def pictures(ts):
             with app.cond:
@@ -201,6 +207,8 @@ class MonsterPictureTest(test_invest.HeroCase):
             with mock.patch.object(type(app), 'icon_names', return_value=files):
                 app._desks.clear()
                 self.assertEqual(pictures(300.0 + n), [want, want], files)
+                self.assertEqual(tiles(gamedata.with_facts(self.cat, {'goals': [dict(g) for g in self.goals]}, set(files))['goals']),
+                                 [w or g for w, g in zip(want, general)], files)
 
 
 class FlagTest(Window):
@@ -235,6 +243,40 @@ class FlagTest(Window):
                     self.assertTrue(text.endswith(want), (lang, where, text))
                     self.assertEqual(dec, test_coins.LUCKY_ID)
         self.assertEqual(said(id='res_fire', hero=0, heroNew=13, unit='%')[0], 'решает x: 0 → 13%')
+
+
+class RowNameTest(Window):
+    """«решает выживаемость героя: 6262 → 6579»: имя строки, которую пишет сама программа, — на языке страницы."""
+
+    def test_every_page_language(self):
+        app = self.on.start()
+        for lang in PAGES:
+            for sid, word in ((herostats.SURVIVAL, i18n.tr('Выживаемость героя')), (herostats.DAMAGE, i18n.tr('Урон героя')), ('kind', i18n.tr('База'))):
+                ans, st = {}, {'by': {'id': sid, 'short': word}, 'lines': [{'id': sid, 'delta': 1, 'now': 6262, 'new': 6579, 'arm': True, 'decides': True},
+                                                                          {'id': 'res_cold', 'delta': -1}]}
+                app._decided(ans, st, lang)
+                text = i18n.to(ans['by'], lang)
+                self.assertIn(i18n.low(i18n.to(word, lang), lang), text, lang)
+                if lang != 'ru':
+                    self.assertNotRegex(text, i18n.CYR, lang)
+                self.assertEqual(ans['dec'], sid)
+
+
+class KindTest(Window):
+    """Решила база по плану: род базы в причине — тем же названием, что в её строке («AR → ES»), а не кодом игры."""
+
+    def test_every_page_language(self):
+        app = self.on.start()
+        for lang in PAGES:
+            for now, new, want in (('AR/ES', 'EV', 'AR/ES → EV'), (None, 'ES', '%s → ES' % i18n.to(i18n.tr('нет'), lang))):
+                ans, st = {}, {'by': {'id': 'kind', 'short': i18n.tr('База')}, 'lines': [
+                    {'id': 'kind', 'cls': 'kind', 'now': 'str_int_armour', 'new': 'dex_armour', 'nowName': now, 'newName': new, 'delta': 1, 'decides': True},
+                    {'id': 'res_cold', 'delta': -1}]}
+                app._decided(ans, st, lang)
+                text = i18n.to(ans['by'], lang)
+                self.assertTrue(text.endswith(want), (lang, text))
+                self.assertNotIn('_armour', text)
+                self.assertEqual(ans['dec'], 'kind')
 
 
 class CorruptedTest(Window):

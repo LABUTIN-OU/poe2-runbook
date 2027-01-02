@@ -60,6 +60,7 @@ AMULET = '''Класс предмета: Амулеты
 +25(21-25)% к сопротивлению огню
 '''
 PLAIN_AMULET = AMULET.replace('--------\nАктивирует {node} (enchant)\n', '')
+OTHER_AMULET = PLAIN_AMULET.replace('Жуткая защита', 'Жуткий венец')       # другой амулет: у того же — то же имя
 
 
 class DataTest(unittest.TestCase):
@@ -333,7 +334,7 @@ class AppTest(AppBase):
         self.assertNotIn('skip', t)
         self.assertEqual(app.view('en')['tree']['anoint'][0]['name'], 'Splintering Force')
         # другой амулет без зачарования: с надетого узел теряется — у строки слота её узел и рецепт
-        self.assertTrue(app.take_copy(PLAIN_AMULET))
+        self.assertTrue(app.take_copy(OTHER_AMULET))
         cp = app.view()['copy']
         self.assertNotIn('anoint', cp)
         self.assertEqual(cp['rows'][0]['anoint'][0]['name'], 'Разбивающая сила')
@@ -344,7 +345,7 @@ class AppTest(AppBase):
         счёт» окна помечена: anoint — имя узла и рецепт на языке страницы (строка игры — как была)."""
         app = self.start(self.path_to('minion_offence15')[:-3])
         self.wear(app, 'Разбивающая сила')
-        self.assertTrue(app.take_copy(PLAIN_AMULET))
+        self.assertTrue(app.take_copy(OTHER_AMULET))
         gone = [o for o in app.view()['copy']['rows'][0]['answer']['offs'] if o['kind'] == 'gone']
         self.assertEqual([(o['line'], o.get('anoint')) for o in gone],
                          [('Активирует Разбивающая сила', {'name': 'Разбивающая сила',
@@ -383,7 +384,7 @@ class AppTest(AppBase):
         self.assertEqual((t['anoint'][0]['name'], t['anoint'][0]['state'], t['anoint'][0]['saves']), ('Вооружённая сила', 'plan', 3))
         self.assertEqual((before['total'], t['total'], t['taken']), (len(path), len(path) - 2, 1))
         self.assertEqual(app.view('en')['tree']['anoint'][0]['name'], 'Armed Force')
-        self.assertTrue(app.take_copy(PLAIN_AMULET))
+        self.assertTrue(app.take_copy(OTHER_AMULET))
         gone = [o for o in app.view()['copy']['rows'][0]['answer']['offs'] if o['kind'] == 'gone']
         self.assertEqual([(o['line'], o.get('anoint')) for o in gone],
                          [('Активирует Вооружённая сила', {'name': 'Вооружённая сила',

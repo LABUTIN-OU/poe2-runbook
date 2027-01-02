@@ -44,9 +44,9 @@ STAGES = [{'id': 'start', 'name': 'Старт', 'tree': 'start', 'attrs': [], 's
 
 # Откуда узлы без пути — в том виде, в каком их знает проверка (jewels.loose): самоцвет вокруг одного ключевого узла, самоцвет-кольцо
 # вокруг своего гнезда (три размера) и узел Восхождения вокруг взятых ключевых.
-AROUND_KEY = {'unique': 'From Nothing', 'by': 'keystone', 'radius': 1000}
-RING = {'unique': 'Controlled Metamorphosis', 'by': 'socket', 'rings': [[1, 3200, 3400], [2, 4050, 4200], [3, 2850, 2950]]}
-AROUND_TAKEN = {'node': 'AscendancyDruid1Notable1', 'asc': 'Oracle', 'by': 'taken', 'radius': 1500}
+AROUND_KEY = {'unique': 'From Nothing', 'by': 'keystone', 'radius': 840}
+RING = {'unique': 'Controlled Metamorphosis', 'by': 'socket', 'rings': [[1, 3200, 3400], [2, 4000, 4200], [3, 2850, 2950]]}
+AROUND_TAKEN = {'node': 'AscendancyDruid1Notable1', 'asc': 'Oracle', 'by': 'taken', 'radius': 1260}
 
 
 def with_ring(geo):
@@ -56,7 +56,7 @@ def with_ring(geo):
     второе, от sock3 до far — третье."""
     n = len(geo['nodes'])
     return {'nodes': geo['nodes'] + [['sock', -200, -300, 4, 'Jewel Socket'], ['key', 3000, 0, 3, 'Keystone'], ['key2', 6000, 0, 3, 'Far Keystone'],
-                                     ['near', 3100, 0, 0, 'Life'], ['edge', 3900, 0, 0, 'Fire'], ['out', 4100, 0, 0, 'Cold'], ['far', 6100, 0, 0, 'Chaos'],
+                                     ['near', 3100, 0, 0, 'Life'], ['edge', 3830, 0, 0, 'Fire'], ['out', 4100, 0, 0, 'Cold'], ['far', 6100, 0, 0, 'Chaos'],
                                      ['sock2', 0, 2000, 4, 'Jewel Socket'], ['sock3', 3200, 100, 4, 'Jewel Socket'], ['key3', 300, -200, 3, 'Near Keystone'],
                                      ['lone', 1500, -200, 0, 'Evasion'], ['key4', 1400, -200, 3, 'Lone Keystone'], ['past', 2000, -200, 0, 'Block']],
             'edges': geo['edges'] + [[2, n], [n + 3, n + 4], [n + 4, n + 5], [3, n + 7], [5, n + 9], [n + 10, n + 12]]}
@@ -551,7 +551,7 @@ class ServerTest(unittest.TestCase):
         self.assertEqual([(r['by'], r['name'], r.get('asc')) for r in view], [('keystone', 'Из ничего (From Nothing)', None),
                          ('socket', 'Управляемый метаморфоз (Controlled Metamorphosis)', None), ('taken', 'Переплетённые реальности (Entwined Realities)', 'Oracle')])
         self.assertEqual((view[0]['radius'], view[1]['rings'][4], view[2]['radius'], view[2]['node']),
-                         (1000, [5, 1250, 1550, 'Влияет только на пассивные умения внутри средне-большого кольца'], 1500, AROUND_TAKEN['node']))
+                         (840, [5, 1050, 1302, 'Влияет только на пассивные умения внутри средне-большого кольца'], 1260, AROUND_TAKEN['node']))
         nodes = [{'id': 'a'}, {'id': 'b', 'attr': 'str'}, {'id': 'sock'}, {'id': 'near'}, {'id': 'edge'}]
         save = lambda nodes: self.app.save_build({'tree': {'versions': [START, {'id': 'maps', 'name': 'Карты', 'nodes': nodes}]}})     # noqa: E731
         self.assertEqual(save(nodes), (True, []))

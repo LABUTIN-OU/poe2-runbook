@@ -380,7 +380,8 @@ class WindowTest(tc.NewDeskCase):
 
     @staticmethod
     def lines(row):
-        return row['verdict'], [(x['id'], x['hero'], x['heroNew']) for x in row['st']['lines']]
+        """Вердикт и строки: было у героя → станет. У живучести итог героя — сами её числа."""
+        return row['verdict'], [(x['id'], x.get('hero', x.get('now')), x.get('heroNew', x.get('new'))) for x in row['st']['lines']]
 
     def kept(self, slot='ring'):
         return next(e['item'] for k, e in self.app.run.worn.items() if k == herostats.worn_key(slot))
@@ -429,14 +430,16 @@ class WindowTest(tc.NewDeskCase):
         свойства» просят подробную копию и не говорят ни «продать», ни «оставить». С подробной ответ — прежний."""
         self.wear(self.good(), 'ring')
         row = self.ask(short(self.weak()))['ring']
-        self.assertEqual((row['answer']['kind'], row['answer']['why']), ('notbetter', 'не лучше надетого · ' + WHY))
+        self.assertEqual((row['answer']['kind'], row['answer']['why']), ('uncounted', 'хуже на 8% · ' + WHY))
         self.assertEqual({k: row['craftLine'][k] for k in ('kind', 'answer', 'why')},
                          {'kind': 'short', 'answer': 'Нужна подробная копия', 'why': WHY})
         data = i18n.render(self.app.craft_view('ru'), 'ru', self.app.names('ru'), plain=True)
         self.assertEqual((data['table']['answer']['why'], data['table'].get('cells'), data['mods']['dead']), (WHY, None, 'short'))
         self.assertIsNone(data.get('error'))
         row = self.ask(self.weak())['ring']
-        self.assertNotEqual((row['answer']['why'], row['craftLine']['kind']), ('не лучше надетого · ' + WHY, 'short'))
+        self.assertTrue(row['answer']['why'].startswith('хуже на 8%'), row['answer']['why'])
+        self.assertNotIn(WHY, row['answer']['why'])
+        self.assertNotEqual(row['craftLine']['kind'], 'short')
         self.assertIsNone(self.app.craft_view('ru')['mods']['dead'])
 
     def test_the_worn_item_and_craft(self):
@@ -455,7 +458,7 @@ class WindowTest(tc.NewDeskCase):
         """Уникальный и осквернённый: о них и по простой копии всё известно."""
         self.wear(self.good(), 'ring')
         row = self.ask(short(self.weak()).rstrip('\n') + SEP + 'Осквернено\n')['ring']
-        self.assertEqual((row['answer']['kind'], row['answer']['why']), ('sell', 'не лучше надетого · осквернён — изменить нельзя'))
+        self.assertEqual((row['answer']['kind'], row['answer']['why']), ('sell', 'хуже на 8% · осквернён — изменить нельзя'))
         self.assertFalse(itemcopy.short(self.kept()))
 
 
@@ -484,7 +487,7 @@ class FlaskTest(unittest.TestCase):
                     row = next(r for r in cp['rows'] if r['row'] == cp['pick'])
                     got.append((cp['answer']['kind'], str(cp['answer']['why']), [(x['id'], x['now'], x['new']) for x in row['st']['lines']]))
                 self.assertEqual(got[0], got[1], (lang, base))
-                self.assertEqual((got[0][0], got[0][1], got[0][2][0][0]), ('notbetter', 'хуже надетого', sid), (lang, base))
+                self.assertEqual((got[0][0], got[0][1], got[0][2][0][0]), ('sell', 'хуже надетого', sid), (lang, base))
 
 
 class JewelTest(th.AppCase):
@@ -500,21 +503,25 @@ class JewelTest(th.AppCase):
         self.at = getattr(self, 'at', 300.0) + 1
         self.app.desk = None
         self.assertTrue(self.app.take_copy(text, ts=self.at))
-        return {r['jewel']['node']: r for r in self.app.view()['copy']['rows']}[self.SOCKET]
+        for _again in range(5):         # крафт окно досчитывает следующим состоянием
+            row = {r['jewel']['node']: r for r in self.app.view()['copy']['rows']}[self.SOCKET]
+            if row['answer'] is not None:
+                break
+        return row
 
     def test_a_jewel_in_a_socket(self):
         near = th.RadiusTest('test_an_ordinary_jewel_is_the_same_item')
         near.cat, near.tree, near.kinds = self.cat, self.tree, self.kinds
-        self.take(self.SOCKET, *near.ring(self.SOCKET, 0, 1000, 'small')[:3])
+        self.take(self.SOCKET, *near.ring(self.SOCKET, 0, th.SMALL, 'small')[:3])
         self.ask(short(self.jewel(20)))
         self.assertTrue(self.app.wear({'row': 'jewel:' + self.SOCKET}))
         self.app.view()
         self.assertEqual(self.app._dmg[1]['hin']['mods'].get('maximum_energy_shield_+%'), 60)     # три узла по 20%
         full, brief = self.ask(self.jewel(10)), self.ask(short(self.jewel(10)))
         self.assertEqual([(r['verdict'], WindowTest.lines(r)) for r in (brief,)], [(full['verdict'], WindowTest.lines(full))])
-        self.assertEqual((full['verdict'], str(full['answer']['why'])), ('worse', 'не лучше вставленного'))
+        self.assertEqual((full['verdict'], str(full['answer']['why'])), ('worse', 'хуже на 3%'))
         said = [i18n.render(x, 'ru', self.app.names('ru'), plain=True) for x in (brief['answer'], self.app.view()['copy']['answer'])]
-        self.assertEqual([(x['kind'], x['why']) for x in said], [('notbetter', 'не лучше вставленного · ' + WHY)] * 2)
+        self.assertEqual([(x['kind'], x['why']) for x in said], [('uncounted', 'хуже на 3% · ' + WHY)] * 2)
         self.assertEqual(self.ask(self.jewel(20))['verdict'], 'worn')
 
 
@@ -560,25 +567,24 @@ class DamageTest(BladeCase):
 
 
 class AdviceTest(BladeCase):
-    """Находка по статам — как надетое: «оставить» её, когда мест для свойств на ней больше. У надетого, записанного простой
-    копией, мест не видно: окно и «Верстак» просят подробную и «продать» не говорят."""
+    """Находка по статам — как надетое. Свободные места сами слова не дают (правило автора 30.12.2026): они стоят того, что на них ляжет, —
+    это и есть шанс крафта. Поэтому и простая запись надетого, где мест не видно, ответу не мешает."""
     stages = ti.WorthTest.stages
     OLD = 'LocalAddedPhysicalDamage2', 'Dexterity2', 'LifeGainedFromEnemyDeath2'
     WORN = 'у надетого не видно префиксов и суффиксов — скопируйте его через Ctrl+Alt+C'
 
     def test_a_find_with_more_room(self):
+        """Мест на находке больше, а сделать её лучше надетого крафт не может: слово — одного сравнения, «не нужно · почти так же», какой
+        копией ни записано надетое."""
         old, new = self.blade('Старый', *self.OLD), self.blade('Новый', *self.OLD[:2])
-        self.put(short(old))
-        row = self.look(new)
-        self.assertEqual((row['verdict'], row['answer']['kind'], row['answer']['why']),
-                         ('same', 'notbetter', 'не лучше надетого · ' + self.WORN))
-        self.assertEqual((row['craftLine']['kind'], row['craftLine']['why']), ('short', self.WORN))
-        self.put(old)
-        row = self.look(new)
-        self.assertEqual((row['verdict'], row['answer']['kind'], row['answer']['why']), ('same', 'keep', 'по свойствам как надетое'))
+        for look in (short, str):
+            self.put(look(old))
+            row = self.look(new)
+            self.assertEqual((row['verdict'], row['answer']['kind'], row['answer']['why']), ('same', 'sell', 'почти так же'))
+            self.assertEqual((row['craftLine']['kind'], row['craftLine']['hold'], row['craftLine']['why']), ('no', 'sell', 'почти так же'))
 
     def test_a_find_without_room(self):
-        """Мест на находке нет — решать местами нечего: «продать», какой копией ни записано надетое."""
+        """Мест на находке нет — и крафтить нечего: слово то же, какой копией ни записано надетое."""
         old = self.OLD + ('LocalAddedFireDamage2', 'WeaponElementalDamage2')
         for look in (short, str):
             self.put(look(self.blade('Старый', *old)))
@@ -610,21 +616,22 @@ class WornTest(tc.NewDeskCase):
     def test_the_craft_page_names_the_slot(self):
         full, _needs, _said = self.page()
         self.assertEqual([s for s, r in full.items() if r.get('unseen')], [])
-        self.assertIn('сущность таяния', str(full['helmet']['upgrade']['tool']))
+        self.assertIn('сущность изоляции', str(full['helmet']['upgrade']['tool']))
         self.brief()
         rows, _needs, _said = self.page()
         self.assertEqual([s for s, r in rows.items() if r.get('unseen')], ['helmet'])
         self.assertIsNone(rows['helmet']['upgrade'])
 
     def test_the_needs_name_the_item(self):
-        """Сущность на синем шлеме закрывала холод. По простой копии она не названа: холод остался незакрытым, и строка под
-        заголовком говорит, на каком предмете есть что посмотреть; у подробной копии её нет."""
+        """Сущность на синем шлеме — огню. По простой копии она не названа, и строка под заголовком говорит, на каком предмете есть
+        что посмотреть; у подробной копии её нет."""
+        means = lambda needs: [f['what'] for f in needs['res_fire']['fixes']]           # noqa: E731
         _rows, full, said = self.page()
-        self.assertGreaterEqual(full['res_cold']['after']['lo'], 75)
+        self.assertEqual(means(full), ['essence'])
         self.assertIsNone(said)
         self.brief()
         _rows, needs, said = self.page()
-        self.assertLess(needs['res_cold']['after']['lo'], 75)
+        self.assertNotIn('essence', means(needs))
         self.assertEqual(str(said), 'Шлем · ' + WHY)
 
     def test_a_need_is_not_called_hopeless(self):
@@ -669,14 +676,14 @@ class InvestTest(ti.HeroCase):
         text = self.dagger('LocalIncreasedPhysicalDamagePercent2', 'LocalAddedPhysicalDamage2', rarity='Редкий')
         self.wear(short(text))
         got = self.ask('Exalted Orb')
-        self.assertEqual((got['verdict'], got['why']), ('hold', AdviceTest.WORN))
+        self.assertEqual((got['verdict'], got['why']), ('uncounted', AdviceTest.WORN))
         self.wear(text)
         self.assertNotIn('Ctrl+Alt+C', str(self.ask('Exalted Orb').get('why')))
 
     def test_what_the_copy_does_not_hide(self):
         """Не подходит по редкости — так и сказано: копия тут ни при чём."""
         self.wear(short(self.dagger('LocalIncreasedPhysicalDamagePercent2')))
-        self.assertEqual(self.ask('Exalted Orb')['why'], 'нужен жёлтый предмет со свободным местом: из надетых такого нет')
+        self.assertEqual(self.ask('Exalted Orb')['why'], 'ждёт жёлтую вещь со свободным местом')
 
 
 class NeedTest(unittest.TestCase):
@@ -691,6 +698,7 @@ class NeedTest(unittest.TestCase):
         amulet = item_text('Амулеты', 'Редкий', 'Знак бури', 'Лазурный амулет', ilvl=30,
                            extra=[['{ Собственное свойство — Мана }', '+25(20-30) к максимуму маны (implicit)']],
                            mods=[mod_text(cat, 'Strength2', 10), mod_text(cat, 'IncreasedLife2')])
+        self.assertTrue(self.app.pick({'node': 'intelligence12', 'attr': 'int'}))       # узел мимо плана назван: сила известна точно
         self.wear(look(amulet), 'slot:amulet:')
         boots = self.answer(tw.GREAVES)
         self.wear(tw.GREAVES, 'slot:boots:')

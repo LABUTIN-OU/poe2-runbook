@@ -39,6 +39,8 @@
   "interlude_1": "1つ目",
   "interlude_2": "2つ目",
   "interlude_3": "3つ目",
+  "fight_quest": "クエスト戦",
+  "fight_repeat": "再戦",
   "cond_armour": "アーマーなし",
   "cond_res": "耐性{n}%",
   "t_physical": "物理",
@@ -99,6 +101,7 @@
   "bio_none": "なし",
   "bio_offatlas": "アトラスにない",
   "versions": "バージョン",
+  "phases": "フェーズ",
   "res_none": "なし",
   "pct": "{n}%",
   "hero": "ヒーロー",
@@ -147,6 +150,7 @@
   "asinia.maps_h": "マップでは",
   "asinia.maps": "同じアシニアが、マップ{maps}に{name}という名前で登場します。攻撃は同じですが、ダメージとライフはマップのレベルに応じて変わります。",
   "kulemak.eyebrow": "アビス · ピナクルボス",
+  "damage.changed": "2026年12月30日にゲーム側でこのボスのダメージが変更されましたが、どれだけ変わったかは公表されていません。下の数値は変更前に計算したものです。攻撃はこれより強い可能性があります。",
   "kulemak.lead": "4連戦で、1戦ごとに強くなります。",
   "kulemak.green": "緑の薙ぎ払い",
   "kulemak.mine": "マイン",
@@ -154,6 +158,7 @@
   "kulemak.beam": "目から放つ3本の光線",
   "kulemak.beam.hear": "光線の前に、クーラマクは「永遠の悲しみ」か「終わらぬ憎しみ」について語ります。",
   "kulemak.beam.note": "感電させます。最初のヒット以降、続くヒットはどれも受けるダメージが大きくなります。",
+  "brambleghast.hammer.note": "2本の蔓がほぼ同時に同じ場所を叩きます。両方に当たると受けるダメージは2倍になります。",
   "kulemak.tele": "テレポートからの一撃",
   "kulemak.cleave2": "強化二連薙ぎ払い",
   "kulemak.cold": "冷気の薙ぎ払い",
@@ -175,6 +180,9 @@
   "essie.statue.note": "両脇に現れる紫の帯です。癇癪のあとに爆発し、その後20秒間、混沌ダメージを与え続けます。",
   "veil.name": "ベールの王",
   "yama.doubles": "ヤマの分身",
-  "yama.doubles.hear": "叩きつけの前に、ヤマは「ヤマは君の運命を知ってるぞ！」か「君はふさわしくない！」と叫びます。"
+  "yama.doubles.hear": "叩きつけの前に、ヤマは「ヤマは君の運命を知ってるぞ！」か「君はふさわしくない！」と叫びます。",
+  "geonor.count": "伯爵",
+  "geonor.wolf": "狼形態の伯爵",
+  "geonor.putrid": "堕落した狼"
  }
 }

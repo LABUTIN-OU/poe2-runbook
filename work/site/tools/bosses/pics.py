@@ -16,8 +16,9 @@ MonsterVarieties квадрат 512×512 (прозрачный фон, ноги 
 у пары — только оба сразу: одна фигура пары на месте двух выглядела бы одним боссом. Из снимка — два размера WebP:
   360/<имя>.webp — 360×360: рамка страницы босса (во всю высоту рамки 180 точек — вдвое плотнее) и рамка карточки в списке
                    боссов и на «Картах»;
-  112/<имя>.webp — 112×112: строка «Версии» страницы босса (40 точек — вдвое плотнее и больше).
-<имя> — адрес страницы босса, у второго из пары — «<адрес>-2». Рядом — index.json: набор, версия раздела, у кого какие
+  112/<имя>.webp — 112×112: строки «Версии» и «Фазы» страницы босса (40 точек — вдвое плотнее и больше).
+<имя> — адрес страницы босса, у второго из пары — «<адрес>-2», у тела другой фазы того же босса — «<адрес>-phase-<номер>» (только 112:
+порочный волк на странице графа Жеонора); фаза с телом самой картинки босса берёт её. Рядом — index.json: набор, версия раздела, у кого какие
 картинки, у кого их нет и почему. Лишние файлы прежних наборов из 360/ и 112/ убираются.
 
 Раздел держит свои картинки у себя (src/bosses/pics): в открытый репозиторий идут только work/site/src и tools, а сайт
@@ -73,8 +74,17 @@ def main(argv):
     from PIL import Image
     index = json.loads((folder / 'index.json').read_text(encoding='utf-8'))
     calc = json.loads((src / ('calc-%s.json' % version)).read_text(encoding='utf-8'))
-    bosses, none = {}, {}
+    bosses, none, phases = {}, {}, {}
     made = {k: {} for k in SIZES}
+
+    def add(name, vid, sizes):
+        with Image.open(folder / index[vid]['file']) as im:
+            im = im.convert('RGBA')
+            for key in sizes:
+                small = im.resize((SIZES[key],) * 2, Image.LANCZOS)
+                buf = io.BytesIO()
+                small.save(buf, 'WEBP', quality=QUALITY, method=METHOD)
+                made[key][name] = buf.getvalue()
     for slug, b in calc['bosses'].items():
         parts = b['name']['parts']
         why = []
@@ -94,13 +104,16 @@ def main(argv):
         names = [slug if n == 0 else '%s-%d' % (slug, n + 1) for n in range(len(parts))]
         bosses[slug] = names
         for n, p in zip(names, parts):
-            with Image.open(folder / index[p['id']]['file']) as im:
-                im = im.convert('RGBA')
-                for key, size in SIZES.items():
-                    small = im.resize((size, size), Image.LANCZOS)
-                    buf = io.BytesIO()
-                    small.save(buf, 'WEBP', quality=QUALITY, method=METHOD)
-                    made[key][n] = buf.getvalue()
+            add(n, p['id'], SIZES)
+        # тела фаз: у первой — картинка самого босса, у прочих — свои; тела нет в наборе — у фазы пустое место
+        own = {p['id']: n for n, p in zip(names, parts)}
+        for n, p in enumerate(b.get('phases') or (), 1):
+            rec = index.get(p['id']) or {}
+            name = own.get(p['id'])
+            if name is None and rec.get('ok') and (folder / rec['file']).is_file():
+                name = '%s-phase-%d' % (slug, n)
+                add(name, p['id'], ['112'])
+            phases.setdefault(slug, []).append(name)
     # запись: только изменившиеся файлы; лишние — прочь (только *.webp в 360/ и 112/ этой папки)
     written = removed = 0
     total = {}
@@ -119,6 +132,8 @@ def main(argv):
         total[key] = sum(len(x) for x in files.values())
     info = {'set': folder.name, 'game': version, 'sizes': list(SIZES), 'quality': QUALITY, 'method': METHOD,
             'bosses': bosses, 'none': none}
+    if phases:
+        info['phases'] = phases
     text = json.dumps(info, ensure_ascii=False, indent=1) + '\n'
     ip = out / 'index.json'
     if not ip.is_file() or ip.read_text(encoding='utf-8') != text:
@@ -130,6 +145,8 @@ def main(argv):
     print('  files written %d, removed %d' % (written, removed))
     for slug, why in sorted(none.items()):
         print('  no picture: %s — %s' % (slug, why))
+    for slug, names in sorted(phases.items()):
+        print('  phases of %s: %s' % (slug, ', '.join(n or 'no picture' for n in names)))
 
 
 if __name__ == '__main__':

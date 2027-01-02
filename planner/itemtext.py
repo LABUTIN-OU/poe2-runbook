@@ -5,6 +5,8 @@
 """Предмет текстом клиента игры — каким его кладёт в буфер Ctrl+Alt+C клиент любого из языков. Для проверок: слова и фразы
 берутся из слоя языка каталога, числа — из записей баз и свойств. Поэтому на всех языках это один и тот же предмет, и новые
 данные игры его не старят. Чего в каталоге нет, о том говорит LookupError. Тот же предмет простой копией (Ctrl+C) — short."""
+import math
+
 import basepick
 import gamedata
 import itemcopy
@@ -32,12 +34,22 @@ def short(text):
             if mod is not None:
                 said = itemcopy.stat_line(ln)
                 mark = said['mark'] or (mod['kind'] if mod['kind'] in MARKED else mod.get('how'))
-                ln = itemcopy.bare_line(said['text']) + (' (%s)' % mark if mark else '')
+                bare = itemcopy.bare_line(said['text'])
+                if mod.get('up') and not said['fixed']:       # усиленное свойство: простая копия пишет число уже усиленным
+                    bare = itemcopy.RE_NUM.sub(lambda m: _grown(m.group(0), mod['up']), bare)
+                ln = bare + (' (%s)' % mark if mark else '')
                 ln = _added(rows, ln) if mod['kind'] not in MARKED else ln
             if ln is not None:
                 rows.append(ln)
         out.append('\n'.join(rows))
     return SEP.join(out) + '\n'
+
+
+def _grown(num, up):
+    """Число строки num, усиленное на up процентов: дробь отброшена у последней его цифры."""
+    part = num.replace(',', '.').partition('.')[2]
+    k = 10 ** len(part)
+    return '%s%g' % ('+' if num[0] == '+' else '', math.trunc(float(num.replace(',', '.')) * k * (1 + up / 100.0) + 1e-6) / k)
 
 
 def _added(rows, line):
@@ -83,7 +95,8 @@ class Client:
     def numbers(self, base, more):
         """Свои числа предмета: защита, дух, урон; у флакона и оберега — строки подсказки."""
         have, say = base.get('props') or {}, self.say.get('flask') or {}
-        out = ['%s: %d' % (self.props[p], v * (100 + more) // 100) for p, v in have.items() if v and p in self.props]
+        out = ['%s: %s' % (self.props[p], itemstats.prop_text(self.cat, p, v * (100 + more) // 100 if p in RAISE else v))
+               for p, v in have.items() if v and p in self.props]
         if weapondmg.white_of(base):
             out += weapondmg.lines(self.pack['props'], weapondmg.count(weapondmg.white_of(base), dict(weapondmg.nothing(), pct=more)))
         for field, nums in (('life', ('flask_life', 'flask_secs')), ('mana', ('flask_mana', 'flask_secs')), ('lasts', ('charm_secs',)),

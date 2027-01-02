@@ -30,13 +30,14 @@ import i18n  # noqa: E402
 import test_craftdesk as tc  # noqa: E402
 import test_invest  # noqa: E402
 
-# свойство игры -> вес. Герою 31-го уровня по уровню здоровье 3 (уровень 16), огонь 3 (24), мана 1 и сила 1; рано — здоровье 8
-# (54: герой 43-го) и огонь 7 (71: герой 56-го). Мана и сила ему ни к чему
+# свойство игры -> вес. Герою 31-го уровня по уровню здоровье 3 (уровень 16), огонь 3 (24), мана 1 и ловкость 1; рано — здоровье 8
+# (54: герой 43-го) и огонь 7 (71: герой 56-го). Мана и ловкость ему ни к чему
+# (сила дала бы здоровье)
 LINES = {'IncreasedLife3': 100, 'IncreasedLife8': 300, 'IncreasedMana1': 200,
-         'FireResist3': 100, 'FireResist7': 100, 'Strength1': 200}
+         'FireResist3': 100, 'FireResist7': 100, 'Dexterity1': 200}
 EARLY = {'IncreasedLife8', 'FireResist7'}
 USEFUL = {'IncreasedLife3', 'IncreasedLife8', 'FireResist3', 'FireResist7'}
-LATER = 'с 43 уровня героя (сейчас 31)'
+LATER = 'крафтить с 43 уровня героя (сейчас 31)'
 GREATER = ('Orb of Transmutation', 'Orb of Augmentation', 'Greater Orb of Transmutation', 'Greater Orb of Augmentation')
 
 
@@ -155,7 +156,7 @@ class ChanceTest(LevelCase):
     """«ПОПРОБОВАТЬ N%» — шанс того, что герой наденет сейчас."""
 
     def test_by_hand(self):
-        """Белое кольцо 75-го уровня: здоровье 3 и огонь 3 — по 10%, мана 20% и дальше огонь 3 (100 из 400), сила 20% и
+        """Белое кольцо 75-го уровня: здоровье 3 и огонь 3 — по 10%, мана 20% и дальше огонь 3 (100 из 400), ловкость 20% и
         дальше здоровье 3 (100 из 600) — 28,3%. Синее с маной — 25%. Прежний счёт брал и здоровье 8, и огонь 7: 83% и 50%."""
         d = self.desk()
         white, mana = self.word(d), self.word(d, 'IncreasedMana1')
@@ -173,7 +174,7 @@ class ChanceTest(LevelCase):
         d = self.desk()
         for level, early in ((None, EARLY), (43, {'FireResist7'}), (56, set())):
             for ilvl in (60, 75):
-                for mods, first in (((), 'PS'), (('IncreasedMana1',), 'S'), (('Strength1',), 'P')):
+                for mods, first in (((), 'PS'), (('IncreasedMana1',), 'S'), (('Dexterity1',), 'P')):
                     h = self.word(d.for_level(level) if level else d, *mods, ilvl=ilvl)
                     want = self.count(first, early=early, ilvl=ilvl)
                     if want >= craftdesk.DEAR_FLOOR:
@@ -184,10 +185,10 @@ class ChanceTest(LevelCase):
 
     def test_an_item_of_his_own_zone_as_before(self):
         """Вещь, что падает герою там, где он играет: ступеней не по уровню у неё нет — слово и шанс прежние."""
-        now = [self.word(self.desk(), *mods, ilvl=ilvl) for mods in ((), ('IncreasedMana1',), ('Strength1',)) for ilvl in (30, 33)]
+        now = [self.word(self.desk(), *mods, ilvl=ilvl) for mods in ((), ('IncreasedMana1',), ('Dexterity1',)) for ilvl in (30, 33)]
         with mock.patch.object(craftcore.Core, 'early', lambda *a, **k: False):
             tc.forget()
-            was = [self.word(self.desk(), *mods, ilvl=ilvl) for mods in ((), ('IncreasedMana1',), ('Strength1',)) for ilvl in (30, 33)]
+            was = [self.word(self.desk(), *mods, ilvl=ilvl) for mods in ((), ('IncreasedMana1',), ('Dexterity1',)) for ilvl in (30, 33)]
         self.assertEqual([(h['kind'], h.get('p'), said(h['why'])) for h in now], [(h['kind'], h.get('p'), said(h['why'])) for h in was])
         self.assertAlmostEqual(now[0]['p'], self.count('PS', ilvl=30), places=9)
 
@@ -198,7 +199,7 @@ class ChanceTest(LevelCase):
         p_t, p, miss = craftplan.catch_both(self.page, 75, good, 0, 0, early)
         self.assertAlmostEqual(p_t, 0.2)
         self.assertAlmostEqual(p, self.count('PS'))
-        self.assertAlmostEqual(miss, 0.4)                   # мана и сила — после них нужна Сфера усиления
+        self.assertAlmostEqual(miss, 0.4)                   # мана и ловкость — после них нужна Сфера усиления
         p_t, p, miss = craftplan.catch_both(self.page, 75, good, 0, 0)
         self.assertAlmostEqual(p, 0.2 + (0.2 + 0.3) / 4 + (0.2 + 0.1) / 6)
         self.assertAlmostEqual(miss, 0.8)
@@ -215,12 +216,12 @@ class ChanceTest(LevelCase):
 
     def test_a_dear_step_after_the_regal_orb(self):
         """Сфера царей добавляет случайное свойство: ступень не по уровню отнимает у предмета и удачу Сферы возвышения. Синее
-        с маной и силой, свободны по два места, в наборе 600; число шага — здоровье, первое по важности. Герой 43-го:
+        с маной и ловкостью, свободны по два места, в наборе 600; число шага — здоровье, первое по важности. Герой 43-го:
         здоровье — 400, рано один огонь 7 (100) — 5/6 × 4/6. Нынешнему — 1/3 × 1/6: шага нет."""
         d = self.desk()
         for level, want in ((43, 5 / 6.0 * 4 / 6.0), (None, None)):
             e = d.for_level(level) if level else d
-            item = self.item('IncreasedMana1', 'Strength1')
+            item = self.item('IncreasedMana1', 'Dexterity1')
             with self.falling('Regal Orb', 'Exalted Orb'), mock.patch.object(e.core, 'sells', lambda *a: False):
                 dear = e._dear('ring', 'ring/', item)
             if want is None:
@@ -240,13 +241,13 @@ class ChanceTest(LevelCase):
         self.weigh(dict(LINES, IncreasedLife8=3000))
         d = self.desk()
         h = self.word(d)
-        self.assertEqual((h['kind'], said(h['why'])), ('sell', 'не лучше надетого · шанс синими сферами 16%'))
+        self.assertEqual((h['kind'], said(h['why'])), ('sell', 'шанс синими сферами 16%'))
         h = d.hold_word('ring', 'ring/', self.item())
-        self.assertEqual((h['kind'], h.get('ripe'), said(h['by'])), ('keep', 43, LATER))
+        self.assertEqual((h['kind'], h.get('ripe'), said(h['why']).split(' · ')[0]), ('keep', 43, LATER))
 
     def test_a_senior_orb_that_lays_early_lines(self):
         """Старшая ступень сферы кладёт старшие строки, а они герою рано: белому кольцу 60-го уровня обычные сферы — 33%
-        (по 100 из 900 сразу, мана и сила — вторая сфера), Большие — 21%. Шаг и слово — обычными."""
+        (по 100 из 900 сразу, мана и ловкость — вторая сфера), Большие — 21%. Шаг и слово — обычными."""
         with self.falling(*GREATER):
             d = self.desk()
             item, bar = self.item(ilvl=60), d.worn['ring/']['item']
@@ -259,7 +260,7 @@ class ChanceTest(LevelCase):
 
     def test_the_grey_later_line(self):
         """Серая строка «позже»: Большая Сфера усиления падает с 46-го уровня — герой уже дорос до здоровья 8, до огня 7 ещё
-        нет. Здоровье (число шага): 300 из 900 сразу, сила и холод 5 (герою 40-го — к тому уровню он дорос) — 300 из 900
+        нет. Здоровье (число шага): 300 из 900 сразу, ловкость и холод 5 (герою 40-го — к тому уровню он дорос) — 300 из 900
         и дальше 300 из 500."""
         self.weigh(dict(LINES, ColdResist5=100))
         d = self.desk()
@@ -279,7 +280,7 @@ class ChanceTest(LevelCase):
                 d = self.desk()
                 for level in (None, 43):
                     e = d.for_level(level) if level else d
-                    for mods in ((), ('IncreasedMana1',), ('Strength1',)):
+                    for mods in ((), ('IncreasedMana1',), ('Dexterity1',)):
                         full, quick = self.word(e, *mods), self.word(e, *mods, light=True)
                         self.assertEqual((full['kind'], full.get('p'), said(full['why'])), (quick['kind'], quick.get('p'), said(quick['why'])),
                                          ({m['id']: m['w'] for m in self.page['normal']}, level, mods))
@@ -289,15 +290,15 @@ class LaterTest(LevelCase):
     """Уровень героя — не довод продавать (правило автора: «когда-то же я дойду»)."""
 
     def test_keep_until_the_level(self):
-        """Синее с силой: здоровье 3 — 100 из 600, 17% — сейчас сферу не тратят. С 43-го уровня героя здоровье 8 ему по
-        уровню — 400 из 600: «Оставить», с какого уровня — сказано. Прежний счёт звал пробовать сейчас: 67%."""
+        """Синее с ловкостью: здоровье 3 — 100 из 600, 17% — сейчас сферу не тратят. С 43-го уровня героя здоровье 8 ему по
+        уровню — 400 из 600: «ПОЗЖЕ», с какого уровня — сказано. Прежний счёт звал пробовать сейчас: 67%."""
         d = self.desk()
-        item = self.item('Strength1')
-        self.assertEqual(self.word(d, 'Strength1')['kind'], 'sell')
+        item = self.item('Dexterity1')
+        self.assertEqual(self.word(d, 'Dexterity1')['kind'], 'sell')
         h = d.hold_word('ring', 'ring/', item)
-        self.assertEqual((h['kind'], h['ripe'], said(h['by'])), ('keep', 43, LATER))
-        self.assertEqual(said(h['why']), 'сейчас не лучше надетого · синими сферами и сущностью может стать лучше')
-        self.assertEqual([self.word(d.for_level(n), 'Strength1')['kind'] for n in (31, 42, 43, 56)], ['sell', 'sell', 'try', 'try'])
+        self.assertEqual((h['kind'], h['ripe'], h['by']), ('keep', 43, None))
+        self.assertEqual(said(h['why']), LATER + ' · синими сферами и сущностью может стать лучше')
+        self.assertEqual([self.word(d.for_level(n), 'Dexterity1')['kind'] for n in (31, 42, 43, 56)], ['sell', 'sell', 'try', 'try'])
 
     def test_the_least_level_that_helps(self):
         """Уровень в ответе — наименьший, с которого слово перестаёт быть «Продать», сколько бы ступеней ни ждало; не помогает
@@ -307,7 +308,7 @@ class LaterTest(LevelCase):
             self.weigh(dict({k: rng.choice((20, 100, 900, 3000)) for k in LINES}, FireResist3=rng.choice((0, 20)),
                             FireResist5=rng.choice((0, 100, 900))))
             d = self.desk()
-            for mods in ((), ('IncreasedMana1',), ('Strength1',)):
+            for mods in ((), ('IncreasedMana1',), ('Dexterity1',)):
                 item = self.item(*mods)
                 if self.word(d, *mods)['kind'] != 'sell':
                     continue
@@ -323,7 +324,7 @@ class LaterTest(LevelCase):
         первого шанса. Надетое — того же уровня, что вещь: мест под полезное у них поровну."""
         self.wear(self.ring(ilvl=60))
         for life, fire6, want in ((3000, 0, 43), (0, 50, 38)):
-            self.weigh({'IncreasedMana1': 900, 'Strength1': 900, 'IncreasedLife8': life, 'FireResist5': 100, 'FireResist6': fire6})
+            self.weigh({'IncreasedMana1': 900, 'Dexterity1': 900, 'IncreasedLife8': life, 'FireResist5': 100, 'FireResist6': fire6})
             with self.falling(*GREATER):
                 d = self.desk()
                 item = self.item(ilvl=60)
@@ -345,27 +346,27 @@ class LaterTest(LevelCase):
         tc.forget()
         d = self.desk()
         with mock.patch.object(craftdesk.Desk, 'path_rung', side_effect=AssertionError('путь не нужен')):
-            self.assertEqual(d.hold_word('ring', 'ring/', self.item('Strength1'))['ripe'], 43)
+            self.assertEqual(d.hold_word('ring', 'ring/', self.item('Dexterity1'))['ripe'], 43)
 
     def test_nothing_to_do_until_then(self):
         """Блок о крафте у такой вещи — одна причина, строк шага нет, хотя верный шаг (сущность) у вещи бывает."""
         d = self.desk()
         step = [{'label': 'даёт', 'text': 'сущность'}]
         with mock.patch.object(craftdesk.Desk, 'keep_rows', lambda *a: list(step)):
-            a = said(d.answer('ring', 'ring/', self.item('Strength1'), 'worse'))
-        self.assertEqual((a['answer'], [r['text'] for r in a['rows']]), ('Оставить', [a['why']]))
-        self.assertTrue(a['why'].endswith(LATER), a['why'])
+            a = said(d.answer('ring', 'ring/', self.item('Dexterity1'), 'worse'))
+        self.assertEqual((a['answer'], [r['text'] for r in a['rows']]), ('Позже', [a['why']]))
+        self.assertTrue(a['why'].startswith(LATER), a['why'])
 
     def test_what_no_level_helps_is_sold(self):
-        """Префикс занят маной, суффикс — силой: сферам места нет ни на каком уровне — «Продать», как прежде."""
+        """Префикс занят маной, суффикс — ловкостью: сферам места нет ни на каком уровне — «Продать», как прежде."""
         d = self.desk()
-        h = d.hold_word('ring', 'ring/', self.item('IncreasedMana1', 'Strength1'))
+        h = d.hold_word('ring', 'ring/', self.item('IncreasedMana1', 'Dexterity1'))
         self.assertEqual((h['kind'], h.get('ripe'), h.get('by')), ('sell', None, None))
 
     def test_the_top_level_is_the_count_without_the_rule(self):
         """Герой, доросший до всех ступеней вещи, — тот же счёт, что без правила об уровне: слово, шанс, причина."""
         d = self.desk()
-        shapes = [((), 60), ((), 75), (('IncreasedMana1',), 75), (('Strength1',), 75), (('IncreasedMana1', 'Strength1'), 75)]
+        shapes = [((), 60), ((), 75), (('IncreasedMana1',), 75), (('Dexterity1',), 75), (('IncreasedMana1', 'Dexterity1'), 75)]
         top = [self.word(d.for_level(56), *mods, ilvl=n) for mods, n in shapes]
         with mock.patch.object(craftcore.Core, 'early', lambda *a, **k: False):
             tc.forget()
@@ -376,7 +377,7 @@ class LaterTest(LevelCase):
     def test_the_shared_memory_does_not_mix_levels(self):
         """Счёт для старшего героя берёт готовые сравнения этого (они от уровня не зависят), ответы — свои: в любом порядке и
         рядом с нынешним — то же, что у нового счёта с пустой памятью."""
-        shapes = [((), 75), (('IncreasedMana1',), 75), (('Strength1',), 75), ((), 60)]
+        shapes = [((), 75), (('IncreasedMana1',), 75), (('Dexterity1',), 75), ((), 60)]
         key = lambda h: (h['kind'], round(h.get('p') or 0.0, 9), said(h['why']))          # noqa: E731
         clean = {}
         for level in (None, 43, 56):
@@ -430,7 +431,7 @@ class PathTest(LevelCase):
 
     def test_only_early_lines_end_it_at_once(self):
         """Всё полезное герою рано — считать пути незачем: надеваемым предмет лучше надетого не станет ничем."""
-        self.weigh({'IncreasedLife8': 300, 'IncreasedMana1': 200, 'Strength1': 200, 'FireResist7': 100})
+        self.weigh({'IncreasedLife8': 300, 'IncreasedMana1': 200, 'Dexterity1': 200, 'FireResist7': 100})
         d = self.desk()
         item = dict(self.item(), advanced=True)
         for level, why in ((None, 'potential'), (56, None)):
@@ -453,9 +454,9 @@ class PathTest(LevelCase):
     def test_a_bone_offers_a_choice(self):
         """Кость кладёт на выбор строки разных свойств (вещь 60-го уровня: обглоданной кости выше 64-го нельзя). На префиксе
         это здоровье 8 и мана: здоровье герою рано — берут ману, с ней предмет ещё можно надеть. На суффиксе — огонь 3: удача."""
-        self.weigh({'IncreasedLife8': 300, 'IncreasedMana1': 200, 'Strength1': 200, 'FireResist3': 200})
+        self.weigh({'IncreasedLife8': 300, 'IncreasedMana1': 200, 'Dexterity1': 200, 'FireResist3': 200})
         with self.falling('Gnawed Collarbone'), mock.patch.object(craftpath, 'STOPS', False):
-            runs = self.walks('Strength1', rarity='Редкий', ilvl=60, n=60)
+            runs = self.walks('Dexterity1', rarity='Редкий', ilvl=60, n=60)
         self.assertTrue(all(r['moves'][0]['step']['act'] == 'bone' for r in runs))
         self.assertFalse(any(mv.get('why') == 'level' for r in runs for mv in r['moves']))
         self.assertTrue(0 < sum(r['ok'] for r in runs) < 60)
@@ -475,22 +476,25 @@ class WindowTest(LevelCase):
             time.sleep(0.02)
 
     def test_keep_with_the_level(self):
-        cp = self.window('Strength1')
-        self.assertEqual((cp['answer']['kind'], cp['answer']['by']), ('keep', LATER))
-        self.assertEqual(cp['answer']['why'], 'сейчас не лучше надетого · синими сферами и сущностью может стать лучше')
+        cp = self.window('Dexterity1')
+        self.assertEqual((cp['answer']['kind'], cp['answer']['by']), ('keep', None))
+        self.assertEqual(cp['answer']['why'], LATER + ' · синими сферами и сущностью может стать лучше на 5% и больше')
         a = cp['rows'][0]['answer']
         self.assertEqual((a['kind'], a['ripe'], a.get('step')), ('keep', 43, None))         # делать с ней сейчас нечего
 
     def test_try_with_the_right_chance(self):
+        """По итогу героя кольцо делает удачным только здоровье: огонь 3 прибавляет 2%, меньше, чем стоит сфер. Здоровье 3 —
+        300 из 1200 первой сферой и 300 из 800 второй, когда первой легла ловкость (200) или огонь 3 (100) — 34%."""
+        self.weigh(dict(LINES, IncreasedLife3=300))
         cp = self.window()
-        self.assertEqual((cp['answer']['kind'], cp['answer']['oddsText'], cp['answer'].get('by')), ('try', '28%', None))
+        self.assertEqual((cp['answer']['kind'], cp['answer']['oddsText'], cp['answer'].get('by')), ('try', '34%', None))
 
     def test_the_bench_offers_nothing_to_do_now(self):
         """«Верстак»: то же слово с уровнем, шага и пути «дальше» нет."""
-        self.window('Strength1')
+        self.window('Dexterity1')
         with self.app.cond:
             table = json.loads(self.app.craft_json('ru'))['table']
-        self.assertEqual((table['found']['kind'], table['found']['by']), ('keep', LATER))
+        self.assertEqual((table['found']['kind'], table['found']['why'].split(' · ')[0]), ('keep', LATER))
         self.assertIsNone(table['found'].get('step'))
         self.assertIsNone(table.get('next'))
 

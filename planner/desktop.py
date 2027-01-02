@@ -28,9 +28,20 @@
     расписанием и под той же настройкой — каталог одобренных планов (plancat.py);
   * закрыли окно — программа закончила работу; в «Редакторе» несохранённые правки — сперва вопрос о них (CloseGuard).
 
+Урон героя считает Path of Building — вторым процессом, чтобы его ошибка или память не задели программу (pobcount.Link): это
+тот же exe с первым параметром --damage-count. Он не окно и не сервер — отвечает программе и кончается вместе с ней.
+
 Для проверок: --data <папка> (вместо %APPDATA%\\PoE2 Runbook), --selftest (окно не показывается: страница
 загрузилась и сказала статус — код выхода 0); остальные параметры уходят серверу как есть (--log, --clip-file…).
 """
+import sys
+
+if __name__ == '__main__' and sys.argv[1:2] == ['--damage-count']:      # до остального: программе здесь делать нечего
+    import os
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import pobhost
+    sys.exit(pobhost.main(sys.argv[2:]))
+
 import argparse
 import contextlib
 import ctypes
@@ -40,7 +51,6 @@ import os
 import re
 import shutil
 import socket
-import sys
 import threading
 import time
 import traceback
@@ -53,6 +63,7 @@ sys.path.insert(0, str(HERE))
 import appsettings  # noqa: E402
 import appversion  # noqa: E402
 import datafile  # noqa: E402
+import f2log  # noqa: E402
 import faults  # noqa: E402
 import gamepaths  # noqa: E402
 import i18n  # noqa: E402
@@ -73,7 +84,7 @@ WEBVIEW2_PAGE = 'https://developer.microsoft.com/microsoft-edge/webview2/'
 SPLASH = ('<html><body style="margin:0;background:#15120e;color:#c9b98f;font:600 22px Segoe UI,sans-serif;'
           'display:flex;align-items:center;justify-content:center;height:100vh">' + APP + '</body></html>')
 PANE_BLANK = '<html><body style="margin:0;background:#111316"></body></html>'      # окно поверх игры до своей страницы
-# Где лежат данные, пришедшие с программой (catalog, knowledge, plans): у собранной программы — её папка
+# Где лежат данные, пришедшие с программой (catalog, knowledge, plans, pob): у собранной программы — её папка
 # _internal (sys._MEIPASS), у программы из исходников — папка проекта.
 BUNDLE = Path(getattr(sys, '_MEIPASS', HERE.parent))
 
@@ -559,7 +570,7 @@ def main(argv=None):
     port = free_port(own.selftest)
     args = ['--port', str(port), '--plans', str(data / 'plans'), '--runs', str(data / 'runs'),
             '--archive', str(data / 'filters'), '--settings', str(data / 'settings.json'),
-            '--catalog', str(catalog_dir()), '--knowledge', str(BUNDLE / 'knowledge')] + rest
+            '--catalog', str(catalog_dir()), '--knowledge', str(BUNDLE / 'knowledge'), '--count', str(BUNDLE / 'pob')] + rest
 
     try:
         drop_cache(data, version)
@@ -684,6 +695,7 @@ def main(argv=None):
             app = ready[0]
             app.picker = pick_folder
             app.journal = data / LOG_NAME
+            app.f2 = f2log.Journal(data)
             if getattr(sys, 'frozen', False) and not own.selftest:
                 try:
                     start_updates(app)

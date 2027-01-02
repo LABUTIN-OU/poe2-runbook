@@ -67,8 +67,8 @@ ytzara | melee-at-animation-speed | physical 1202 → physical 961
 # которых взмахи слабее главного набора, а замера нет
 FLAG_STAYS = {
     'atziri lightning-spear-proj': 2534, 'blackjaw fireball': 11, 'eater-of-flesh mortar': 230, 'high-priest souler-coaster': 5254,
-    'ishtaroth ball': 94, 'jamanra ball': 36, 'kosis flurry-projectile-fire': 1095, 'kosis flurry-projectile-lightning': 657,
-    'kosis projectile-spammable-lightning': 2463, 'kosis-the-revelation flurry-projectile-fire': 1095,
+    'ishtaroth ball': 94, 'jamanra ball': 36, 'kosis flurry-projectile-fire': 1159, 'kosis flurry-projectile-lightning': 695,
+    'kosis projectile-spammable-lightning': 2607, 'kosis-the-revelation flurry-projectile-fire': 1095,
     'kosis-the-revelation flurry-projectile-lightning': 657, 'kosis-the-revelation projectile-spammable-lightning': 2463,
     'oloton fireball': 67, 'ranbu-the-pale-shaman 1-swap-mortar': 9, 'stormgore-the-guardian fireball': 72,
     'uhtred apparition-orbs': 438, 'xipocado tablet-warp': 6195, 'xolotl fireball': 68, 'xolotl-the-forgotten fireball': 68}

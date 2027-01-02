@@ -120,6 +120,12 @@ RULES = {
                   '«Armour»; poe2db GameConstants maximum_physical_damage_reduction_% 75; Path of Building PoE2, '
                   'CalcDefence.lua L57–65); броня монстра = броня таблицы уровня × (1 + броня вида / 100) — так '
                   'считает poe2db (скелет-снайпер, уровень 68: 2 413)'},
+    'igniteOnly': {
+        'value': 0.2,
+        'source': 'чары, чей тип — урон во времени (DamageOverTime), а в таблице есть и удар огнём, и горение: удара у них нет, его '
+                  'числа — сила поджога («Стена пламени», окно игры: «Ignites as though dealing 16 to 24 Fire Damage», '
+                  'https://poe2db.tw/us/Flame_Wall; Path of Building PoE2 — fakeHit). Поджог — 20% этой силы в секунду (GameConstants '
+                  'IgniteHitDamagePercentPerMinute 1200), горит, пока босса поджигают снова, и рядом с горением умения'},
     'serverTick': {
         'value': 0.033,
         'source': 'перезарядка округляется вверх до шага сервера 33 мс, если запасённых применений не больше одного '
@@ -482,6 +488,8 @@ def skill_source(data, gid, level, part=None, bound='low'):
     if not got:
         return None
     st, row, hit, dot = got
+    if 'DamageOverTime' in sk.get('types', ()) and 'fire' in hit and 'fire' in dot:         # удара нет: только поджигает (RULES igniteOnly)
+        hit, dot = {}, dict(dot, fire=dot['fire'] + sum(hit['fire']) / 2.0 * RULES['igniteOnly']['value'])
     left = _left_out(sk['sets'], st)
     return {'skill': gid, 'name': sk.get('name'), 'holder': 'hero', 'mode': 'cast', 'actor': 'hero', 'level': level,
             'part': st.get('label'), 'set': st.get('id'), 'tags': part_tags(sk, st), 'hit': hit, 'dot': dot,
@@ -555,17 +563,38 @@ def commandables(data, mid):
     return out
 
 
+def calls(data, gems, keys):
+    """Приказы камней героя keys: {ключ камня: (id умения приспешника, секунд героя на приказ)}. Приказ — свойство камня призыва («Келари»
+    сама) или отдельного камня («Kelari's Deception»): номер умения говорит стат приказа, а чьё оно — камень призыва или имя умения."""
+    out, minions = {}, data.get('minions') or {}
+    whose = {key: [mid for gid in (gems.get(key) or {}).get('skills') or () for mid in minions.get(gid) or ()] for key in keys}
+    for key in keys:
+        gem = gems.get(key) or {}
+        for gid in gem.get('skills') or ():
+            sk = data['skills'].get(gid) or {}
+            if not any('skill_is_command' in (st.get('flags') or ()) for st in sk.get('sets') or ()):
+                continue
+            idx = int((sk['sets'][0].get('const') or {}).get(COMMAND_INDEX, 0))
+            for owner, mids in whose.items():
+                for mid in mids:
+                    ask = commandables(data, mid)
+                    if idx < len(ask) and (owner == key or (data['skills'].get(ask[idx]) or {}).get('name') == gem.get('name')):
+                        out.setdefault(key, (ask[idx], (sk.get('cast') or 0) / 1000.0))
+    return out
+
+
 # --- источники героя ---------------------------------------------------------------------------------------------
 def hero_sources(data, gems, skills, bound='low'):
     """Все источники урона героя и обстановка счёта. skills — [{gem — ключ камня каталога, level — уровень камня,
     levelHigh — уровень для high (heroinput: чего не знает никто), supports — ключи камней поддержки в его гнёздах,
     count — сколько приспешников (по умолчанию 1)}]. bound — low (только то, что попадает наверняка) или high (у
     источника extra — прочие части умения, extra_parts; правила, которых не знает никто, — в большую сторону).
-    -> (источники, {persistentTypes — сколько разных постоянных призывов, notes — что не посчитано и почему}).
+    -> (источники, {persistentTypes — сколько разных постоянных призывов, notes — что не посчитано и почему, unseen — камни, чей
+    приспешник бьёт, а кто он — данные умения не говорят: приручённый зверь, призрак; подношение не бьёт}).
     Источник: {skill, name, holder hero|minion, mode cast|auto|command, actor, level, tags, hit, dot, crit, time, cd,
     count, own — прибавки самого умения (поддержки камня; приспешнику — и свои статы умения призыва), heroTime — у
     приказа: сотворение приказа героем, notes}."""
-    out, notes, summons, commands, persistent = [], [], {}, [], set()
+    out, notes, summons, commands, persistent, unseen = [], [], {}, [], set(), []
     minions = data.get('minions') or {}
     for entry in skills or ():
         gem = gems.get(entry.get('gem')) or {}
@@ -599,6 +628,8 @@ def hero_sources(data, gems, skills, bound='low'):
             elif {'Minion', 'CreatesMinion'} & set(sk.get('types') or ()):
                 notes.append('%s — призыв без связи с монстром в данных (монстра выбирает игрок или связи нет): урон '
                              'не в счёте' % (entry.get('title') or gem.get('name') or gid))
+                if 'CreatesMinion' in sk['types'] and 'Offering' not in sk['types']:
+                    unseen.append(entry.get('gem'))
             else:
                 src = skill_source(data, gid, level, bound=bound)
                 if src:
@@ -635,7 +666,7 @@ def hero_sources(data, gems, skills, bound='low'):
             src.update(mode='command', actor='minion:%s' % mid, count=1, own=dict(sown), gem=key,
                        summonGem=summons[mid][0], heroTime=(sk.get('cast') or 0) / 1000.0)
             out.append(src)
-    return out, {'persistentTypes': len(persistent), 'notes': notes}
+    return out, {'persistentTypes': len(persistent), 'notes': notes, 'unseen': unseen}
 
 
 # --- прибавки --------------------------------------------------------------------------------------------------------
@@ -1244,20 +1275,23 @@ def combine(lists, how='sum'):
     return sorted((a for k, a in out.items() if seen[k] == len(lists)), key=lambda a: a['fast']['seconds'])
 
 
+WHOLE = 'whole'         # вместо умения атаки: бой всем уроном героя сразу (bossfight.Counted)
+
+
 def fight_time(attacks, name_of, top=3):
     """Время боя для страницы: {best: {name, seconds, from}, top: [до top лучших атак с разными именами]} или None —
     урона нет. name_of(атака) — имя атаки на языке страницы (у одноимённых — лучшая); from — медленная граница дольше
-    быстрой больше чем на 10% (SLOW_FROM): время со словом «от»."""
-    rows, seen = [], set()
+    быстрой больше чем на 10% (SLOW_FROM): время со словом «от». best всем уроном сразу (WHOLE) — без имени: name —
+    None; среди top его нет."""
+    rows, seen, best = [], set(), None
     for a in attacks:
         if math.isinf(a['fast']['seconds']):
             continue
-        name = name_of(a)
-        if name in seen:
-            continue
-        seen.add(name)
-        rows.append({'name': name, 'seconds': a['fast']['seconds'],
-                     'from': bool(a['slow']['seconds'] > a['fast']['seconds'] * SLOW_FROM)})
-        if len(rows) >= top:
-            break
-    return {'best': rows[0], 'top': rows} if rows else None
+        whole = a['skill'] == WHOLE
+        row = {'name': None if whole else name_of(a), 'seconds': a['fast']['seconds'],
+               'from': bool(a['slow']['seconds'] > a['fast']['seconds'] * SLOW_FROM)}
+        best = best or row
+        if not whole and row['name'] not in seen and len(rows) < top:
+            seen.add(row['name'])
+            rows.append(row)
+    return {'best': best, 'top': rows} if best else None

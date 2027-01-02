@@ -25,7 +25,7 @@ import appsettings  # noqa: E402
 import keepfile  # noqa: E402
 import server  # noqa: E402
 import test_page_ready as pages  # noqa: E402
-from test_planlib import Lib, ln  # noqa: E402
+from test_planlib import Lib, area, ln  # noqa: E402
 
 A = '20261111-200703'
 FULL = OSError(28, 'No space left on device')
@@ -75,6 +75,23 @@ class LinesTest(Lib):
             {'file': 'atlas', 'hero': None, 'at': 0, 'lost': 'atlas.json'}, {'file': 'gone', 'hero': None, 'at': 0, 'lost': 'gone.json'},
             {'file': 'plans', 'hero': None, 'at': 7.0, 'lost': 'plans.json'}, {'file': 'settings', 'hero': None, 'at': 0, 'lost': 'settings.json'},
             {'file': 'switches', 'hero': None, 'at': 0, 'lost': 'switches.json'}])
+
+    def test_a_hero_the_log_has_not_named(self):
+        """До второго уровня журнал героя не называет: в строке о его файле — начало забега, и страницы отвечают. До 30.12.2026 с таким
+        героем в журнале любая строка о пропавшем файле глушила «Игру» и окна поверх игры — и после перезапуска."""
+        new = '20261111-202000'
+        self.more_log(area('20:20:00', 1, 'G1_1', 'Берег реки'))
+        with self.app.cond:
+            self.app.poll_log()
+        self.assertEqual([(r['id'], r['name']) for r in self.app.run_list()], [(A, 'Vesna'), (new, None)])
+        for name, file, hero in (('plans.json', 'plans', None), (A + '.json', 'hero', 'Vesna'), (new + '.json', 'hero', '2026-11-11 20:20:00')):
+            with self.app.cond:
+                self.app.lost = {name: 0}
+                self.app._bump()
+            self.assertEqual(self.rows(), [{'file': file, 'hero': hero, 'at': 0, 'lost': name}])
+            for page in ('view', 'craft', 'review', 'plans', 'build'):
+                with urllib.request.urlopen('http://127.0.0.1:%d/api/%s?lang=ru' % (self.port, page)) as r:
+                    self.assertEqual(r.status, 200, (name, page))
 
     def test_every_kept_file_has_its_line(self):
         """Файлы, которые программа ведёт, и настройки — у каждого на странице своя фраза, ни один не назван героем."""
@@ -201,13 +218,32 @@ class PageTest(pages.Pages):
         self.open()
         self.until(lines, [hero, 'plans.json'])
         said = self.tab.js("[...document.querySelectorAll('.warn')].filter(e => e.querySelector('[data-lost]')).map(e => e.innerText)")
-        who = next(r['name'] or r['startedText'] for r in self.app.run_list() if r['id'] == self.app.run.id)
+        who = next(r['name'] or server.core.fmt_ts(r['started']) for r in self.app.run_list() if r['id'] == self.app.run.id)
         self.assertRegex(said[0], '^Файл героя «%s» испорчен, взята копия от 25[.]12,? 18:20[.] Что сделали позже — отметьте снова[.] Убрать$' % re.escape(who))
         self.assertEqual(said[1], 'Файл «plans.json» испорчен, копии нет. Проверьте, по какому плану идёт герой. Убрать')
         for name, left in (('plans.json', [hero]), (hero, [])):
             self.tab.js("document.querySelector('[data-lost=\"%s\"]').click()" % name)
             self.until(lines, left)
         self.assertEqual(self.app.lost, {})
+
+    @unittest.skipUnless((Path(__file__).resolve().parent / 'static/icons/skill-companion-0.webp').is_file(), 'картинок игры рядом нет (выгрузка исходников)')
+    def test_a_missing_picture_does_not_blink(self):
+        """Картинка, файла которой у программы нет: при перерисовке страница прячет её сразу, до показа кадра. Раньше прятала после ответа «такого
+        файла нет», и пустая рамка мигала при каждом обновлении («иконка хочет нарисоваться, но не рисуется», 30.12.2026). Картинка,
+        которая на месте, видна; о картинке, на которую программа не ответила совсем, страница ничего не запоминает."""
+        put = ("(async s => { let b = document.getElementById('probe') || document.body.appendChild(Object.assign(document.createElement('div'), "
+               "{id: 'probe'})); b.innerHTML = `<img data-hide alt=\"\" src=\"${s}\">`; await null; return b.firstChild.style.visibility; })('%s')")
+        gone, here, silent = '/icons/no-such-picture.webp', '/icons/skill-companion-0.webp', 'http://127.0.0.1:9/icons/x.webp'
+        self.open()
+        self.until("typeof NO_PIC === 'object' && !!document.body", True)
+        self.assertEqual([self.tab.js(put % s) for s in (gone, here)], ['', ''])
+        self.tab.js(put % gone)
+        self.until("NO_PIC.has('%s')" % gone, True)
+        self.assertEqual([self.tab.js(put % s) for s in (gone, here)], ['hidden', ''])
+        self.until("document.querySelector('#probe img').naturalWidth > 0", True)
+        self.tab.js(put % silent)
+        self.until("document.querySelector('#probe img').style.visibility", 'hidden')
+        self.assertEqual(self.tab.js("[...NO_PIC].filter(s => !s.startsWith('/icons/'))"), [])
 
     def test_second_enter(self):
         """«Убрать» с клавиатуры: на место убранной строки встаёт следующая, ещё не прочитанная, — второй Enter её не уберёт."""

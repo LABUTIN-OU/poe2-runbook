@@ -1290,7 +1290,7 @@ class HeroTest(Lib):
         app = self.program()
         d = words(self.told(app))
         self.assertEqual(sorted(d), sorted((
-            'id', 'started', 'startedText', 'events', 'marks', 'moves', 'hold', 'worn', 'cannotLine', 'picks', 'off', 'gemSockets',
+            'id', 'started', 'startedText', 'events', 'marks', 'moves', 'hold', 'worn', 'picks', 'off', 'gemSockets',
             'gemSocketsAt', 'socketGemLevels', 'sockets', 'planId', 'plan')))
         self.assertEqual((d['id'], d['startedText'], d['planId'], d['plan']['title']), (A, core.fmt_ts(d['started']), 'dov', 'HC SSF · DoV'))
 

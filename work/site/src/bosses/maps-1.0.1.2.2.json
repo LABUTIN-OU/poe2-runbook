@@ -4504,9 +4504,6 @@
    "bosses": [
     {
      "slug": "count-geonor-map"
-    },
-    {
-     "slug": "geonor"
     }
    ],
    "noboss": null,
@@ -4535,9 +4532,6 @@
    "bosses": [
     {
      "slug": "count-geonor-map"
-    },
-    {
-     "slug": "geonor"
     }
    ],
    "noboss": null,

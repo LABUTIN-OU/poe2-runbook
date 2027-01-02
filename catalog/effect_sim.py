@@ -7,8 +7,11 @@
 Испускатель (.pet, gpu_emitters) рождает частицы и ведёт их шагами по 1/60 с; их движение описывают графы самой игры
 (движок — Metadata/EngineGraphs/GpuParticles, эффект — update_material), здесь — только то, что графы спрашивают у
 движка: часы испускателя, место костей, пол, столкновения, память частиц. Оси — игры: z вниз, пол — z = 0."""
+import ast
 import bisect
 import math
+import operator
+import re
 
 import numpy as np
 
@@ -31,10 +34,13 @@ def node(names):
 
 
 class Place:
-    """Где стоит испускатель: место, поворот, размер и точки его костей (в своих осях)."""
-    __slots__ = ('pos', 'rot', 'scale', 'bones')
+    """Где стоит испускатель: место, поворот, размер и точки его костей (в своих осях). pull — во сколько раз вытянут вдоль себя луч,
+    который он рисует: кости уже стоят по вытянутому, а число частиц в файле бывает записано через эту величину. full — размер, до
+    которого растёт земля после удара (частиц в ней сразу на весь), shape — какая она: доля угла, доля радиуса, поворот (GroundEffectShape)."""
+    __slots__ = ('pos', 'rot', 'scale', 'bones', 'pull', 'full', 'shape')
 
-    def __init__(self, pos=(0.0, 0.0, 0.0), rot=(0.0, 0.0, 0.0, 1.0), scale=(1.0, 1.0, 1.0), bones=None):
+    def __init__(self, pos=(0.0, 0.0, 0.0), rot=(0.0, 0.0, 0.0, 1.0), scale=(1.0, 1.0, 1.0), bones=None, pull=1.0, full=None, shape=None):
+        self.pull, self.full, self.shape = float(pull), full, shape
         self.pos = np.asarray(pos, float)
         self.rot = np.asarray(rot, float)
         self.scale = np.asarray(scale, float)
@@ -48,6 +54,7 @@ class Env:
     def __init__(self):
         self.count = 1
         self.group = 1
+        self.alone = False                 # independent_group_culling: спрятанный кусок не прячет свою группу
         self.seed = 0.5
         self.synced = (0.5, 0.5)
         self.time = 0.0                    # часы игры
@@ -121,7 +128,7 @@ def _stored(run, inst, key):
     return out
 
 
-for _name in ('ReadParticleUpdateId', 'DefineGroupSize2', 'DefineGroupSize4', 'DefineGroupSize8', 'DefineGroupSize16', 'SetParticlePixelId', 'FixZPrepassPrecision'):
+for _name in ('ReadParticleUpdateId', 'DefineGroupSize2', 'DefineGroupSize4', 'DefineGroupSize8', 'DefineGroupSize16', 'DefineGroupSize32', 'DefineGroupSize64', 'DefineGroupSize128', 'SetParticlePixelId', 'FixZPrepassPrecision'):
     NODES[_name] = lambda run, inst, key: {'out_connection': run.uniform(0.0)}
 NODES['ReadDynamicCullingPriority'] = lambda run, inst, key: {'culling_priority': run.uniform(0.0)}
 NODES['GetSubFrameIndex'] = lambda run, inst, key: {'index': run.uniform(0.0)}
@@ -137,6 +144,14 @@ NODES['ActorVisualSizeInformation'] = lambda run, inst, key: {'output': run.unif
 def _transform(run, inst, key):
     a, b, u = run.env.place, run.env.was, run.uniform
     return {'translation': u(a.pos), 'rotation': u(a.rot), 'scale': u(a.scale), 'last_translation': u(b.pos), 'last_rotation': u(b.rot), 'last_scale': u(b.scale)}
+
+
+@node('ReadParticleEmitterInverseTransform')
+def _untransform(run, inst, key):
+    """То же место наоборот — для TransformFromDecomposedInverse: точка мира в осях испускателя."""
+    a, b, u = run.env.place, run.env.was, run.uniform
+    back = lambda p: (u(-np.asarray(p.pos, float)), u(np.asarray(p.rot, float) * [-1.0, -1.0, -1.0, 1.0]), u(1.0 / np.asarray(p.scale, float)))
+    return dict(zip(('translation', 'rotation', 'scale', 'last_translation', 'last_rotation', 'last_scale'), back(a) + back(b)))
 
 
 def bone_at(run, place, index, reverse):
@@ -205,7 +220,7 @@ def locks_of(em):
     """Что частицы берут у испускателя (поля lock_*): Enabled — всё время, EmitOnly — только при рождении."""
     on = lambda k: em.get(k) in (True, 'Enabled')
     born = lambda k: em.get(k) in ('Enabled', 'EmitOnly')
-    out = {'rotation_bone_fixed': on('lock_rotation_bone_fixed'), 'condition': em.get('lock_condition')}
+    out = {'rotation_bone_fixed': on('lock_rotation_bone_fixed'), 'condition': em.get('lock_condition'), 'inverse': on('inverse_lock_condition')}
     for k in ('translation', 'movement', 'along'):
         out[k], out[k + '_bone'] = on('lock_' + k), on('lock_%s_to_bone' % k)
     for k in ('rotation', 'scale_x', 'scale_y', 'scale_z'):
@@ -217,8 +232,14 @@ def locks_of(em):
 @node('ReadParticleEmitterLockFlags')
 def _lock_flags(run, inst, key):
     c = run.env.locks.get('condition')
-    out = {k: run.uniform(1.0 if v else 0.0) for k, v in run.env.locks.items() if k != 'condition'}
-    return dict(out, condition=run.uniform(4.0 if c is None else float(c)), inverse_condition=run.uniform(0.0))
+    out = {k: run.uniform(1.0 if v else 0.0) for k, v in run.env.locks.items() if k not in ('condition', 'inverse')}
+    return dict(out, condition=run.uniform(4.0 if c is None else float(c)), inverse_condition=run.uniform(1.0 if turned(run) else 0.0))
+
+
+def turned(run):
+    """Условие привязки обратное (inverse_lock_condition): частица держится, пока знак НЕ поднят, — рог костяной стены идёт за своей
+    костью из-под пола, пока его не сломали. Связки, снятые раньше, этого поля не знали."""
+    return run.lib.recipe > 4 and bool(run.env.locks.get('inverse'))
 
 
 class _Moment:
@@ -252,7 +273,7 @@ def _locked(run, inst, key):
     share = np.where(born, np.clip(get('frame_frac'), 0, 1), 1.0)
     index, frac = get('bone_index'), get('bone_frac')
     c = e.locks.get('condition')
-    held = np.ones((n, 1), bool) if c is None or not 0 <= int(c) <= 3 else G._yes(get('custom_flag_%d' % int(c)))
+    held = np.ones((n, 1), bool) if c is None or not 0 <= int(c) <= 3 else G._yes(get('custom_flag_%d' % int(c))) ^ turned(run)
     return get, born, held, _Moment(e, share, index, frac), _Moment(e, np.zeros((n, 1)), index, frac)
 
 
@@ -363,9 +384,22 @@ def _life_begin(run, inst, key):
 @node('ComputeParticlePerSecondBegin')
 def _pps_begin(run, inst, key):
     e = run.env
-    ratio, s1, dur, alive = _args(run, inst, key, 'lifetime_ratio particle_seed particle_duration is_alive')
     a = 0.0 if e.new else e.spawned(max(e.t0, 0.0))
-    b = max(a, e.spawned(max(e.t1, 0.0)))
+    return _in_turn(run, inst, key, a, max(a, e.spawned(max(e.t1, 0.0))))
+
+
+@node('ComputeParticleLifetimeStateBeginDistributed')
+def _apart_begin(run, inst, key):
+    """Частицы (у группы — вся группа) рождаются по одной через равные промежутки: все — за apart секунд, потом по кругу."""
+    e = run.env
+    a, b = (max(t if e.endless else min(t, e.duration), 0.0) * max(e.count // e.group, 1) / e.apart for t in (e.t0, e.t1))
+    return _in_turn(run, inst, key, a, max(a, b))
+
+
+def _in_turn(run, inst, key, a, b):
+    """Рождения по порядку мест: к началу шага родилось a, к концу — b (числа дробные)."""
+    e = run.env
+    ratio, s1, dur, alive = _args(run, inst, key, 'lifetime_ratio particle_seed particle_duration is_alive')
     first, last = math.ceil(a - 1e-9), math.ceil(b - 1e-9)
     rings = max(e.count // e.group, 1)
     mine = (np.arange(e.count) // e.group)[:, None]
@@ -398,7 +432,16 @@ def _life_share(run, inst, key):
     for a, b in (('lifetime_ratio', 'out_lifetime'), ('particle_duration', 'out_particle_duration'), ('frame_frac', 'out_frame_frac'), ('is_alive', 'out_alive'), ('is_respawned', 'out_respawned')):
         out[b] = V(PART, _args(run, inst, key, a)[0][lead])
     no = np.zeros((e.count, 1), bool)
-    return dict(out, out_culled=V(PART, no), out_dyn_culled=V(PART, no))
+    hid = hidden(e, G._yes(_args(run, inst, key, 'is_culled')[0])) & ~G._yes(out['out_respawned'].a) if run.lib.recipe > 4 else no
+    return dict(out, out_culled=V(PART, hid), out_dyn_culled=V(PART, no))
+
+
+def hidden(env, hid):
+    """Кого прячет граф (IsCulled). Спрятан один кусок — игра прячет всю его группу: из 95 костяных игл по четыре куска, каждый из которых
+    виден в 55 случаях из 100, целыми встают девять. Порознь — только у испускателя с independent_group_culling."""
+    if env.group < 2 or env.alone:
+        return hid
+    return np.repeat(np.logical_or.reduceat(hid[:, 0], np.arange(0, len(hid), env.group)), env.group)[:len(hid), None]
 
 
 # ---------- столкновения
@@ -523,6 +566,61 @@ def kind_of(em):
     return em.get('count_type', em.get('count_tye'))
 
 
+SIGNS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv, ast.Pow: operator.pow}
+FUNCS = {'min': min, 'max': max, 'mul': lambda *a: math.prod(a), 'lerp': lambda a, b, t: a + (b - a) * t, 'clamp': lambda lo, x, hi: min(max(x, lo), hi),
+         'AreaCircle': lambda r: math.pi * r * r}
+
+
+def reckon(text, known):
+    """Число, записанное в файле частиц формулой: имена — из known, функции — FUNCS. Знака умножения между числом, скобкой и именем игра
+    не пишет («30Scale», «70(Scale)»), «^» — степень, «a ? b : c» — выбор. Чего здесь нет (величина самого умения — DynamicParam,
+    полоса времени — TimelineParam) — ValueError: угадывать нечего."""
+    choice = re.fullmatch(r'([^?]+)\?([^:]+):(.+)', (text or '').strip())
+    if choice:
+        return reckon(choice[2] if reckon(choice[1], known) else choice[3], known)
+    out, was = [], ''
+    for number, word, sign in re.findall(r'\s*(?:(\d+\.?\d*|\.\d+)|([A-Za-z_]\w*)|(\S))', text or ''):
+        now = 'слово' if word else 'число' if number else sign
+        if was in ('число', 'слово', ')') and now in ('число', 'слово', '(') and (was, now) != ('слово', '('):
+            out.append('*')
+        out.append(word or number or {'^': '**'}.get(sign, sign))
+        was = now
+
+    def value(x):
+        if isinstance(x, ast.Constant) and type(x.value) in (int, float):
+            return x.value
+        if isinstance(x, ast.Name) and x.id in known:
+            return known[x.id]
+        if isinstance(x, ast.Call) and isinstance(x.func, ast.Name) and x.func.id in FUNCS and not x.keywords:
+            return FUNCS[x.func.id](*map(value, x.args))
+        if isinstance(x, ast.BinOp) and type(x.op) in SIGNS:
+            return SIGNS[type(x.op)](value(x.left), value(x.right))
+        raise ValueError
+    try:
+        return float(value(ast.parse(' '.join(out), mode='eval').body))
+    except (SyntaxError, TypeError, ValueError, ZeroDivisionError):
+        raise ValueError('формула частиц %r — такого ещё не было' % text) from None
+
+
+def count_by(text, groups, place, seed=0.5):
+    """Число частиц, записанное формулой: «32*ScaleY» — по тому, во сколько раз объект вытянут, «AreaCircle(3)*Scale» — по размеру круга
+    и объекта, «VertexGroup*0.5» — по кускам сетки (пол, разбитый на обломки); Seed — случайное число самого испускателя."""
+    big = place.scale if place.full is None else place.full
+    known = {'Scale': big[0], 'ScaleX': big[0], 'ScaleY': big[1] * place.pull, 'ScaleZ': big[2], 'Seed': seed, **({} if groups is None else {'VertexGroup': len(groups[0])})}
+    return max(int(round(reckon(text, known))), 1)
+
+
+def apart_of(em, duration):
+    """particles_distribution файла: за сколько секунд выходят все частицы, по одной через равные промежутки, — «3.5», «EmitterDuration»,
+    «IsInfinite ? MaxParticleDuration : min(MaxParticleDuration, EmitterDuration)». None — такого правила у испускателя нет, время
+    рождения у каждой своё, наугад."""
+    text = em.get('particles_distribution')
+    if text is None:
+        return None
+    known = {'EmitterDuration': duration, 'MinParticleDuration': em['particle_duration_min'], 'MaxParticleDuration': em['particle_duration_max'], 'IsInfinite': bool(em.get('is_continuous'))}
+    return max(reckon(text, known), 1e-3)
+
+
 def number_of(em, rnd):
     """Сколько частиц в испускателе: число в файле — это число групп (лент, цепочек), в каждой group_size частиц."""
     if em.get('particles_count_max') is not None and kind_of(em) != 'Fixed' and em.get('particles_count') is None:
@@ -554,16 +652,15 @@ class Emitter(Env):
         if whole and em.get('scale_emitter_duration'):
             self.duration = whole
         self.burst = min(max((em.get('emit_burst') or 0.0) / 100.0, 0.0), 1.0)
-        self.reverse, self.endless = bool(em.get('reverse_bones')), bool(em.get('is_continuous'))
+        self.reverse, self.endless, self.alone = bool(em.get('reverse_bones')), bool(em.get('is_continuous')), bool(em.get('independent_group_culling'))
         self.groups = groups
         if texture:
             self.texture = texture
         self.rate = None
         pps = kind_of(em) == 'PPS' or em.get('use_pps')
-        if kind_of(em) == 'Expression':
-            raise ValueError('число частиц записано выражением %r — такого ещё не было' % em.get('particles_count_expr'))
+        told = count_by(em.get('particles_count_expr'), groups, place(self.start), self.seed) if kind_of(em) == 'Expression' else None
         if pps:
-            c = G.Curve(em['particles_per_second'])
+            c = G.Curve(em['particles_per_second'], lib.recipe > 3)
             x = np.linspace(0, 1, 257)
             y = np.maximum(c.at(x) + (rnd.random() - 0.5) * 2 * c.variance, 0.0)
             self.rate = (x, np.concatenate([[0.0], np.cumsum((y[1:] + y[:-1]) / 2) / 256]) * self.duration)
@@ -571,16 +668,24 @@ class Emitter(Env):
             alive = max(self.life[1] / self.duration, 1.0) if self.endless else 1.0      # у бесконечного живы и рождённые на прежних кругах
             self.count = (int(math.ceil(self.rate[1][-1] * alive)) + 1) * self.group
         else:
-            self.count, self.group = number_of(em, rnd)
-        names = ['update_base'] + (['update_group_%d' % self.group] if self.group > 1 else []) + ['seed', 'lifetime_pps' if pps else 'lifetime_default']
+            per = int(em.get('group_size') or 1) if lib.recipe > 4 else 1      # формула, как и число, считает цепочки: «3–4 по 29 звеньев»
+            self.count, self.group = number_of(em, rnd) if told is None else (told * per, per)
+        laws = lib.material(em['update_material'])
+        # Замершая частица (InfiniteParticles) места не отдаёт, пока жив испускатель, а мест у игры столько, сколько живёт разом: 4 в секунду по 0,3 с — два.
+        if pps and lib.recipe > 3 and any(i.graph.path.lower().endswith('/infiniteparticles.fxgraph') for i in laws):
+            self.count = max(int(math.ceil(y.max() * self.life[1] - 1e-6)), 1) * self.group
+        self.apart = None if pps or lib.recipe < 4 else apart_of(em, self.duration)
+        names = ['update_base'] + (['update_group_%d' % (1 << (self.group - 1).bit_length())] if self.group > 1 else [])
+        names += ['seed', 'lifetime_pps' if pps else 'lifetime_distributed' if self.apart else 'lifetime_default']
         self.locks = locks_of(em)
-        held = [k for k, v in self.locks.items() if v and k != 'condition']
+        held = [k for k, v in self.locks.items() if v and k not in ('condition', 'inverse')]
         names += (['emit_once'] if em.get('emit_once') else []) + ['spawn']
         names += ['update_lock_mode2'] if any('scale' not in k for k in held) else []
         names += ['update_lock_scale2'] if any('scale' in k for k in held) else []
         names += ['update_vertex_group'] if groups is not None else []
         names += ['integrate']
-        self.run = G.Run(lib, lib.engine(*names) + lib.material(em['update_material']), {}, self)
+        self.run = G.Run(lib, lib.engine(*names) + laws, {}, self)
+        self.line_at = None                        # величины, которые по времени меняет сам объект (Thing.values): часы петли → {имя: значение}
         self.beat = [(gap.get('min_' + k) or 0.0, gap.get('max_' + k) or 0.0) for k in ('active', 'pause')] if lib.recipe > 2 else [(0.0, 0.0)] * 2
         self.turns, self.rnd = [0.0], np.random.default_rng([*np.atleast_1d(seed), 1])      # когда работа сменяется паузой и обратно
         self.stored = {'phase': np.full((self.count, 1), -1.0)}
@@ -623,6 +728,8 @@ class Emitter(Env):
         self.emitting = on and self.works(a, b)
         self.place, self.was = self.where(self.start + b), self.where(self.start + a)
         self.contacts = []
+        if self.line_at:
+            self.lines = self.line_at(self.time)
         run = self.run
         run.clear()
         run.state.clear()
@@ -638,7 +745,8 @@ class Emitter(Env):
                     out[var] = np.array(G._full(run.lift(run.gather(inst, links, 4), PART), self.count))
         self.stored = out
         self.new = False
-        if not (out['phase'] >= 0).any() and (self.t1 >= self.duration or not on) and self.em.get('emit_once'):
+        # рождает только работающий испускатель (can в _life_begin и _in_turn): живых нет, а его срок или событие кончились — дальше не изменится ничего
+        if not (out['phase'] >= 0).any() and (not on or self.t1 >= self.duration and (not self.endless or self.em.get('emit_once'))):
             self.done = True
 
     def snapshot(self):
@@ -652,7 +760,7 @@ class Emitter(Env):
             return None
         at = np.flatnonzero(live)
         return {'data': {k: a[at] for k, a in self.stored.items()}, 'index': at, 'total': self.count, 't0': self.t0, 't1': self.t1, 'place': self.place, 'time': self.time,
-                'emitting': self.emitting}
+                'emitting': self.emitting, **({'lines': self.lines} if self.line_at else {})}
 
 
 class _Blank(dict):

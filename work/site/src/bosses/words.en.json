@@ -40,6 +40,8 @@
   "interlude_1": "first",
   "interlude_2": "second",
   "interlude_3": "third",
+  "fight_quest": "quest fight",
+  "fight_repeat": "repeat fight",
   "cond_armour": "no armour",
   "cond_res": "resistances {n}%",
   "t_physical": "physical",
@@ -101,6 +103,7 @@
   "bio_none": "none",
   "bio_offatlas": "not on the Atlas",
   "versions": "Versions",
+  "phases": "Phases",
   "res_none": "none",
   "pct": "{n}%",
   "hero": "Hero",
@@ -149,6 +152,7 @@
   "asinia.maps_h": "On maps",
   "asinia.maps": "The same Asinia appears on the maps {maps} as {name}. The attacks are the same; damage and life follow the map's level.",
   "kulemak.eyebrow": "Abyss · pinnacle boss",
+  "damage.changed": "On 30 December 2026 the game changed this boss’s damage without saying by how much. The numbers below were counted before that: the hits may be stronger.",
   "kulemak.lead": "Four fights in a row, and he gets stronger with each.",
   "kulemak.green": "Green Cleave",
   "kulemak.mine": "Mines",
@@ -156,6 +160,7 @@
   "kulemak.beam": "Triple Eye Beam",
   "kulemak.beam.hear": "Before the beam Kulemak speaks of “eternal sorrow” or “endless hate”.",
   "kulemak.beam.note": "Shocks: after the first hit every next one hurts more.",
+  "brambleghast.hammer.note": "Two vines strike the same spot almost at once: if both hit, the damage is doubled.",
   "kulemak.tele": "Teleport Slam",
   "kulemak.cleave2": "Empowered Double Cleave",
   "kulemak.cold": "Cold Cleave",
@@ -177,6 +182,9 @@
   "essie.statue.note": "Purple strips at the sides: they burst after the tantrum, then deal chaos damage for 20 seconds.",
   "veil.name": "Lord of the Veil",
   "yama.doubles": "Yama's Clones",
-  "yama.doubles.hear": "Before the slam Yama shouts “Yama knows your fate!” or “You are not worthy!”."
+  "yama.doubles.hear": "Before the slam Yama shouts “Yama knows your fate!” or “You are not worthy!”.",
+  "geonor.count": "Count",
+  "geonor.wolf": "Count in Wolf Form",
+  "geonor.putrid": "Putrid Wolf"
  }
 }

@@ -33,6 +33,13 @@ catalog/data/<версия>/damage.json.gz из таблиц игры одной
               волшебный, редкий, уникальный]}, skills [id умений], mods [[стат, число]], rarity — у босса, которого игра
               ставит не уникальным монстром («rare»)}} — приспешники и боссы;
   bosses    — {id босса из bosses.json.gz (последняя часть пути): [полные id монстров]};
+  beasts    — {имя зверя, которого герой приручает: {id, name, dmg, life, aspd, crit, spread, armour, evasion, esLife, skills — как у
+              monsters; xp (опыт вида, %: по нему игра считает занятый дух), range (на сколько достаёт), hand (класс оружия в руке;
+              пусто — поля нет), flat (урон не зависит от времени атаки), res {стихия: [обычный, у спутника]}, mods [[стат, число]]}} —
+              чтобы посчитать и зверя, которого нет в списке Path of Building (planner/pobcount.py). Кому по таблицам бить нечем, того
+              здесь нет. У таблиц до 1.0.1.2.2 нет нужных столбцов — нет и части;
+  spectres  — {имя монстра, которого герой поднимает призраком: то же, что у beasts}; кого так зовут и среди зверей и это один и тот же
+              монстр, тот записан только в beasts;
   lines     — {язык клиента: {стат: [строка игры с «#» на месте числа, во сколько раз значение стата больше числа строки]}} —
               статы умений, которые меняет уровень камня (описания игры: dat/active_skill_gem_stat_descriptions.csd.gz и
               dat/skill_stat_descriptions.csd.gz папки источников; файлов нет — части нет). «имя@число» — вид игры «имя, число».
@@ -52,6 +59,7 @@ FORMAT = 1
 TABLES = ('DefaultMonsterStats', 'GrantedEffects', 'GrantedEffectsPerLevel', 'GrantedEffectStatSets',
           'GrantedEffectStatSetsPerLevel', 'ActiveSkills', 'ActiveSkillType', 'Stats', 'MonsterVarieties',
           'MonsterTypes', 'MonsterResistances', 'Mods')
+MORE = ('MonsterCategories', 'SpectreOverrides', 'ItemClasses')         # есть не у всех версий: нет их — нет beasts и spectres
 ELEMENTS = ('Fire', 'Cold', 'Lightning', 'Chaos')
 RE_SUMMONED = re.compile(r'Summoned|Djinn')
 LINE_FILES = ('active_skill_gem_stat_descriptions.csd.gz', 'skill_stat_descriptions.csd.gz')      # вторая уточняет первую
@@ -59,11 +67,13 @@ GEM_LEVELS = range(1, 21)
 
 
 def load_tables(folder):
-    """{имя таблицы: строки} — json.gz выгрузки; нет таблицы — ошибка с её именем."""
+    """{имя таблицы: строки} — json.gz выгрузки; нет таблицы — ошибка с её именем (таблиц MORE может и не быть)."""
     out = {}
-    for name in TABLES:
+    for name in TABLES + MORE:
         path = Path(folder) / ('%s.json.gz' % name)
         if not path.is_file():
+            if name in MORE:
+                continue
             raise SystemExit('нет таблицы %s в %s' % (name, folder))
         out[name] = json.loads(gzip.decompress(path.read_bytes()).decode('utf-8'))
     return out
@@ -191,6 +201,49 @@ def monster(T, mid):
             'esLife': num(mt['EnergyShieldFromLife']), 'res': res,
             'skills': [T.ge[i]['Id'] for i in dict.fromkeys(v['GrantedEffects'] or ()) if i is not None],
             'mods': mods}
+
+
+def bound(T, v):
+    """Монстр, которого герой связал, — приручённый зверь или призрак: строка v таблицы MonsterVarieties числами игры, по которым урон
+    приспешника считает Path of Building (его запись монстра собирает pobhost.lua, R.tame). Правила сверены с его собственными записями: все
+    542 монстра, которых он знает, собранные так, дают призраком то же число, а 164 зверя — и спутником. Сопротивления — первой строки вида,
+    у спутника — третий столбец; свойства — Mods и Special_Mods, без Mods2."""
+    mt = T.t['MonsterTypes'][v['MonsterType']]
+    rows = mt['MonsterResistances'] or ()
+    res = T.t['MonsterResistances'][rows[0]] if rows else {}
+    out = {'id': v['Id'], 'name': v['Name'], 'dmg': num(v['DamageMultiplier']), 'life': num(v['LifeMultiplier']), 'aspd': num(v['AttackSpeed']),
+           'crit': num((v['AttackCrit'] or 0) * 100, 2), 'spread': num(mt['DamageSpread']), 'armour': num(mt['Armour']),
+           'evasion': num(mt['Evasion']), 'esLife': num(mt['EnergyShieldFromLife']), 'xp': num(v['ExperienceMultiplier']),
+           'range': num(v['MaximumAttackDistance']), 'flat': bool(mt['BaseDamageIgnoresAttackSpeed']),
+           'res': {el.lower(): [num(first(res.get(el + n)) or 0) for n in '13'] for el in ELEMENTS},
+           'skills': [T.ge[i]['Id'] for i in v['GrantedEffects'] or ()],
+           'mods': [st for key in ('Mods', 'Special_Mods') for mi in v[key] or () for st in T.mod_stats(mi)[1] if st[0]]}
+    if v['MainHand_ItemClass'] is not None:
+        out['hand'] = T.t['ItemClasses'][v['MainHand_ItemClass']]['Id']
+    return out
+
+
+def all_bound(T):
+    """Кого герой связывает: (beasts, spectres) — {имя: bound}. Приручают монстров вида Beast — те же имена, что у долей духа камня
+    (dat_gems.companions), призраком поднимают любой вид; с меткой NotSpectre нельзя ни того, ни другого. Кого поймали, игра подменяет по
+    таблице SpectreOverrides: «Siro, the Tortured Beast» — боец арены, спутником он другая запись. Одним именем зовут и нескольких: берём
+    того, кого назначила подмена, потом меньшего по опыту — как у известных Path of Building (pobhost.Names.monster).
+    Нет у монстра ни одного умения или времени атаки (0) — нет и записи: бить ему нечем или неизвестно, как часто, а Path of Building за
+    такого бил бы обычным ударом и до 30 раз в секунду. Нет таблиц или столбцов — ({}, {})."""
+    if not all(T.t.get(name) for name in MORE) or 'MonsterCategory' not in T.mv[0]:
+        return {}, {}
+    kind = {i for i, r in enumerate(T.t['MonsterCategories']) if r['Name'] == 'Beast'}
+    swap = {r['Monster']: r['Spectre'] for r in T.t['SpectreOverrides']}
+    tamed, raised = {}, {}
+    for i, r in enumerate(T.mv):
+        to = swap.get(i, i)
+        if r['NotSpectre'] or not r['Name'] or to is None or not (T.mv[to]['GrantedEffects'] and T.mv[to]['AttackSpeed']):
+            continue
+        row = (i not in swap, T.mv[to]['ExperienceMultiplier'], T.mv[to]['Id'], to)
+        for names in (raised, tamed) if r['MonsterCategory'] in kind else (raised,):
+            names[r['Name']] = min(row, names.get(r['Name']) or row)
+    return ({name: bound(T, T.mv[row[-1]]) for name, row in tamed.items()},
+            {name: bound(T, T.mv[row[-1]]) for name, row in raised.items() if tamed.get(name) != row})
 
 
 RARITY_MODS = {'magic': 'MonsterMagic2', 'rare': 'MonsterRare2', 'unique': 'MonsterUnique2'}
@@ -365,11 +418,14 @@ def build(tables, catalog, extra=None, game=None, sources=None, level_tables=Non
     lines = stat_lines(sources, grown_stats(skills, gems))
     if lines:
         body['lines'] = lines
+    tamed, raised = all_bound(T)
+    if tamed:
+        body.update(beasts=tamed, spectres=raised)
     for part, key in (('levels', 'levelsGame'), ('bosses', 'bossesGame')):
         if (marks or {}).get(part) and marks[part] != game:
             body[key] = marks[part]
     count = {'skills': len(skills), 'minions': len(links), 'monsters': len(monsters), 'bosses': len(bosses), 'lines': len(lines.get('en') or ()),
-             'missing': missing}
+             'beasts': len(tamed), 'spectres': len(raised), 'missing': missing}
     return body, count
 
 
@@ -457,9 +513,9 @@ def build_into(project, version, folder, sources=None):
     if early and base and game != base:
         how += ' — ТАБЛИЦ ВЕРСИИ КАМНЕЙ %s НЕТ: умения посчитаны по таблицам патча, умения и призывы без пары пропали' % base
     lost = ', умений камней нет в таблицах — %d' % len(count['missing']) if count['missing'] else ''
-    return ('урон: таблицы %s%s — умений %d%s, призывов со связью %d, монстров %d, боссов %d, строк о росте умений %d; %d байт '
-            '(%d без сжатия)' % (game, how, count['skills'], lost, count['minions'], count['monsters'], count['bosses'],
-                                 count.get('lines') or 0, len(data), len(raw)))
+    return ('урон: таблицы %s%s — умений %d%s, призывов со связью %d, монстров %d, боссов %d, строк о росте умений %d, приручаемых зверей '
+            '%d, призраков кроме них %d; %d байт (%d без сжатия)' % (game, how, count['skills'], lost, count['minions'], count['monsters'], count['bosses'],
+                                             count.get('lines') or 0, count.get('beasts') or 0, count.get('spectres') or 0, len(data), len(raw)))
 
 
 def main(argv=None):

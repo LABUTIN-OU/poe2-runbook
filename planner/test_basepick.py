@@ -165,14 +165,14 @@ class ForgedTest(unittest.TestCase):
         self.assertRegex(page, r"\$\{esc\(a\.slot(Name)? \|\| ''\)\}\$\{forge \? ' · ' \+ esc\(forge\) : ''\}</div>")
 
     def test_page_words(self):
-        """Откуда база, «Редактор» пишет в одном месте (baseFrom) — и в списке названий, и под ним, и в карточке «Из игры»: только оно
+        """Откуда база, «Редактор» пишет в одном месте (baseFrom) — и в списке названий, и под ним, и в карточках «Из игры» предмета и самоцвета: только оно
         знает, что кованая сама не падает."""
         page = (Path(HERE) / 'static' / 'admin.html').read_text(encoding='utf-8')
         self.assertIn("if (!r.made) return zone ? say(dropWords(r.level)) : '';", page)
         # число держится за своё слово: на второй строке списка оно одно не остаётся
         self.assertIn(r"const say = s => ' ' + s.replace(/ (?=T?\d+$)/, '\u00a0');", page)
         self.assertEqual(len(re.findall(r'\breturn say\(', page)), 2)
-        self.assertEqual([len(re.findall(r'\b%s\(' % name, page)) for name in ('baseFrom', 'dropWords')], [4, 1])
+        self.assertEqual([len(re.findall(r'\b%s\(' % name, page)) for name in ('baseFrom', 'dropWords')], [5, 1])
 
     def test_bases_of_the_game(self):
         """Настоящий каталог: из обычных предметов куют только доспехи, и у каждого есть база, которую можно найти; оружие, пояса и
@@ -742,7 +742,7 @@ class ForgedPlanTest(unittest.TestCase):
         client = Client(self.cat, 'ru')
         strong = lambda b: client.item(b['name'], 'rare', 'IncreasedLife', 'FireResistance', 'ColdResistance')      # noqa: E731
         app = self.start(None, [{'id': 'made', 'slot': 'body', 'title': gamedata.base_title(self.cat, self.goal['name']), 'need': 'clearfell'}])
-        words, less = 'база для рунной ковки', 'не лучше надетого'
+        words, less = 'база для рунной ковки', 'хуже на 34%'
 
         def ask(text, ts, lang='ru'):
             """Ответ окна (слово, причина) и кто предмет для плана; «Верстак» говорит то же."""
@@ -760,7 +760,7 @@ class ForgedPlanTest(unittest.TestCase):
         wear(self.other, 100.0)
         white = client.copy(self.own)
         self.assertEqual(ask(white, 200.0), (('keep', '%s · %s' % (words, less)), words))
-        self.assertEqual(ask(white, 201.0, 'en'), (('keep', 'base for Runeforging · not better than worn'), 'base for Runeforging'))
+        self.assertEqual(ask(white, 201.0, 'en'), (('keep', 'base for Runeforging · 34% worse'), 'base for Runeforging'))
         (kind, why), forge = ask(client.copy(self.other), 202.0)
         self.assertEqual((kind, words in why, forge), ('sell', False, None))
         # надета она сама: куют её, вторая не нужна — и окно надетого говорит, что это за база

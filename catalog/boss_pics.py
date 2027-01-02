@@ -42,6 +42,8 @@
    Часть, которую .ao прячет (hide_segments), не рисуется, если сценарий монстра (.ot) её нигде не показывает: колокол
    вороны в боевой стойке не виден, а призрак Лакланна сценарий с началом боя показывает весь.
 4. Снимок — Blender без окна (Cycles на процессоре, 2 потока), свет ярче пробы, камера 3/4 спереди чуть сверху.
+   Тело, чьи петли сняты с материалами (поле coat правила связки: металл, блеск, рельеф, порог шерсти — boss_coat.py), и на
+   картинке такое же, и стоит она к игроку тем же боком (yaw): coats_of. Прочие — одной цветной картинкой, как были.
    Снимок темнее порога, а у материала есть свечение со своей таблицей цвета (GlowAdd, «Color Look Up RGB»: у Морвака
    огненные прожилки) — снимается ещё раз со свечением по этой таблице.
 5. Проверки (правила, не имена): поза не прочиталась, вершины улетели, часть с сеткой не собралась, навесная часть
@@ -72,6 +74,7 @@ import numpy as np
 HERE = Path(__file__).resolve().parent            # catalog/
 ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
+import boss_coat  # noqa: E402
 import boss_model  # noqa: E402
 import game_files  # noqa: E402
 
@@ -127,6 +130,13 @@ def set_dir(root=ROOT):
     return root / 'work' / 'bestiary' / 'boss-pics' / stem(catalog_dir(root).name)
 
 
+def phase_ids(path):
+    """Тела фаз боссов страниц сайта (phases расчёта): {слаг: [Id разновидности, …]} — их картинки стоят в строке «Фазы»."""
+    path = Path(path)
+    body = json.loads(path.read_text(encoding='utf-8')) if path.is_file() else {}
+    return {slug: [p['id'] for p in b['phases']] for slug, b in (body.get('bosses') or {}).items() if b.get('phases')}
+
+
 def site_parts(path):
     """Названные части боссов страниц сайта по порядку имени: {слаг: [Id разновидности, …]}; нет расчёта — {}."""
     path = Path(path)
@@ -138,6 +148,29 @@ def site_parts(path):
         ids = [p.get('id') for p in ((b.get('name') or {}).get('parts') or []) if p.get('id')]
         if ids:
             out[slug] = ids
+    return out
+
+
+def coats_of(tables, root=ROOT, rules=None):
+    """{объект модели: (coat, поворот, вещи в руках)} — кого снимать с материалами тела: тела, чьи петли так сняты (catalog/clips-rules: свои
+    поля coat, yaw и holds стойки у связки и у каждого её второго тела, form: меч графа Жеонора ему даёт сценарий боя, в таблице
+    разновидностей оружия у него нет). Петля и картинка — один и тот же босс; остальные картинки прежние."""
+    at = root / 'work' / 'bestiary' / 'boss-clips' / stem(catalog_dir(root).name) / 'bundles.json'
+    models = json.loads(at.read_text(encoding='utf-8'))['models'] if at.is_file() else {}
+    out = {}
+    for p in sorted(Path(rules or root / 'catalog' / 'clips-rules').glob('*.json')):
+        rule = json.loads(p.read_text(encoding='utf-8'))
+        bodies = [((models.get(rule['bundle']) or {}).get('ao') or [None])[0]]
+        looks = [rule]
+        for h in (rule.get('helpers') or {}).values():
+            if h.get('form') and h.get('monster') in tables.mv:
+                bodies.append((tables.mv[h['monster']].get('AOFiles') or [None])[0])
+                looks.append(h)
+        for ao, x in zip(bodies, looks):
+            if ao and x.get('coat'):
+                stance = (x.get('stances') or [{}])[0]
+                holds = [tuple(h[:2]) for h in stance.get('holds') or ()] + ([stance['riders']] if stance.get('riders') else [])
+                out.setdefault(ao, (x['coat'], float((x.get('yaw') or {}).get('turn', YAW)), holds))
     return out
 
 
@@ -272,12 +305,12 @@ def above(parts, ground=GROUND):
     return any((p['pos'][:, 2][p['faces']] <= ground).any() for p in parts)
 
 
-def assemble(files, tables, variety, log=None):
+def assemble(files, tables, variety, log=None, holds=()):
     """Части разновидности в позе стойки: (части, reader — с заметками о пропущенном, анимация, держимые вещи). В первой
     стойке босс весь под землёй — берётся следующая из той же строки (у Ануба первая — закопан)."""
     first = None
     for idle in [None] + _idles(files, variety)[1:]:
-        got = _assemble(files, tables, variety, log, idle)
+        got = _assemble(files, tables, variety, log, idle, holds)
         first = first or got
         if above(got[0]):
             return got
@@ -295,8 +328,9 @@ def _idles(files, variety):
     return []
 
 
-def _assemble(files, tables, variety, log, stand):
-    """То же в одной стойке: stand — её имя, None — первая из файла действий."""
+def _assemble(files, tables, variety, log, stand, holds=()):
+    """То же в одной стойке: stand — её имя, None — первая из файла действий. holds — [(кость, вещь)], которые дают в руки сверх таблицы;
+    словарь среди них — riders, тела на его теле (boss_model.riders_of), каждое в своей стойке."""
     reader = boss_model.Reader(files, log)
     ao = (variety.get('AOFiles') or [None])[0]
     if not ao:
@@ -310,6 +344,8 @@ def _assemble(files, tables, variety, log, stand):
             obj = tables.visual(k).get('AOFile2') or ''
             if obj:
                 extra.append((bone, obj))
+    riders = [r for h in holds if isinstance(h, dict) for r in boss_model.riders_of(files, h)]
+    extra += [h for h in [h for h in holds if not isinstance(h, dict)] + [r[:2] for r in riders] if h not in extra]
     idle, subs, add = None, {}, None
     for act in variety.get('ACTFiles') or []:
         try:
@@ -319,7 +355,7 @@ def _assemble(files, tables, variety, log, stand):
         if idle:
             break
     idle = stand or idle
-    reader.subs, reader.append = subs, add
+    reader.subs, reader.append = dict(subs, **{obj.lower(): clip for _b, obj, clip in riders}), add
     # части, которые .ao прячет, а сценарий монстра где-то показывает (у призрака Лакланна — все с началом боя), рисуются
     reader.shows = reader.script_shows([x for x in [variety.get('BaseMonsterTypeIndex') or variety.get('Id')]
                                         + list(variety.get('InheritsFrom') or []) if x])
@@ -354,9 +390,10 @@ def glow_image(files, glow):
     return Image.fromarray((np.clip(rgb / k, 0, 1) * 255).round().astype(np.uint8), 'RGB'), k
 
 
-def export(parts, files, folder, ground=GROUND, glow=False, body=None):
+def export(parts, files, folder, ground=GROUND, glow=False, body=None, coat=None, reader=None, whole=False):
     """Части -> <folder>/mesh.npz + tex<N>.png для boss_blend.py (glow — и свечение материалов: emit<N>.png; body —
-    [часть — тело?]: кадр по телу, frame в mesh.npz). Треугольники целиком под землёй (z игры > ground) не берутся.
+    [часть — тело?]: кадр по телу, frame в mesh.npz; coat — материалы тела, их читает reader; whole — в кадре всё до
+    последней точки). Треугольники целиком под землёй (z игры > ground) не берутся.
     Возвращает {vertices, faces, cut — сколько треугольников под землёй не взято, height, glows — у скольких материалов
     нарисовано свечение}."""
     if not parts:
@@ -371,7 +408,7 @@ def export(parts, files, folder, ground=GROUND, glow=False, body=None):
         faces = faces[~under]
         if not len(faces):
             continue
-        key = (p['texture'], p.get('cutout', False), p.get('glow') if glow else None)
+        key = (p['texture'], p.get('cutout', False), p.get('glow') if glow else None, p.get('mat') if coat else None)
         if key not in texs:
             texs.append(key)
         used = np.unique(faces)
@@ -389,14 +426,18 @@ def export(parts, files, folder, ground=GROUND, glow=False, body=None):
     uv = np.concatenate(U) * [1, -1]               # v DirectX -> v Blender (текстуры повторяются)
     faces = np.concatenate(F)
     mats = np.concatenate(M)
-    names, emit, emit_k = [], [], []
-    for i, (t, _c, g) in enumerate(texs):
+    names, emit, emit_k, coats = [], [], [], []
+    for i, (t, cut_out, g, mat) in enumerate(texs):
         try:
             im = files.image(t)
         except (KeyError, NotImplementedError, OSError, ValueError):
             raise boss_model.Refused('текстура не прочиталась: %s' % t) from None
         name = 'tex%d.png' % i
-        boss_model.colour_of(im, t, parts).save(folder / name)
+        im = boss_model.colour_of(im, t, parts)
+        if coat:
+            im, own = boss_coat.dress(reader, files, mat, im, cut_out, folder, i, coat)
+            coats.append(own)
+        im.save(folder / name)
         names.append(name)
         e, k = '', 0.0
         if g:
@@ -409,8 +450,12 @@ def export(parts, files, folder, ground=GROUND, glow=False, body=None):
         emit.append(e)
         emit_k.append(k)
     extra = {'frame': np.concatenate(B)} if body else {}
+    if coats:
+        extra['coat'] = np.array(json.dumps(coats))
+    if whole:
+        extra['whole'] = np.array(True)
     np.savez(folder / 'mesh.npz', pos=pos, uv=uv, faces=faces, mats=mats, textures=np.array(names),
-             cutout=np.array([c for _t, c, _g in texs]), emit=np.array(emit), emit_k=np.array(emit_k), **extra)
+             cutout=np.array([x[1] for x in texs]), emit=np.array(emit), emit_k=np.array(emit_k), **extra)
     return {'vertices': len(pos), 'faces': len(faces), 'cut': cut, 'height': float(pos[:, 2].max() - pos[:, 2].min()),
             'glows': sum(1 for e in emit if e)}
 
@@ -422,10 +467,10 @@ def held(part):
     return bool(att) and bool(WEAPON.search(att[0] or '') or WEAPON.search((att[1] or '').rsplit('/', 1)[-1]))
 
 
-def view(pts):
+def view(pts, yaw=YAW):
     """Точки игры -> плоскость снимка (вправо, вверх): камера boss_blend.py, без перспективы — для долей хватает."""
     import math
-    a, p = math.radians(YAW), math.radians(PITCH)
+    a, p = math.radians(yaw), math.radians(PITCH)
     fwd = -np.array([math.sin(a) * math.cos(p), -math.cos(a) * math.cos(p), math.sin(p)])
     right = np.cross(fwd, [0.0, 0.0, 1.0])
     right /= np.linalg.norm(right)
@@ -434,7 +479,7 @@ def view(pts):
     return np.stack([b @ right, b @ up], 1)
 
 
-def body_frame(parts, ground=GROUND, share=BODY_SHARE):
+def body_frame(parts, ground=GROUND, share=BODY_SHARE, yaw=YAW):
     """Кадр по телу: [часть — тело?] по частям или None — кадр по всей модели. Вещь в руках раздувает кадр, если без
     неё большая сторона рамки на снимке меньше share от рамки всей модели (над землёй)."""
     def side(sel):
@@ -444,7 +489,7 @@ def body_frame(parts, ground=GROUND, share=BODY_SHARE):
             q = p['pos'][used]
             q = q[q[:, 2] <= ground]
             if len(q):
-                pts.append(view(q))
+                pts.append(view(q, yaw))
         if not pts:
             return 0.0
         pts = np.concatenate(pts)
@@ -458,10 +503,10 @@ def body_frame(parts, ground=GROUND, share=BODY_SHARE):
     return [not h for h in hands]
 
 
-def render(folder, png, blender=BLENDER, light=LIGHT, threads=2, frame=FRAME, away=AWAY):
+def render(folder, png, blender=BLENDER, light=LIGHT, threads=2, frame=FRAME, away=AWAY, yaw=YAW):
     """Снимок Blender'ом (boss_blend.py): PNG frame с прозрачным фоном."""
     r = subprocess.run([str(blender), '-b', '--factory-startup', '-t', str(threads), '-P', str(HERE / 'boss_blend.py'),
-                        '--', str(folder), str(png), repr(light), str(frame[0]), str(frame[1]), repr(away)],
+                        '--', str(folder), str(png), repr(light), str(frame[0]), str(frame[1]), repr(away), repr(yaw)],
                        capture_output=True, text=True, timeout=TIMEOUT, encoding='utf-8', errors='replace')
     if r.returncode != 0 or 'RENDERED' not in r.stdout or not Path(png).is_file():
         raise RuntimeError('blender: ' + (r.stderr or r.stdout)[-600:])
@@ -590,7 +635,7 @@ HELD_BACK = {'Metadata/Monsters/LeagueIncursionNew/AtziriBossPhaseOne':
              'модель почти без одежды: на открытый сайт — только по слову автора'}
 
 
-def shoot(vid, files, tables, folder, blender=BLENDER, light=LIGHT, log=None):
+def shoot(vid, files, tables, folder, blender=BLENDER, light=LIGHT, log=None, coats=None):
     """Снимок одной разновидности: {id, ok, why, ao, idle, lum, seconds, parts, cut, notes, pic — картинка 512 или
     None}. Тёмный снимок у модели, чьё свечение можно нарисовать, — второй снимок со свечением."""
     t0 = time.time()
@@ -600,22 +645,23 @@ def shoot(vid, files, tables, folder, blender=BLENDER, light=LIGHT, log=None):
     try:
         if vid in HELD_BACK:
             raise boss_model.Refused(HELD_BACK[vid])
-        parts, reader, idle, hand = assemble(files, tables, v, log)
+        coat, yaw, holds = (coats or {}).get(row['ao']) or (None, YAW, ())
+        parts, reader, idle, hand = assemble(files, tables, v, log, holds)
         row.update(idle=idle, held=[o for _b, o in hand], parts=len(parts))
-        body = body_frame(parts)
+        body = None if holds else body_frame(parts, yaw=yaw)      # меч, который боссу даёт бой, — в кадре целиком: по нему его и узнают
         if body:
             reader.notes.append(('body-frame', tuple(sorted({p['attach'][1] for p, b in zip(parts, body) if not b}))))
-        row.update(export(parts, files, folder, body=body))
+        row.update(export(parts, files, folder, body=body, coat=coat, reader=reader, whole=bool(holds)))
         png = folder / 'render.png'
 
         def shot():
-            render(folder, png, blender, light)
+            render(folder, png, blender, light, yaw=yaw)
             boxf = Path(str(png) + '.box.json')
             box = json.loads(boxf.read_text(encoding='utf-8'))['box'] if body and boxf.is_file() else None
             return fit(png, box=box)
         pic, lum = shot()
         if lum < DARK and any(p.get('glow') for p in parts):
-            got = export(parts, files, folder, glow=True, body=body)
+            got = export(parts, files, folder, glow=True, body=body, coat=coat, reader=reader, whole=bool(holds))
             if got['glows']:
                 pic, lum = shot()
                 reader.notes.append(('glow-drawn', got['glows']))
@@ -734,6 +780,11 @@ def main(argv=None):
         # боссы страниц сайта, которых нет среди записей программы, — тоже в набор
         for slug, ids in parts.items():
             ids_of.setdefault(slug, [i for i in ids if i in tables.mv])
+    # тела остальных фаз этих боссов — тоже в набор (строка «Фазы» страницы); значков программы у них нет
+    for slug, ids in phase_ids(calc).items():
+        if slug in ids_of:
+            ids_of[slug + '#phases'] = [i for i in ids if i in tables.mv and i not in ids_of[slug]]
+    coats = coats_of(tables)
     files = game_files.Files(args.game, args.oodle)
     work = (Path(args.work) if args.work else Path(tempfile.mkdtemp(prefix='poe2-boss-pics-'))).resolve()
     (work / 'pics').mkdir(parents=True, exist_ok=True)
@@ -756,7 +807,7 @@ def main(argv=None):
         if rss_gb() > MEMORY_GB:
             raise SystemExit('память процесса выше %.0f ГБ — выход (сделано %d из %d)' % (MEMORY_GB, n - 1, len(groups)))
         files.cache.clear()
-        row = shoot(vids[0], files, tables, work / ('m%03d' % n), args.blender, args.light)
+        row = shoot(vids[0], files, tables, work / ('m%03d' % n), args.blender, args.light, coats=coats)
         pic = row.pop('pic')
         for vid in vids:
             x = dict(row, id=vid)

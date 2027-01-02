@@ -145,6 +145,27 @@ def selftest(app):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def count_check(root, app):
+    """Собранная программа поднимает счёт урона героя своим же файлом (planner/pobcount.py, Link) и он понимает строку игры.
+    Молчит — сборка стоит: сама программа без него живёт и об этом сказала бы одной строкой журнала."""
+    sys.path.insert(0, str(root / 'planner'))
+    import pobcount
+    inside = app / '_internal'
+
+    class Built(pobcount.Link):
+        def command(self, handle):
+            return [str(app / 'PoE2Runbook.exe'), pobcount.ARG, str(handle), str(self.home), self.rules]
+    link = Built(inside / pobcount.HOME, lambda text: print(text, flush=True), inside / 'knowledge' / 'damage-rules.json')
+    try:
+        if link.ask('read', lines=['10% increased Attack Speed'])['lines'] != [True]:
+            sys.exit('damage count: does not understand a line of the game')
+    except (pobcount.Gone, ValueError) as e:
+        sys.exit('damage count: does not start in the built program: %s' % e)
+    finally:
+        link.close()
+    print('== damage count: starts', flush=True)
+
+
 def main():
     # подпись (необязательно, --sign) — packaging/signing.py; ищется здесь, а не при загрузке файла: тесты читают
     # build.py как модуль (catalog_check), и папка packaging у них не в sys.path
@@ -217,12 +238,15 @@ def main():
         except signing.SignError as e:
             sys.exit('signing: %s' % e)
         print('== signed and checked: %s' % ', '.join(str(f.relative_to(app.resolve())) for f in signed), flush=True)
+        import pobcore
+        pobcore.seal(app / '_internal' / 'pob')         # подписанные библиотеки счёта урона — уже другие байты
         for line in odd:
             print('== NOTE: signed by its maker, but Windows does not accept it: %s' % line, flush=True)
     size = sum(f.stat().st_size for f in app.rglob('*') if f.is_file())
     print('== app folder: %s (%.1f MB)' % (app, size / 1e6), flush=True)
     print('== selftest', flush=True)
     selftest(app)
+    count_check(root, app)
     if args.no_installer:
         return
     out = PROJECT / 'dist'

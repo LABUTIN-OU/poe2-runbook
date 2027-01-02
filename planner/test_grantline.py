@@ -407,7 +407,8 @@ class GrantServerTest(unittest.TestCase):
     def test_the_window_names_the_supports_that_go(self):
         """В умении надетого предмета стоят камни поддержки: у найденного, что его снимет, — «уйдёт: 2 камня поддержки · <умение>»
         первой строкой, даёт он то же умение или нет, и слово окна прежнее. Не снимет — строки нет: это тот же предмет, он же после
-        царской сферы, место другой руки, или умение даёт ещё один надетый предмет. Двуручное снимает обе руки — названы обе."""
+        царской сферы, место другой руки, или умение даёт ещё один надетый предмет. Двуручное снимает обе руки — названы обе: сначала
+        камни, что выйдут, ниже сами умения, которых не станет."""
         skeleton, bolt = 'Приспешник скелет-воин (Skeletal Warrior)', 'Снаряд хаоса (Chaos Bolt)'
 
         def says(text, ts=[200.0]):         # noqa: B006
@@ -439,7 +440,8 @@ class GrantServerTest(unittest.TestCase):
         put('Skeletal Warrior', *two)
         rare = WAND2.replace('Волшебный\nУвядший жезл тепла', 'Редкий\nЗвонкий рог\nУвядший жезл')
         self.assertEqual(says(rare)[1]['weapon'], [])                                           # он же после царской сферы
-        self.assertEqual(says(STAFF9)[1]['weapon'], ['уйдёт: 1 камень поддержки · ' + bolt, line])
+        self.assertEqual(says(STAFF9)[1]['weapon'], ['уйдёт: 1 камень поддержки · ' + bolt, line, 'уйдёт: Дарует умение: Снаряд хаоса 2 уровня (Макс. уровень 3)',
+                                                     'уйдёт: Дарует умение: Приспешник скелет-воин 2 уровня (Макс. уровень 3)'])
 
     def test_a_magic_wand_and_unique_boots(self):
         """Случаи 4 и 5: синий жезл «2 уровня (Макс. уровень 3)» → «3 уровня», уникальные поножи «7 уровня (Макс. уровень
@@ -452,13 +454,18 @@ class GrantServerTest(unittest.TestCase):
         self.assertEqual((self.app.run.worn['boots/']['at'], self.level('boots'), self.answer()[0]), (at, [8], 'worn'))
 
     def test_a_real_difference_is_another_item(self):
-        """Случай 6: уровень предмета, число свойства, другое умение — не надет, запись не меняется, файл не пишется."""
+        """Случай 6: уровень предмета, другое умение — не надет, запись не меняется, файл не пишется. Другое число свойства у редкого с тем
+        же именем — он же после сферы (itemcopy.reworked): надет, запись новая."""
         at = self.wear('weapon', STAFF9, 100.0)
         for n, (why, text) in enumerate(OTHER.items()):
+            if why == 'число свойства':
+                continue
             self.assertTrue(self.app.take_copy(text, ts=200.0 + n))
             self.assertEqual(self.answer(), (None, ['same']), why)
             self.assertEqual((self.app.run.worn['weapon/']['at'], self.level('weapon')), (at, [9]), why)
             self.assertIsNone(self.app._grants_due, why)
+        self.assertTrue(self.app.take_copy(OTHER['число свойства'], ts=300.0))
+        self.assertEqual((self.answer()[0], self.app.run.worn['weapon/']['at'], self.level('weapon')), ('worn', at, [12]))
 
     def test_the_english_client(self):
         """Случай 7: запись и копия английского клиента — подпись и название умения из данных игры этого языка."""

@@ -27,15 +27,21 @@ def reach(d, rgb, radius):
     return np.minimum(PEAK, PEAK * fall / (d / (radius * ACROSS) + 1.0) ** 2)
 
 
-def shine(lamps, p, n, back=0.0):
+def shine(lamps, p, n, back=0.0, front=1.0):
     """Свет источников [(место, цвет, радиус)] в точках p с нормалями n: сколько падает, n×3. back — доля, которая видна
-    и с обратной стороны (просвечивает)."""
+    и с обратной стороны (просвечивает): число или своё у каждой точки и цвета (n×1, n×3); front — SubsurfaceFrontScattering."""
     out = np.zeros((len(p), 3), np.float32)
+    own = np.ndim(back) > 0                         # просвечивание самого слоя, как у света съёмки (recipe 5)
     for at, rgb, radius in lamps:
         to = np.asarray(at, np.float32) - p
         dot = lambda a, b: a[:, 0] * b[:, 0] + a[:, 1] * b[:, 1] + a[:, 2] * b[:, 2]
         d = np.maximum(np.sqrt(dot(to, to)), 1e-3)
         side = dot(to, n) / d
+        if own:
+            turned = side[:, None]
+            side = np.clip((turned + back) / (1.0 + back), 0.0, 1.0) * (np.clip(1.0 - turned, 0.0, 1.0) * (1.0 - front) + front)
+            out += (reach(d, rgb, radius)[:, None] * side).astype(np.float32) * np.asarray(rgb, np.float32)
+            continue
         side = np.maximum(side, 0.0) if not back else np.clip((side + back) / (1.0 + back), 0.0, 1.0)
         out += (reach(d, rgb, radius) * side).astype(np.float32)[:, None] * np.asarray(rgb, np.float32)
     return out
@@ -85,10 +91,11 @@ def turns_in(text):
 
 
 class Lamp:
-    """Источник на теле босса: состояния и когда они меняются (часы петли). place(t) — матрица кости и сдвиг тела."""
+    """Источник на теле босса: состояния и когда они меняются (часы петли). place(t) — матрица кости и сдвиг тела. line — доля
+    силы по часам петли, ломаная [[секунда, доля], …]: источник, который горит не весь круг."""
 
-    def __init__(self, light, place, usual, turns=(), length=None):
-        self.states, self.place = light['states'], place
+    def __init__(self, light, place, usual, turns=(), length=None, line=None):
+        self.states, self.place, self.line = light['states'], place, line
         self.usual, self.turns, self.length = self._of(usual), [], length
         for t, state, sec in sorted(turns):
             self.turns.append((t, self._now(t), self._of(state), max(sec, 1e-3)))
@@ -112,6 +119,8 @@ class Lamp:
         v = self._now(t)
         if self.back:
             v = v + (self.usual - v) * min(max((t - self.length) / self.back + 1.0, 0.0), 1.0)
+        if self.line:
+            v = v * np.append(np.full(3, np.interp(t, *zip(*self.line))), np.ones(4))
         spot = self.place(t)
         if spot is None or v[6] <= 0 or v[:3].max() < 1e-3:
             return None
@@ -201,6 +210,8 @@ class Flare:
     """Свет объекта эффекта: at — точка на полу, где он встал, или функция времени (место, поворот 3×3, размер). Горит с start по end; after —
     с какой секунды своей дорожки, every — через сколько секунд она начинается снова, pace — во сколько раз анимация идёт быстрее."""
 
+    again = True                                       # False — дорожка доходит до every и стоит: движение играется один раз (Thing.laps)
+
     def __init__(self, light, at, start, end=None, after=0.0, every=None, pace=1.0):
         self.light, self.spot, self.start = light, at if callable(at) else np.asarray(at, float), start
         self.end, self.after, self.every, self.pace = start + light['length'] if end is None else end, after, every, pace
@@ -209,7 +220,7 @@ class Flare:
         if not self.start <= t <= self.end:
             return None
         x = (t - self.start) * self.pace
-        x = (self.after + (x % self.every if self.every and x > self.every else x)) * self.light['fps']
+        x = (self.after + ((x % self.every if self.again else self.every) if self.every and x > self.every else x)) * self.light['fps']
         key = lambda rows: np.array([np.interp(x, rows[:, 0], rows[:, i]) for i in range(1, rows.shape[1])])
         rgb, radius = key(self.light['colour']), float(key(self.light['radius'])[0])
         if rgb.max() <= 1e-3 or radius <= 0:

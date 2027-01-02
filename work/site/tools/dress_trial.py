@@ -18,6 +18,8 @@ only_copy = mode in ('copy', 'drop')
 URL = 'http://127.0.0.1:%s' % port
 log, clip = trial / 'game' / 'logs' / 'Client.txt', trial / 'clip' / 'now.txt'
 items = json.loads((trial / 'items.json').read_text(encoding='utf-8'))      # prep_trial.py wrote them, in the client's language
+NEW = next((k for k in items if k.endswith('_new')), None)      # the find the answer window is asked about; the others are worn
+LATER = ('skill-blasphemy',)                                    # skills the hero has no Spirit for yet: not taken
 
 
 def view():
@@ -77,9 +79,24 @@ if not only_copy:
     t = view()['tree']
     print('tree: taken %d of %d, free %d' % (t['taken'], t['total'], t['free']))
     # 2. worn items
-    for key in ('wand', 'sceptre', 'ring', 'boots_worn'):
-        wear(key)
-    # 3. everything due on earlier steps: done
+    for key in items:
+        if key != NEW:
+            wear(key)
+    # 3. skills of the plan due by now: taken, their gems raised to the level the hero may use, supports in the plan's order
+    for round_ in range(40):
+        marks = []
+        for h in view()['holders']:
+            if h['id'].startswith('skill:') and h['id'][6:] not in LATER:
+                for lad in [h.get('base')] + (h.get('parts') or []):
+                    aim = (lad or {}).get('top')
+                    if aim and aim.get('urgency') != 'done' and aim.get('status') != 2 and lad.get('have') != aim:
+                        marks.append(aim['id'])
+        if not marks or not [m for m in marks if post({'goal': m, 'status': 2})]:
+            break
+        time.sleep(0.3)
+    print('skills: %s' % [(h['id'][6:], [(lad.get('have') or {}).get('title') for lad in [h.get('base')] + (h.get('parts') or []) if lad])
+                          for h in view()['holders'] if h['id'].startswith('skill:')])
+    # 4. everything due on earlier steps: done
     for round_ in range(6):
         v = view()
         late = [g for g in v['overdue']]
@@ -103,7 +120,7 @@ if mode == 'drop':
     sys.exit(0)
 if mode == 'dress':
     sys.exit(0)
-cp = copy(items['boots_new'])
+cp = copy(items[NEW])
 print('copy: %s' % (cp and {k: cp[k] for k in cp if k in ('pick', 'verdict', 'until', 'name', 'up', 'down')}))
 if cp:
     for r in cp.get('rows') or []:

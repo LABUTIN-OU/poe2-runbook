@@ -187,7 +187,10 @@ class SameTest(HandsCase):
                 self.check(core, slot, 4)
 
     def test_armour(self):
-        """Шлем: собственный энергощит, пределы сопротивлений."""
+        """Шлем: собственный энергощит, пределы сопротивлений. Надет на базе, что падает сейчас: слабее её на 11 энергощита — уже заметно
+        по живучести, и путь на такой базе не считают (cond3_why: base)."""
+        self.wear(tc.item_text('Шлемы', 'Волшебный', 'Чародейская тиара надзирателя', props=['Энергетический щит: 97'],
+                               mods=[tc.mod_text(self.cat, 'GlobalMinionSpellSkillGemLevel1')]))
         self.check(self.core(), 'helmet', 4)
 
     def test_items_are_the_ones_built_anew(self):
@@ -243,6 +246,113 @@ class SameTest(HandsCase):
         """Есть ли на стороне side предмета свободное место."""
         p = core.parts(item)
         return craftplan.free_of(self.cat, p[1], 'rare', p[2])[side] > 0
+
+
+class DefenceTest(SameTest):
+    """Кольцо, на котором ищут всю защиту и сопротивление хаосу: строки защиты счёт пути берёт прямо из чисел героя (Core._soak,
+    herostats.Guard), а не из сравнения целиком, — и они те же."""
+    slots, goals, slot = tc.SLOTS, tc.GOALS, 'ring'
+    stages = [dict(tc.STAGES[0], stats=['life', 'es', 'res_fire', 'res_cold', 'res_lightning', 'res_chaos', 'dex'])]
+    plan_tree = {'phases': [{'id': 'maps', 'name': 'Карты', 'nodes': []}]}      # без «Иммунитета к хаосу»: хаос нужен
+
+    def setUp(self):
+        OnceCase.setUp(self)
+        lines = [tc.mod_text(self.cat, x) for x in ('IncreasedLife5', 'ColdResist3', 'FireResist3', 'ChaosResist2')]
+        self.wear(tc.ring_text('Кольцо с сапфиром', '+25(20-30)% к сопротивлению холоду', 'Редкий', lines, 'Кольцо защиты'), 'ring')
+
+    def test_chaos_and_the_rest_of_the_defence(self):
+        """Ответы счёта — те же, что у целых предметов. Сопротивление хаосу мерили долей его лучшего аффикса, а не живучестью, как окно:
+        строка весила втрое больше, и шанс «ПОПРОБОВАТЬ» был завышен."""
+        core = self.core()
+        asked, _mine = self.questions(core, self.slot)
+        chaos = [x for x in asked if any('хаос' in s for m in x[1]['mods'] for s in m['lines'])]
+        self.assertGreater(len(chaos), 100)
+        self.check(core, self.slot, 5)
+
+    def test_the_direct_rows_are_the_rows_of_the_comparison(self):
+        """Каждая третья пара, чьи строки посчитаны прямо, — ещё и сравнением: строки до последнего знака те же."""
+        self.direct()
+
+    def direct(self):
+        """То же; ответ — сколько прямых строк каждого стата счёт спросил, а у чьего стата предмет только сменил удар (still) — ещё и под
+        именем (стат, True)."""
+        n, view = collections.Counter(), lambda rows: {sid: (grp, {f: ln[f] for f in craftcore.ROW if f in ln}) for sid, (grp, ln) in rows.items() if ln}
+
+        def wall(way):
+            def soak(core, slot, key, only, a, b, seen):
+                got = way(core, slot, key, only, a, b, seen)
+                n[got is not None] += 1
+                for sid, (_grp, ln) in (got or {'lines': {}})['lines'].items():
+                    n[sid] += 1
+                    n[sid, True] += bool(ln.get('still') and ln['d'])
+                if got is not None and n[True] % 3 == 0:
+                    whole = core.cmp(slot, key, a[0], b[0], False, seen=seen, only=only)['_raw']['lines']
+                    self.assertEqual(view(got['lines']), view(whole), ([m['lines'] for m in a[0]['mods']], [m['lines'] for m in b[0]['mods']]))
+                return got
+            return soak
+        self.path(self.core(), self.slot, [('_soak', wall)])
+        self.assertGreater(n[True], 1000)
+        self.assertGreater(n[True], 4 * n[False], n)        # целиком сравнивают с каждой надетой раз
+        return n
+
+    def test_each_worn_item_is_compared_once(self):
+        """Сравнение защиты целиком — раз на то, с чем сравнивают; прочие предметы против него — прямо."""
+        way, asked = herostats.compare, collections.Counter()
+
+        def compare(*a, **kw):
+            if kw.get('only') and kw['only'] <= herostats.GUARD:
+                asked[craftcore.sig(a[5][a[3]]['item']), id(kw['prep']['slot'])] += 1
+            return way(*a, **kw)
+        with mock.patch.object(herostats, 'compare', compare):
+            core = self.core()
+            key, worn, white = self.place(core, self.slot)
+            with mock.patch.object(craftpath, 'N_MAX', WALKS):
+                craftpath.chance(core, self.slot, key, white, worn)
+        self.assertGreater(len(asked), 20)
+        self.assertLess(sum(asked.values()), 1.05 * len(asked), asked.most_common(3))      # строку с тем же текстом ядро могло собрать дважды
+
+    test_both_hands = test_armour = test_items_are_the_ones_built_anew = test_a_memory_cleared_half_way_changes_nothing = None
+    test_a_rare_step_is_refused_only_when_none_fits = None
+
+
+class RuneTest(DefenceTest):
+    """То же, когда сопротивление надетому даёт руна: у героя она и с надетым, и с каждым новым предметом (herostats: lent)."""
+
+    def setUp(self):
+        OnceCase.setUp(self)
+        lines = [tc.mod_text(self.cat, x) for x in ('IncreasedLife5', 'ColdResist3')] + ['+18% к сопротивлению огню (rune)']
+        self.wear(tc.ring_text('Кольцо с сапфиром', '+25(20-30)% к сопротивлению холоду', 'Редкий', lines, 'Кольцо руны'), 'ring')
+
+
+class BlowTest(DefenceTest):
+    """То же, когда надетое меняет сам удар по герою: у кольца «33% шанс избежать снаряда», у новых колец такой строки нет. Её доля — в
+    счёте каждого нового предмета, и того, на котором нет ни одного стата защиты."""
+
+    def setUp(self):
+        OnceCase.setUp(self)
+        lines = ['{ Уникальное свойство }\n' + x for x in ('+40(30-40) к максимуму здоровья', '33(30-40)% шанс избежать снаряда')]
+        self.wear(tc.ring_text('Кольцо с сапфиром', '+25(20-30)% к сопротивлению холоду', 'Уникальный', lines, 'Кольцо удара'), 'ring')
+
+    def test_the_direct_rows_are_the_rows_of_the_comparison(self):
+        """Прямые строки — те же, и среди них есть доля строки об ударе у стата, которого на предметах нет."""
+        n = self.direct()
+        self.assertGreater(sum(x for k, x in n.items() if isinstance(k, tuple)), 100, n)
+
+
+class ShieldTest(DefenceTest):
+    """То же у щита: шанс блока — часть живучести, и число щита предмет меняет сам."""
+    slots, slot = tc.SLOTS + [{'id': 'offhand', 'name': 'Вторая рука', 'classes': ['CrestShield'], 'hand': 'off', 'gear': 'CrestShield str_int_armour'}], 'offhand'
+    stages = [dict(tc.STAGES[0], stats=['block', 'life', 'es', 'armour', 'res_fire', 'res_cold', 'res_lightning', 'res_chaos'])]
+
+    def setUp(self):
+        OnceCase.setUp(self)
+        lines = [tc.mod_text(self.cat, x) for x in ('LocalBlockChance1', 'IncreasedLife5', 'ColdResist3', 'FireResist3')]
+        self.wear(tc.item_text('Гербовые щиты', 'Редкий', 'Щит защиты', 'Гербовый щит ваал', ilvl=79, mods=lines,
+                               props=['Шанс блока: 29% (augmented)', 'Броня: 134', 'Энергетический щит: 37']), 'offhand')
+
+    def test_the_direct_rows_are_the_rows_of_the_comparison(self):
+        """Прямые строки — те же, и блок среди них."""
+        self.assertGreater(self.direct()['block'], 300)
 
 
 class OldWorldTest(SameTest):

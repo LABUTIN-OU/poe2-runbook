@@ -314,10 +314,9 @@ PRESS = r'''
     }
   };
   // карточки вкладки редактора — все, до конца самого длинного плана: раскрыть карточку и всё внутри неё. Нажатие
-  // перерисовывает вкладку со всем, что на ней раскрыто, поэтому открытыми остаются последние восемь. Снизу вверх: свой список
-  // слота открыт с самого начала, и его кнопка его закроет — строки внутри к этому времени раскрыты, а закрывать их уже незачем
+  // перерисовывает вкладку со всем, что на ней раскрыто, поэтому открытыми остаются последние восемь
   const cards = async pause => {
-    const sel = '[data-more], [data-rmore], [data-smore], [data-stopen], [data-sso]', all = found(sel).map(([key]) => key);
+    const sel = '[data-more], [data-rmore], [data-smore]', all = found(sel).map(([key]) => key);
     const did = new Set(all), open = [], stands = card => found(sel).some(([key]) => key === card);
     const one = async (card, max) => {
       did.delete(card);
@@ -551,10 +550,10 @@ PRESS = r'''
   // «Редактор» в правке: каждого вида кнопку — нажать, список — выбрать в нём другое, поле — вписать. Вид — свои data-*, класс и слова
   // кнопки: у кнопок, которые делают одно и то же, они одни, в чьей бы строке ни стояли; слова — чьё-то название (стат, версия) —
   // хватает дюжины. Второе нажатие («точно удалить?») — последним: после него трогать бывает нечего. Карточки раскрывает edit
-  const CARDS = '[data-more], [data-rmore], [data-smore], [data-stopen], [data-sso]';
+  const CARDS = '[data-more], [data-rmore], [data-smore]';
   const NOT = OUT + ', ' + CARDS + ', [data-tkind], [data-treeopen], [data-goto], [data-gostep], [data-gostage], [data-plancopy], [type="file"]';
   const own = el => el.getAttributeNames().filter(a => a.startsWith('data-'));
-  const group = el => el.localName + ' ' + own(el).join(' ') + ' ' + el.className + (/[|].*[|]own$/.exec(el.dataset.ssk) || '');
+  const group = el => el.localName + ' ' + own(el).join(' ') + ' ' + el.className;
   const kindOf = el => group(el) + ' | ' + (el.localName === 'button' ? (el.textContent + ' · ' + el.title).replace(/\d+/g, '#')
     : (el.dataset.pick || '').split(':')[0] || el.dataset.f || el.dataset.rf || '') + (el.dataset.pick !== undefined && !el.value ? ' пусто' : '');
   const same = el => own(el).map(a => a + '=' + el.getAttribute(a)).join(' ');
@@ -652,8 +651,6 @@ PRESS = r'''
     }
     if (kinds.length) return;
     await pokes(pause, '#app', did);
-    // строки раскрытого с самого начала: открыть закрытые, потом — те, что были открыты
-    for (let n = 0; n < 2 && await click('[data-stopen], [data-sso]', Infinity, pause); n++) await pokes(pause, '#app', did);
   };
   // правка вкладок tabs подряд, на одной странице. «Билд» и «Маршрут» — два файла плана: их правка записывается, а не вышло —
   // проверка узнаёт, что сказала страница (unsaved); на других вкладках отказ — законный ответ на такую правку. В конце — что
@@ -1368,7 +1365,7 @@ def chosen(ap, names, among, what='вида'):
 
 # Расчёт не удался — страница это место пропускает или пишет «не посчитано», и вид сошёл бы за прочитанный. Программа говорит об
 # этом в своём журнале, по-русски (--lang ru).
-RE_FAILED = re.compile(r'не (?:посчитан|сравн[её]н|сверен|прочитан|переведен|записан|перенес[её]н)|Не удалось|not (?:counted|added|made)|'
+RE_FAILED = re.compile(r'не (?:посчитан|сравн[её]н|сверен|прочитан|переведен|записан|перенес[её]н)|Не удалось|not (?:counted|added|made|written)|'
                        r'Ошибка|Traceback|\b(?:failed|error|lost)\b|\w(?:Error|Exception)\b')
 # место в коде, «server.py:7491 lost»: его пишут замеры (lagwatch.py) на занятой машине, и имя функции о сбое не говорит
 RE_PLACE = re.compile(r'\b\w+\.py:\d+ \w+')

@@ -323,6 +323,13 @@ def support_soonest(cat, plan):
     return out
 
 
+def _heard(lo, hi, still):
+    """Шаги lo…hi без тех, на которых умение выключает предмет плана (still — places.silent): [(первый, последний)]."""
+    on = [k for k in range(lo, hi + 1) if k not in (still or ())]
+    ends = [k for k in on if k + 1 not in on]
+    return list(zip([k for k in on if k - 1 not in on], ends))
+
+
 def supports_in_use(cat, plan, idx=None):
     """Камни поддержки плана и шаги, на которых они вставлены: [(цель, атрибут, первый, последний)] — у каждого то, что
     вставлено и пока в ходу его умение (оба срока: «вставить» и «Снять» камня, «Надеть» и «Снять» умения). В гнезде умения
@@ -345,7 +352,7 @@ def supports_in_use(cat, plan, idx=None):
             if at and at < len(steps):
                 g = dict(g, need=steps[at]['id'])
             sockets.setdefault((g['for'], g.get('part') or '#' + g['id']), []).append(g)
-    turns = {}
+    turns, still = {}, places.silent(cat, plan)
     for chain in sockets.values():
         turns.update(_turns(chain, idx))
     out = []
@@ -358,8 +365,7 @@ def supports_in_use(cat, plan, idx=None):
         first, last = turns[g['id']]
         sf, sl = _span(by_id[g['for']], idx)
         lo, hi = max(first, sf), min(last, sl)
-        if lo <= hi:
-            out.append((g, a, lo, hi))
+        out += [(g, a, x, y) for x, y in _heard(lo, hi, still.get(g['for']))]
     return out
 
 
@@ -497,9 +503,10 @@ def sources(cat, plan):
     if not steps:
         return rows, unknown
 
+    still = places.silent(cat, plan)        # умение, которое выключил предмет плана, ничего не требует
+
     def put(g, tab, what, need, held=(hands.GEMS, False), span=None):
-        at, until = span or _span(g, idx)
-        if need and at <= until:
+        for at, until in _heard(*(span or _span(g, idx)), still.get(g.get('for') or g['id'])) if need else ():
             rows.append({'goal': g['id'], 'tab': tab, 'what': what, 'at': at, 'until': until, 'need': need, 'held': held})
 
     # В слоте одна вещь: вещи периода слота сменяют друг друга в порядке замен (ladders) — требование прежней базы
@@ -516,14 +523,16 @@ def sources(cat, plan):
     # (правило игры). Требование — у камня, который на шаге занимает k-е место своего атрибута: k × supportEach, где k —
     # сколько камней этого атрибута на шаге вставлено, из тех, что вставлены не позже него. Вынутый камень (сменили в
     # гнезде, «Снять» камня или его умения) своё место освобождает: тем, кто остался, на следующих этапах нужно меньше
-    # (atStep — шаги, где k не то, что на шаге «вставить»). «Снижение требований» дерева вместимость не трогает: это не
+    # (atStep — шаги, где k не то, что на шаге «вставить»); тем, кого на этом же шаге вставляют, — сразу: старое умение
+    # вынимают со всеми его камнями, а новое встаёт на его место. «Снижение требований» дерева вместимость не трогает: это не
     # требование камня, а запас атрибута (flat).
     # Камень без срока (план камней по порядку) здесь не в счёт: его ставят, как только можно, — и когда атрибута хватит;
     # «не хватает» к шагу бывает только у камня со сроком (в пределах этапов — limits — камни без срока считаются).
     used = [u for u in supports_in_use(cat, plan, idx) if u[0].get('need')]
     for g, a, lo, hi in used:
         sk = by_id[g['for']]
-        place = {p: sum(1 for _, b, x, y in used if b == a and x <= lo and x <= p <= y) for p in range(lo, hi + 1)}
+        gone = sum(1 for s, b, x, y in used if b == a and x < lo == y and lo in (idx.get(s.get('until')), idx.get(by_id[s['for']].get('until'))))
+        place = {p: sum(1 for _, b, x, y in used if b == a and x <= lo and x <= p <= y) - gone * (p == lo) for p in range(lo, hi + 1)}
 
         def said(k, g=g, sk=sk, a=a):
             return {'need': {a: support_need(rules, k)},
@@ -544,8 +553,7 @@ def sources(cat, plan):
         ilvl = reach.get(steps[first]['id']) if 0 <= first < len(steps) else None
         lv = item_skill_level(rules, ilvl)
         need = gem_need(rules, w, lv) if w and lv else None
-        last = _span(g, idx)[1]
-        if need and first <= last:
+        for first, last in _heard(first, _span(g, idx)[1], still.get(g['id'])) if need else ():
             rows.append({'goal': g['id'], 'tab': 'gems', 'at': first, 'until': last, 'need': need, 'flat': True,
                          'what': tr('%s · %d ур. от предмета %d уровня') % (g.get('title') or g['id'], lv, ilvl)})
     for g in goals:

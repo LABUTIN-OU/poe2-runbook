@@ -40,6 +40,8 @@
   "interlude_1": "primero",
   "interlude_2": "segundo",
   "interlude_3": "tercero",
+  "fight_quest": "combate de misión",
+  "fight_repeat": "combate repetido",
   "cond_armour": "sin armadura",
   "cond_res": "resistencias al {n}%",
   "t_physical": "físico",
@@ -101,6 +103,7 @@
   "bio_none": "ninguno",
   "bio_offatlas": "fuera del Atlas",
   "versions": "Versiones",
+  "phases": "Fases",
   "res_none": "ninguna",
   "pct": "{n}%",
   "hero": "Héroe",
@@ -149,6 +152,7 @@
   "asinia.maps_h": "En los mapas",
   "asinia.maps": "La misma Asinia aparece en los mapas {maps} con el nombre de {name}. Los ataques son los mismos, pero el daño y la vida dependen del nivel del mapa.",
   "kulemak.eyebrow": "Abismo · jefe final",
+  "damage.changed": "El 30/12/2026 el juego cambió el daño de este jefe sin decir cuánto. Los números de abajo se calcularon antes: los golpes pueden ser más fuertes.",
   "kulemak.lead": "Cuatro combates seguidos, y con cada uno es más fuerte.",
   "kulemak.green": "Tajo verde",
   "kulemak.mine": "Minas",
@@ -156,6 +160,7 @@
   "kulemak.beam": "Triple haz del ojo",
   "kulemak.beam.hear": "Antes del haz, Kulemak habla de «angustia eterna» o de «odio eterno».",
   "kulemak.beam.note": "Te electrocuta: tras el primer impacto, cada uno de los siguientes duele más.",
+  "brambleghast.hammer.note": "Dos enredaderas golpean el mismo punto casi a la vez: si aciertan las dos, el daño es el doble.",
   "kulemak.tele": "Golpe tras teletransporte",
   "kulemak.cleave2": "Doble tajo potenciado",
   "kulemak.cold": "Tajo de hielo",
@@ -177,6 +182,9 @@
   "essie.statue.note": "Franjas moradas a los lados: estallan después de la rabieta y luego causan daño de caos durante 20 segundos.",
   "veil.name": "Señor del velo",
   "yama.doubles": "Clones de Yama",
-  "yama.doubles.hear": "Antes del golpe, Yama grita: «¡Yama conoce tu destino!» o «¡No eres digno!»."
+  "yama.doubles.hear": "Antes del golpe, Yama grita: «¡Yama conoce tu destino!» o «¡No eres digno!».",
+  "geonor.count": "Conde",
+  "geonor.wolf": "Conde en forma de lobo",
+  "geonor.putrid": "Lobo pútrido"
  }
 }

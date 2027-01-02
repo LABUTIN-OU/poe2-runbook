@@ -27,6 +27,7 @@ import craftdesk  # noqa: E402
 import craftplan  # noqa: E402
 import i18n  # noqa: E402
 import itemstats  # noqa: E402
+import runeset  # noqa: E402
 import test_craftdesk as tc  # noqa: E402
 
 PAIR = tc.PAIR
@@ -53,6 +54,7 @@ FULL_BODY = ('IncreasedSpirit7', 55), ('LocalIncreasedEnergyShieldPercent5', 74,
 class RuneLaterTest(tc.DeskCase):
     """Мир 0.5.5.10 (по папкам); RuneLaterNewTest — тот же герой на данных 1.0."""
     orb = True
+    life_rune = '+60 к максимуму здоровья'          # Большая руна тела (Greater Body Rune)
 
     @staticmethod
     def no_needs():
@@ -88,12 +90,16 @@ class RuneLaterTest(tc.DeskCase):
         a0, row0, up0, card0 = ref
         tool = plain(d.step_row(s)['tool'])
         gives = words if words is not None else plain(d.then_gives(item, s, d.step_row(s)))
+        gain = d.after_step(key, s.get('after'))
+        if gain:            # что станет с героем — итогом и его частями, а не одной строкой руны
+            gives = plain(craftdesk.gain_words(gain))
+        parts = [plain(craftdesk.part_words(d, gain))] if gain else []
         # окно: слово, средство и строки шага ядра — те же; «потом» — последними, без «хуже не станет»
         self.assertEqual((a['kind'], ru(a['answer']), ru(a['why'])), (a0['kind'], ru(a0['answer']), ru(a0['why'])))
         self.assertEqual(rows(a)[:len(rows(a0))], rows(a0))
         tail = rows(a)[len(rows(a0)):]
-        price = [('цена', plain(d.step_row(s)['price']), '')] if d.step_row(s).get('price') else []
-        self.assertEqual(tail, [('потом', tool, ''), ('', gives, 'наверняка')] + price)
+        price = [('', x, '') for x in parts] if gain else [('цена', plain(d.step_row(s)['price']), '')] if d.step_row(s).get('price') else []
+        self.assertEqual(tail, [('гнёзда', tool, ''), ('', gives, 'наверняка')] + price)
         then = a['rows'][len(rows(a0))]
         self.assertEqual((then.get('means'), then.get('icons')), (True, d.step_row(s)['icons']))
         # строка «Слотов»: первым — шаг ядра, вторым — шаг с гнездом
@@ -102,7 +108,7 @@ class RuneLaterTest(tc.DeskCase):
         # «Улучшение надетого»: шаг ядра (и место в списке — по его шансу), шаг с гнездом — after
         self.assertEqual({k: v for k, v in up.items() if k != 'after'}, up0)
         self.assertEqual((plain(up['after']['tool']), [(plain(x['text']), ru(x['odds'])) for x in up['after']['lines']]),
-                         (tool, [(gives, 'наверняка')]))
+                         (tool, [(gives, 'наверняка')] + [(x, '') for x in parts]))
         # «Верстак»: клетки, путь и шаг ядра — те же; «потом» — строкой шага (блока окна нет)
         self.assertEqual(card['cells'], card0['cells'])
         self.assertEqual((card.get('next'), card.get('nextIcons')), (card0.get('next'), card0.get('nextIcons')))
@@ -110,7 +116,7 @@ class RuneLaterTest(tc.DeskCase):
         notes = step.pop('notes')
         self.assertEqual(step, {k: v for k, v in step0.items() if k != 'notes'})
         self.assertEqual([plain(x) for x in notes], [plain(x) for x in step0['notes']] +
-                         ['потом · %s → %s · наверняка%s' % (tool, gives, ''.join(' · ' + x[1] for x in price))])
+                         ['гнёзда · %s → %s · наверняка%s' % (tool, gives, ''.join(' · ' + x[1] for x in price))])
         return a
 
     def test_a_growth_rune_comes_after_a_chance_step(self):
@@ -163,8 +169,8 @@ class RuneLaterTest(tc.DeskCase):
             a = d.answer('body', key, body, 'worn')
             self.assertEqual(ru(a['answer']), 'Дальше: ' + ru(d.step_row(g)['tool']))
             self.assertEqual(rows(a), rows(d.pre_answer('body', body, g)))
-            self.assertNotIn('потом', [x[0] for x in rows(a)])
-            self.assertIn('→', ru(a['why']))
+            self.assertNotIn('гнёзда', [x[0] for x in rows(a)])
+            self.assertRegex(ru(a['why']), r'^выживаемость \+\d+% · наверняка')
             self.assertTrue(d.grow_first('body', key, body, {'kind': 'wait'})['grow'])
             for st in ({'act': 'bone', 'sure': False}, {'act': 'essence', 'sure': True}, {'act': 'bone', 'reveal': True}):
                 self.assertIsNone(d.grow_first('body', key, body, {'kind': 'next', 'step': st}))
@@ -173,18 +179,27 @@ class RuneLaterTest(tc.DeskCase):
             self.assertEqual((plain(u['tool']), u['p'], 'after' in u), (plain(d.step_row(g)['tool']), craftdesk.shown(1.0), False))
 
     def test_a_socket_need_comes_after_the_core_step(self):
-        """Средство «Нужд» с гнездом и шаг ядра (руна ледника в свободное гнездо облачения, кость): первым — кость, руна —
-        «потом» прежними словами её исхода («сопротивление холоду +18%»)."""
-        d = self.served()
-        key = d.keys['body']
-        body = d.worn[key]['item']
-        pre = d.worn_pre(key, body)
-        self.assertEqual([x['act'] for x in pre], ['rune'])
-        with self.without_socket_step():
-            ref = self.surfaces(self.served(), 'body')
-        self.assertEqual(ref[0]['step']['act'], 'bone')
-        self.check_then(d, 'body', pre[0], ref, words=plain(d.step_row(pre[0])['aim']))
-        self.assertIn('сопротивление холоду', plain(d.step_row(pre[0])['aim']))
+        """Средство «Нужд» с гнездом и шаг ядра (руна в свободное гнездо облачения, кость): первым — кость, руна — «потом». Руна
+        сопротивления — прежними словами её исхода («сопротивление огню +18%»), руна здоровья — строкой игры самой руны, как руна роста.
+        Вторая — на место руны ледника — тем же шагом (Desk.joined)."""
+        rune_for = craftdesk.Desk.rune_for
+        for life in (True, False):
+            # False — герою не падает ни одна руна здоровья
+            with self.subTest(life=life), mock.patch.object(runeset, 'lives', runeset.lives if life else lambda *a: 0), \
+                    mock.patch.object(craftdesk.Desk, 'rune_for', lambda d, kind, item: rune_for(d, kind, item) if life or kind != runeset.LIFE else None):  # noqa: B023
+                tc.forget()
+                d = self.served()
+                key = d.keys['body']
+                body = d.worn[key]['item']
+                pre = d.worn_pre(key, body)
+                self.assertEqual([(x['act'], len(x['uses']), len(x['over'])) for x in pre], [('rune', 2, 1)])
+                with self.without_socket_step():
+                    ref = self.surfaces(self.served(), 'body')
+                self.assertEqual(ref[0]['step']['act'], 'bone')
+                aim = plain(d.step_row(pre[0])['aim'])
+                self.check_then(d, 'body', pre[0], ref)
+                self.assertIn(self.life_rune if life else 'сопротивление огню', plain(d.then_gives(body, pre[0], d.step_row(pre[0]))))
+                self.assertIn('здоровье 93' if life else 'сопротивление огню', aim)
 
     def test_a_socket_need_is_first_without_a_core_step(self):
         """Средство «Нужд» с гнездом, а ядро шага не называет («Готово на сейчас»; «Не вкладывать»; «на замену») — оно
@@ -221,7 +236,7 @@ class RuneLaterTest(tc.DeskCase):
         body = [x for x in rows(ref) if x[0] != 'искать']
         tool = plain(d.step_row(pre[1])['tool'])
         self.assertEqual(ru(a['answer']), ru(ref['answer']))
-        self.assertEqual(rows(a), body + [('потом', tool, ''), ('', plain(d.step_row(pre[1])['aim']), 'наверняка')] + seek)
+        self.assertEqual([x for x in rows(a) if x[0] or x[2]], body + [('гнёзда', tool, ''), ('', plain(craftdesk.gain_words(d.after_step(key, pre[1]['after']))), 'наверняка')] + seek)
         card = d.table_card(tiara, [{'slot': 'helmet'}])
         self.assertEqual(card['step']['act'], 'essence')
         self.assertNotIn(tool, [plain(x) for x in card.get('next') or ()])
@@ -243,7 +258,7 @@ class RuneLaterTest(tc.DeskCase):
                     a = d2.answer('body', key, body, 'worn')
                     said = ' '.join(x[1] for x in rows(a)) + ru(a['answer']) + ru(a['why'])
                     self.assertNotIn(rune, said, kind)
-                    self.assertNotIn('потом', [x[0] for x in rows(a)], kind)
+                    self.assertNotIn('гнёзда', [x[0] for x in rows(a)], kind)
                     self.assertIsNone(d2.upgrade_of('body'), kind)
 
     def test_a_found_item_is_unchanged(self):
@@ -260,15 +275,16 @@ class RuneLaterTest(tc.DeskCase):
             a = d.answer('helmet', key, found, 'better')
             card = d.table_card(found, [{'slot': 'helmet'}])
             self.assertIsNone(d.worn_order('helmet', key, found))
-        self.assertNotIn('потом', [x[0] for x in rows(a) if x[1].startswith('Сфера астромантии')])
+        self.assertNotIn('гнёзда', [x[0] for x in rows(a) if x[1].startswith('Сфера астромантии')])
         self.assertTrue(card)
 
     def test_two_thens_in_the_order_of_actions(self):
         """У шага ядра своё «потом» (белая тиара: Сфера превращения, потом сущность) — два «потом» в порядке действий:
         его — в строках шага ядра, шага с гнездом — последним; в «Улучшении надетого» — then и after."""
         c = self.cat
-        tiara = next(b for b in c['bases'].values() if b['name'] == 'Magus Tiara')['props']['energy_shield']
-        self.wear(tc.item_text('Шлемы', 'Обычный', 'Тиара волшебника', props=['Энергетический щит: %d' % tiara]), 'helmet')
+        # база — что падает сейчас: от заметно слабее её ядро зовёт к замене, и своего «потом» у шага нет
+        tiara = next(b for b in c['bases'].values() if b['name'] == 'Sorcerous Tiara')['props']['energy_shield']
+        self.wear(tc.item_text('Шлемы', 'Обычный', 'Чародейская тиара', props=['Энергетический щит: %d' % tiara]), 'helmet')
         with self.no_needs():
             d = self.served()
             key = d.keys['helmet']
@@ -281,8 +297,7 @@ class RuneLaterTest(tc.DeskCase):
                 ref = self.surfaces(self.served(), 'helmet')
             a = self.check_then(d, 'helmet', g, ref)
             labels = [x[0] for x in rows(a)]
-            self.assertEqual([n for n, x in enumerate(labels) if x == 'потом'][-1], len(labels) - 2)
-            self.assertEqual(labels.count('потом'), 2)
+            self.assertEqual((labels.index('гнёзда'), labels.count('гнёзда'), labels.count('потом')), (len(labels) - 3, 1, 1))
             self.assertTrue(d.upgrade_of('helmet')['then'])
 
     def test_the_rune_line_is_in_the_page_language(self):
@@ -293,10 +308,10 @@ class RuneLaterTest(tc.DeskCase):
             body = d.worn[key]['item']
             g = d.grow_step(key, body, d.worn_core(key).answer('body', key, d.world_item(key, body)))
             a = i18n.render(d.answer('body', key, body, 'worn'), 'en')
-        tail = a['rows'][-2:]
-        self.assertEqual((tail[0]['label'], tail[1]['odds']), tuple(i18n.render([craftdesk.tr('потом'), craftdesk.odds_words(1.0)], 'en')))
-        self.assertFalse(i18n.CYR.search(tail[0]['text'] + tail[1]['text']), tail)
-        self.assertEqual(tail[1]['text'], d.rune_said([x for x in g['uses'] if x][-1], body))
+        tail = a['rows'][-3:]
+        self.assertEqual((tail[0]['label'], tail[1]['odds']), tuple(i18n.render([craftdesk.tr('гнёзда'), craftdesk.odds_words(1.0)], 'en')))
+        self.assertFalse(i18n.CYR.search(''.join(x['text'] for x in tail)), tail)
+        self.assertEqual(tail[1]['text'], i18n.render(craftdesk.gain_words(d.after_step(key, g['after'])), 'en'))
 
     def test_the_window_over_the_game_names_the_same(self):
         """Окно над игрой (F2) и карточка слота — ответ надетого (блок окна, mode worn): средство шага ядра первой строкой,
@@ -307,9 +322,9 @@ class RuneLaterTest(tc.DeskCase):
         w = cp['answer']
         self.assertEqual(w['mode'], 'worn')
         lines = [(r.get('label'), PAIR.sub('', str(r.get('text'))), r.get('odds')) for r in w['lines']]
-        self.assertEqual(lines[-2][0], 'потом')
-        self.assertTrue(w['lines'][-2].get('means'))
-        self.assertEqual(lines[-1][2], 'наверняка')
+        n = [x[0] for x in lines].index('гнёзда')
+        self.assertTrue(w['lines'][n].get('means'))
+        self.assertEqual((lines[n + 1][2], lines[n + 2][2]), ('наверняка', None))
         self.assertNotIn('руна', PAIR.sub('', str(w['tool']['text'])).lower())
 
     def body_text(self):
@@ -323,6 +338,7 @@ class RuneLaterTest(tc.DeskCase):
 class RuneLaterNewTest(RuneLaterTest):
     """Тот же герой на данных игры 1.0 (NewDeskCase)."""
     new = True
+    life_rune = '+75 к максимуму здоровья'
 
 
 if __name__ == '__main__':

@@ -205,7 +205,7 @@ class LibraryFilesTest(Lib):
             data = json.loads(json.dumps(planlib.bundle(self.plans, 'dov'), ensure_ascii=False))
             self.assertEqual(data['version'], version, own)
             planlib.parse_bundle(data)          # принимается
-        self.assertEqual(planlib.NEWEST, 9)     # 9 — место «Монеты» (работа «Монеты Просперо»); 8 — места флаконов и оберегов
+        self.assertEqual(planlib.NEWEST, 11)    # 11 — цель-самоцвет (test_jewelgoal); 10 — раздел «Ищем» (test_seek); 9 — место «Монеты» (работа «Монеты Просперо»); 8 — места флаконов и оберегов
         # прежняя программа (читала 1–3) этот файл не примет — словами «обновите программу»
         old = planlib.NEWEST
         try:

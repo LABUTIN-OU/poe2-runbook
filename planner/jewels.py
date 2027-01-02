@@ -28,8 +28,11 @@ import re
 import buildstage
 import gamedata
 import hands
+import i18n
 import itemstats
 import slotstats
+import slotwear
+from i18n import tr
 
 ID = 'jewels'               # слот самоцветов: его свой список на этапе — slotStats[ID]
 CLASS = 'Jewel'             # класс предметов игры
@@ -60,6 +63,72 @@ def fits(item, nid):
     Зарока», — уникальных не принимает: подсказка игры «Sinister Jewel Sockets» — «Unique Jewels cannot be socketed in Sinister
     Jewel Sockets»."""
     return (item or {}).get('rarity') != 'unique' or not (nid == ZAROKH or RE_APART.match(nid))
+
+
+def limit(cat, item):
+    """Предел уникального самоцвета («Максимум: 1»): (чей он — английское имя или база, сколько таких игра пускает на героя) или None.
+    Числа — каталог, jewels.limits: у имени свой предел, у «исторических» (база Timeless Jewel) — один на всех."""
+    most = ((cat or {}).get('jewels') or {}).get('limits')
+    if not most or (item or {}).get('rarity') != 'unique':
+        return None
+    en = gamedata.find_unique(cat, item.get('lang'), item.get('name'), item.get('base_en'))
+    return next(((x, most[x]) for x in (en and en[0], item.get('base_en')) if x in most), None)
+
+
+def welcome(cat, item, worn, places):
+    """Гнёзда из places (spots), куда игра пустит самоцвет item рядом со вставленными worn ({место: запись}): предел уже выбран
+    такими же — только на место одного из них."""
+    most = limit(cat, item)
+    same = [key for key, e in worn.items() if most and limit(cat, e.get('item')) == most]
+    return places if not most or len(same) < most[1] else [sp for sp in places if sp['key'] in same]
+
+
+def is_goal(g):
+    """Цель плана — самоцвет: какой носить в гнезде place (узел дерева). Называют его по имени, как предмет слота; свойств у цели нет."""
+    return isinstance(g, dict) and g.get('slot') == ID and isinstance(g.get('title'), str) and is_socket(g.get('place')) and not g.get('part') and not g.get('stat')
+
+
+def oiled(goal, item):
+    """Намазан ли самоцвет item эмоцией, которую назвал план (goal.oil — id её свойств); план её не назвал — да."""
+    return not goal.get('oil') or any(m.get('how') == 'crafted' and m.get('mod') in goal['oil'] for m in (item or {}).get('mods') or ())
+
+
+def closes(goal, worn, oil=True):
+    """Место вставленного самоцвета, что закрыл цель goal (worn — live): её гнездо, а с пределом «Максимум: 1» (lone: gamedata.with_facts) — любое:
+    второго такого у героя не будет. Эмоцию назвал план — она должна на нём быть (oil=False — эмоция не в счёт). None — такого самоцвета у героя нет."""
+    mine = place(goal['place'])
+    return next((key for key in [mine] + [k for k in worn if goal.get('lone') and k != mine]
+                 if key in worn and slotwear.fits(goal, worn[key]['item']) and (not oil or oiled(goal, worn[key]['item']))), None)
+
+
+def goal_words(goal, worn):
+    """Что сказать под названием цели-самоцвета: где его берут, пока его в гнезде нет, и какой эмоцией намазать, когда её назвал план."""
+    out = [got_words(goal['got'])] if goal.get('got') and closes(goal, worn, oil=False) is None else []
+    return out + ([tr('эмоция: %s') % goal['oilName']] if goal.get('oilName') else [])
+
+
+def ladder(goals, node, worn):
+    """Что план ждёт в гнезде node — строкой слота (itemcopy.base_row): {chain — цели гнезда goals по порядку, have — та из них, что закрыта самым
+    поздним: closes}. Самоцвет с пределом, что план ждал в другом гнезде, держит то, где стоит. None — гнезда план не называет."""
+    mine = [g for g in goals if g['place'] == node or closes(g, worn) == place(node)]
+    return {'chain': [g['id'] for g in mine], 'have': next((g for g in reversed(mine) if closes(g, worn) == place(node)), None)} if mine else None
+
+
+def got_words(got, full=False):
+    """Где берут самоцвет (got — gamedata.jewel_source) — словами: «с босса: Севира, суверен Сайласа», «где: Симулякр», «перековать: Рубин, Изумруд, Сапфир».
+    full — босс и место парой «Русское (English)», как названия плана."""
+    if got.get('forge'):
+        return tr('перековать: {0}').format(i18n.join(', ', got['forge']))
+    name = gamedata.pair(str.__str__(got['from']), got['from'].en) if full else got['from']
+    return (tr('с босса: %s') if got.get('boss') else tr('где: %s')) % name
+
+
+def due(plan, pos=None):
+    """Цели-самоцветы плана, что в ходу на шаге pos (None — план пройден), по сроку: их время — от «используется» до «снять», как у предметов слота."""
+    idx = {s.get('id'): i for i, s in enumerate(plan.get('steps') or [])}
+    now = len(idx) if pos is None else pos
+    return sorted((g for g in plan.get('goals') or () if is_goal(g) and idx.get(g.get('use'), 0) <= now <= idx.get(g.get('until'), now)),
+                  key=lambda g: idx.get(g.get('need'), len(idx)))
 
 
 def is_jewel(item):
@@ -283,7 +352,8 @@ def carries(found):
 def _found(cat, specs):
     """slotstats.carriers по описаниям самоцветов specs — и строки других слоёв модели героя: стат считает строку не
     числом и не «увеличением», а слоем more, capUp, from, convert (itemstats.stat_feeds) — layer: семейства с такой строкой
-    на базах описания, ступенями, как inc. Запись стата, которого слот иначе не несёт, заводится."""
+    на базах описания, ступенями, как inc (as — слой, когда строка действует всегда: seek.ALWAYS). Запись стата, которого слот иначе
+    не несёт, заводится."""
     table = slotstats.carriers(cat, specs)
     stats = ((cat.get('stats') or {}).get('stats') or {})
     feeds = itemstats.stat_feeds(cat)
@@ -300,7 +370,8 @@ def _found(cat, specs):
                 tiers = max((gamedata.tiers(fam, ts) for ts in sets[spec]), key=len)
                 if tiers:
                     j = next(k for k, gid in enumerate(fam['stats']) if gid in extra)
-                    got.append({'gen': fam['gen'], 'type': fam['type'],
+                    as_ = next((k for k in ('more', 'capUp') if fam['stats'][j] in (st.get(k) or ())), None)
+                    got.append({'gen': fam['gen'], 'type': fam['type'], **({'as': as_} if as_ else {}),
                                 'steps': [[m['level'] or 0] + list(m['vals'][j]) for m in tiers]})
             if not got:
                 continue

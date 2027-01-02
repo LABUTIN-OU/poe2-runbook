@@ -1,0 +1,2750 @@
+{
+ "bundle": "geneticsscientistfemale",
+ "accepted": {"date": "2026-12-31", "game": "1.0.1.2.2"},
+ "about": "Файа, хранительница Колыбели (карта «Залы матриарха»). Стойка одна, имени у неё нет; скелет и большая часть движений те же, что у Фикса (geneticsscientistmale). Удары разобраны по файлам игры 1.0.1.2.2: действия GeneticsScientistFemale.act, события GeneticsScientistFemale.ao, строки умений монстра; места, числа и направления, которых в файлах нет, сняты с записи боя версии 1.0 (YouTube, hH3UW71QXrg). «Вперёд» — −y.",
+ "stances": [
+  {
+   "key": "main",
+   "names": {}
+  }
+ ],
+ "share": 97,
+ "size": true,
+ "cloth": 1,
+ "parts": {
+  "rest": [
+   "idle_01",
+   0,
+   2.0
+  ],
+  "breath": [
+   "idle_01",
+   0,
+   1.0
+  ]
+ },
+ "hits": {
+  "basic-proj": {
+   "clips": [
+    "attack_01",
+    "attack_02"
+   ],
+   "events": [
+    "contact"
+   ],
+   "why": "Действие Melee в файле действий: две анимации, правая и левая рука. Снаряды выпускает MPSGeneticsScientistFemaleBasicProj по событиям contact, их в каждой по три."
+  },
+  "eye-laser": {
+   "clips": [
+    "eye_laser_01"
+   ],
+   "events": [
+    "beam_start"
+   ],
+   "why": "Луч горит от события beam_start до beam_end: 1,13 с."
+  },
+  "orbit": {
+   "clips": [
+    [
+     "summon_blackhole_02",
+     "rest"
+    ]
+   ],
+   "events": [
+    "contact"
+   ],
+   "why": "Каждая рука выпускает по шару: два события contact. Кружат шары не вокруг неё, а вокруг многогранника арены: это вторая половина удара, она у помощника turret."
+  },
+  "raining-proj": {
+   "clips": [
+    [
+     "criss_cross_01",
+     "rest"
+    ]
+   ],
+   "events": [
+    "contact"
+   ],
+   "after": 2.6,
+   "why": "Снаряды вылетают вверх с события contact, 35 штук за 3,5 с; круг на полу взрывается через 1,1 с после падения (событие в chaos_delayed_blast.ao). Движение к этому времени кончается, поэтому ещё две секунды покоя. На местах взрывов остаётся холодная земля: на записи hH3UW71QXrg (101,0–107,5 с) пол покрыт инеем кругами вокруг них."
+  },
+  "cold-ground": {
+   "clips": [
+    [
+     "criss_cross_01",
+     "rest"
+    ]
+   ],
+   "events": [
+    "contact"
+   ],
+   "after": 2.6,
+   "why": "Приём без числа урона («Другие приёмы»). Своего движения у него нет: лёд остаётся на местах взрывов «Дождя снарядов» (запись hH3UW71QXrg, 101,0–107,5 с), строка GroundEffects с номером вида 1005, лежит 4 с."
+  },
+  "cascade-blast": {
+   "clips": [
+    "super_nova_02"
+   ],
+   "events": [
+    "contact"
+   ],
+   "why": "Заряд в руках и взрыв вперёд ставит сама анимация (cascade_blast_beam.ao, cascade_blast.ao). Ответ многогранников — у помощника turret."
+  },
+  "enrage-dash": {
+   "clips": [
+    [
+     "enraged_dash_start_01",
+     "enraged_dash_01",
+     "enraged_dash_end_01"
+    ]
+   ],
+   "events": [
+    "dash_explode"
+   ],
+   "why": "Исчезает, проносится и бьёт там, где появилась: событие dash_explode."
+  },
+  "v-beam": {
+   "clips": [
+    [
+     "scorching_ray_start_01",
+     "scorching_ray_01",
+     "scorching_ray_end_01"
+    ]
+   ],
+   "events": [
+    "contact"
+   ],
+   "why": "Замах три секунды, луч горит две. Событие contact в конце замаха включает луч."
+  },
+  "gravity-slam": {
+   "clips": [
+    [
+     "enrage_01",
+     "breath"
+    ],
+    [
+     "submerge_01",
+     "rest",
+     "rest",
+     "submerge_mirror_02",
+     "breath"
+    ]
+   ],
+   "events": [
+    "burst",
+    "slam"
+   ],
+   "why": "Удар из двух частей. Начало — действие SpellAoeEpic (enrage_01, умение EASGeneticsScientistFemaleGravityPhase, раз в 45 с): она вскидывается под красной вспышкой, и вокруг неё рвётся золотое кольцо; своей строки урона у него нет. Через 3,7 с она исчезает (submerge_01), на полу встаёт круг спасения, через 4,2 с рвётся весь пол вокруг него (GSGeneticsScientistFemaleGravitySlamSingle — вид, GSGeneticsScientistFemaleGravitySlamImpact — урон), и она возвращается (submerge_mirror_02). На записи hH3UW71QXrg начала — 57,1; 104,78; 149,92 с, первые круги — 60,85; 108,5 с; во второй раз ударов шесть подряд через 3,8 с, здесь один: меняется только место круга. Покой между исчезновением и возвращением — время, пока её на арене нет."
+  }
+ },
+ "told": {
+  "enrage_01": [
+   {
+    "name": "burst",
+    "time": 1.237,
+    "why": "Это событие contact; своё имя — чтобы ударом не считались contact в submerge_01 и submerge_mirror_02: первое ставит круг, второе с ударом не связано."
+   }
+  ],
+  "submerge_mirror_02": [
+   {
+    "name": "slam",
+    "time": 0.154,
+    "why": "Названного события в файле нет: пол рвётся через 4,2 с после того, как встал круг (contact в submerge_01). На записи hH3UW71QXrg так у всех шести ударов (112,7; 116,45; 120,25; 124,05; 127,87; 131,65 с), а сама она видна через 1,1–1,35 с после последнего."
+   }
+  ]
+ },
+ "vanish": {
+  "line": "ERD_body_phase",
+  "why": "Игра прячет тело, пока эта величина больше половины (HideFirstPassUsingTimelineParameter в ERD_phasing.epk): в рывке остаётся одна молния."
+ },
+ "swing": {
+  "at": {
+   "scorching_ray_start_01": [
+    [
+     0.0,
+     36.0
+    ],
+    [
+     1.9,
+     -36.0
+    ],
+    [
+     3.0,
+     -36.0
+    ]
+   ],
+   "scorching_ray_01": [
+    [
+     0.0,
+     -36.0
+    ],
+    [
+     2.0,
+     36.0
+    ]
+   ],
+   "scorching_ray_end_01": [
+    [
+     0.0,
+     36.0
+    ],
+    [
+     1.0,
+     36.0
+    ]
+   ]
+  },
+  "why": "Она ведёт луч за героем и поворачивается всем телом: сервер игры, движения поворота в файлах нет. На записи hH3UW71QXrg этого удара нет, поэтому поворот взят у Фикса (73° за 1,95 с, запись -VwXVrLge9M): движения, длительность и fire_beam_rotation_speed у обоих одинаковы."
+ },
+ "helpers": {
+  "turret": {
+   "object": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_Turrets/PrecursorTurret02.ao",
+   "scale": 2.0,
+   "why": "Многогранники арены — участники двух её ударов: вокруг одного кружат шары, и по одному они разгораются и бьют пятью лучами. С масштабом 2 четыре таких стоят в комнате арены (MotherSoul/rooms/female/unique/forge_01.arm).",
+   "hits": {
+    "orbit": {
+     "clips": [
+      "idle_01"
+     ],
+     "events": [
+      "ball"
+     ],
+     "why": "Вторая половина удара: шары прилетают от её рук и кружат вокруг многогранника. Сам он в это время спокоен."
+    },
+    "cascade-blast": {
+     "clips": [
+      "buildup_01"
+     ],
+     "events": [
+      "nova"
+     ],
+     "why": "Вторая половина удара: GSGeneticsScientistFemaleCascadeBlastTriggered стоит в расчёте среди его частей."
+    }
+   },
+   "told": {
+    "idle_01": [
+     {
+      "name": "ball",
+      "time": 0.05,
+      "why": "Названного события в файле нет: шары летят от неё с тем же промежутком 1,18 с, что между двумя её бросками (contact в summon_blackhole_02)."
+     },
+     {
+      "name": "ball",
+      "time": 1.23,
+      "why": "Второй бросок."
+     }
+    ],
+    "buildup_01": [
+     {
+      "name": "nova",
+      "time": 1.13,
+      "position": [
+       0,
+       0,
+       0
+      ],
+      "why": "Названного события в файле нет. На записи hH3UW71QXrg по кадрам (145,40–145,48 с) лучи метки гаснут, следом за ними решётка (в файле surgeTime_R падает до нуля к 1,1 с), и сразу рвётся пол."
+     }
+    ]
+   },
+   "effects": {
+    "recipe": 4,
+    "acts": true,
+    "airy": [
+     {
+      "law": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_1/mat/Arena_orb_projectile_01/loop/grd_kickup_dust_U.mat",
+      "why": "Клубы пыли от пола: у неё тот же закон, что у Фикса, и на записи hH3UW71QXrg у подножия луча (97,45–98,1 с) они так же встают над полом целиком."
+     },
+     {
+      "law": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_1/mat/Eliptical_Orbit_Ball_01/loop_01_anim/grd_kickup_dust_U.mat",
+      "why": "Клубы пыли от пола: у неё тот же закон, что у Фикса, и на записи hH3UW71QXrg у подножия луча (97,45–98,1 с) они так же встают над полом целиком."
+     },
+     {
+      "law": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_1/mat/RainingProj_fire/grd_kickup_dust_U.mat",
+      "why": "Клубы пыли от пола: у неё тот же закон, что у Фикса, и на записи hH3UW71QXrg у подножия луча (97,45–98,1 с) они так же встают над полом целиком."
+     },
+     {
+      "law": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_1/mat/criss_cross_01/grd_kickup_dust_U.mat",
+      "why": "Клубы пыли от пола: у неё тот же закон, что у Фикса, и на записи hH3UW71QXrg у подножия луча (97,45–98,1 с) они так же встают над полом целиком."
+     },
+     {
+      "law": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_1/mat/eye_laser_01/grd_kickup_dust_U.mat",
+      "why": "Клубы пыли от пола: у неё тот же закон, что у Фикса, и на записи hH3UW71QXrg у подножия луча (97,45–98,1 с) они так же встают над полом целиком."
+     },
+     {
+      "law": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_1/mat/eyeballLaserImpact/loop/grd_kickup_dust_U.mat",
+      "why": "Клубы пыли от пола: у неё тот же закон, что у Фикса, и на записи hH3UW71QXrg у подножия луча (97,45–98,1 с) они так же встают над полом целиком."
+     },
+     {
+      "law": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_1/mat/scorching_ray_start_01/grd_kickup_dust_U.mat",
+      "why": "Клубы пыли от пола: у неё тот же закон, что у Фикса, и на записи hH3UW71QXrg у подножия луча (97,45–98,1 с) они так же встают над полом целиком."
+     },
+     {
+      "law": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_1/mat/super_nova/grd_kickup_dust_U.mat",
+      "why": "Клубы пыли от пола: у неё тот же закон, что у Фикса, и на записи hH3UW71QXrg у подножия луча (97,45–98,1 с) они так же встают над полом целиком."
+     },
+     {
+      "law": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_2/mat/Arena_orb_projectile_01/loop/grd_kickup_dust_U.mat",
+      "why": "Клубы пыли от пола: у неё тот же закон, что у Фикса, и на записи hH3UW71QXrg у подножия луча (97,45–98,1 с) они так же встают над полом целиком."
+     },
+     {
+      "law": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_2/mat/Eliptical_Orbit_Ball_01/loop_01_anim/grd_kickup_dust_U.mat",
+      "why": "Клубы пыли от пола: у неё тот же закон, что у Фикса, и на записи hH3UW71QXrg у подножия луча (97,45–98,1 с) они так же встают над полом целиком."
+     },
+     {
+      "law": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_2/mat/RainingProj_fire/grd_kickup_dust_U.mat",
+      "why": "Клубы пыли от пола: у неё тот же закон, что у Фикса, и на записи hH3UW71QXrg у подножия луча (97,45–98,1 с) они так же встают над полом целиком."
+     },
+     {
+      "law": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_2/mat/cascade_blast/grd_kickup_dust_U.mat",
+      "why": "Клубы пыли от пола: у неё тот же закон, что у Фикса, и на записи hH3UW71QXrg у подножия луча (97,45–98,1 с) они так же встают над полом целиком."
+     },
+     {
+      "law": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_2/mat/enrage_dash_01/grd_kickup_dust_U.mat",
+      "why": "Клубы пыли от пола: у неё тот же закон, что у Фикса, и на записи hH3UW71QXrg у подножия луча (97,45–98,1 с) они так же встают над полом целиком."
+     },
+     {
+      "law": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_2/mat/eyeballLaserImpact/loop/grd_kickup_dust_U.mat",
+      "why": "Клубы пыли от пола: у неё тот же закон, что у Фикса, и на записи hH3UW71QXrg у подножия луча (97,45–98,1 с) они так же встают над полом целиком."
+     }
+    ],
+    "dust": {
+     "times": 1,
+     "hue": [
+      0.69,
+      1.0,
+      1.17
+     ],
+     "why": "Свет арены: у героя почти белый (0,90 1,00 1,00), карта света места (G4-12-2v2_diffuse) голубая — сверху 0,23 0,81 1,20. На записях Файи ледяное облако под лучом (33,9; 34,0; 34,15; 15,0 с) складывается из них в отношении 1 к 0,64; дым Фикса (80,0 и 156,5 с) того же оттенка."
+    },
+    "floor": {
+     "times": 1,
+     "why": "Пол арены — тёмный камень, как в кадре."
+    },
+    "hits": {
+     "idle_01": [
+      {
+       "event": "ball",
+       "ao": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_2/Eliptical_Orbit_Ball_01.ao",
+       "way": "rings",
+       "take": "turn",
+       "clips": [
+        "loop_01_anim"
+       ],
+       "why": "Те же шары, что она выпускает из рук; появились они раньше, в её руках."
+      }
+     ],
+     "buildup_01": [
+      {
+       "event": "nova",
+       "misc": "GeneticsScientistFemaleEnrageDashSlam",
+       "places": "feet",
+       "ring": 5,
+       "why": "Пять полос осколков туда, куда показывала метка: её сетка — пять лучей через 72°, первый вперёд."
+      }
+     ]
+    },
+    "places": {
+     "feet": {
+      "at": [
+       [
+        0,
+        0
+       ]
+      ],
+      "hold": 540,
+      "why": "Полосы расходятся от самого многогранника; круг в кадре тот же, что у босса."
+     }
+    },
+    "shade": [
+     {
+      "material": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_2/mat/Eliptical_Orbit_Ball_01/loop_01_anim/debris_rumble_R.mat",
+      "part": 0.12,
+      "gloss": 0.3,
+      "why": "На записи hH3UW71QXrg он серо-голубой: у кружащих шаров (90,6–96,0 с, одиннадцать глыб) середина яркости 0,13, у луча из глаза (34,35–34,5 с) 0,07, у кольца сфер (135,8–136,2 с) 0,045 при поле 0,01–0,03; в полном свете съёмки он горел белым, 0,3–0,9: лёд просвечивает (SubsurfaceTranslucency 10), и свет в нём со всех сторон."
+     },
+     {
+      "material": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_2/mat/Eliptical_Orbit_Ball_01/loop_01_anim/grd_ice_debris_R.mat",
+      "part": 0.12,
+      "gloss": 0.3,
+      "why": "На записи hH3UW71QXrg он серо-голубой: у кружащих шаров (90,6–96,0 с, одиннадцать глыб) середина яркости 0,13, у луча из глаза (34,35–34,5 с) 0,07, у кольца сфер (135,8–136,2 с) 0,045 при поле 0,01–0,03; в полном свете съёмки он горел белым, 0,3–0,9: лёд просвечивает (SubsurfaceTranslucency 10), и свет в нём со всех сторон."
+     }
+    ],
+    "ways": {
+     "rings": {
+      "at": [
+       [
+        [
+         0.0,
+         0,
+         590,
+         150
+        ],
+        [
+         0.1,
+         29,
+         545,
+         150
+        ],
+        [
+         0.2,
+         57,
+         500,
+         150
+        ],
+        [
+         0.3,
+         86,
+         454,
+         150
+        ],
+        [
+         0.4,
+         114,
+         409,
+         150
+        ],
+        [
+         0.5,
+         143,
+         364,
+         150
+        ],
+        [
+         0.6,
+         171,
+         319,
+         150
+        ],
+        [
+         0.7,
+         200,
+         273,
+         150
+        ],
+        [
+         0.8,
+         229,
+         228,
+         150
+        ],
+        [
+         0.9,
+         257,
+         183,
+         150
+        ],
+        [
+         1.0,
+         284,
+         137,
+         150
+        ],
+        [
+         1.1,
+         303,
+         87,
+         150
+        ],
+        [
+         1.2,
+         313,
+         34,
+         150
+        ],
+        [
+         1.3,
+         314,
+         -19,
+         150
+        ],
+        [
+         1.4,
+         307,
+         -72,
+         150
+        ],
+        [
+         1.5,
+         290,
+         -123,
+         150
+        ],
+        [
+         1.6,
+         265,
+         -170,
+         150
+        ],
+        [
+         1.7,
+         233,
+         -212,
+         150
+        ],
+        [
+         1.8,
+         193,
+         -249,
+         150
+        ],
+        [
+         1.9,
+         148,
+         -278,
+         150
+        ],
+        [
+         2.0,
+         99,
+         -299,
+         150
+        ],
+        [
+         2.1,
+         47,
+         -311,
+         150
+        ],
+        [
+         2.2,
+         -6,
+         -315,
+         150
+        ],
+        [
+         2.3,
+         -59,
+         -309,
+         150
+        ],
+        [
+         2.4,
+         -111,
+         -295,
+         150
+        ],
+        [
+         2.5,
+         -159,
+         -272,
+         150
+        ],
+        [
+         2.6,
+         -202,
+         -241,
+         150
+        ],
+        [
+         2.7,
+         -240,
+         -204,
+         150
+        ],
+        [
+         2.8,
+         -271,
+         -160,
+         150
+        ],
+        [
+         2.9,
+         -294,
+         -112,
+         150
+        ],
+        [
+         3.0,
+         -309,
+         -61,
+         150
+        ],
+        [
+         3.1,
+         -315,
+         -7,
+         150
+        ],
+        [
+         3.2,
+         -312,
+         46,
+         150
+        ],
+        [
+         3.3,
+         -299,
+         98,
+         150
+        ],
+        [
+         3.4,
+         -279,
+         147,
+         150
+        ],
+        [
+         3.5,
+         -250,
+         192,
+         150
+        ],
+        [
+         3.6,
+         -214,
+         232,
+         150
+        ],
+        [
+         3.7,
+         -171,
+         264,
+         150
+        ],
+        [
+         3.8,
+         -124,
+         289,
+         150
+        ],
+        [
+         3.9,
+         -74,
+         306,
+         150
+        ],
+        [
+         4.0,
+         -21,
+         314,
+         150
+        ],
+        [
+         4.1,
+         33,
+         313,
+         150
+        ],
+        [
+         4.2,
+         85,
+         303,
+         150
+        ],
+        [
+         4.3,
+         135,
+         284,
+         150
+        ],
+        [
+         4.4,
+         181,
+         258,
+         150
+        ],
+        [
+         4.5,
+         222,
+         223,
+         150
+        ],
+        [
+         4.6,
+         257,
+         182,
+         150
+        ],
+        [
+         4.7,
+         284,
+         136,
+         150
+        ],
+        [
+         4.8,
+         303,
+         86,
+         150
+        ],
+        [
+         4.9,
+         313,
+         34,
+         150
+        ],
+        [
+         5.0,
+         314,
+         -20,
+         150
+        ],
+        [
+         5.1,
+         307,
+         -72,
+         150
+        ],
+        [
+         5.2,
+         290,
+         -123,
+         150
+        ],
+        [
+         5.3,
+         265,
+         -170,
+         150
+        ],
+        [
+         5.4,
+         232,
+         -213,
+         150
+        ],
+        [
+         5.5,
+         193,
+         -249,
+         150
+        ],
+        [
+         5.6,
+         148,
+         -278,
+         150
+        ],
+        [
+         5.7,
+         99,
+         -299,
+         150
+        ],
+        [
+         5.8,
+         47,
+         -311,
+         150
+        ],
+        [
+         5.9,
+         -6,
+         -315,
+         150
+        ],
+        [
+         6.0,
+         -59,
+         -309,
+         150
+        ],
+        [
+         6.1,
+         -111,
+         -295,
+         150
+        ],
+        [
+         6.2,
+         -159,
+         -272,
+         150
+        ],
+        [
+         6.3,
+         -203,
+         -241,
+         150
+        ],
+        [
+         6.4,
+         -241,
+         -203,
+         150
+        ],
+        [
+         6.5,
+         -271,
+         -160,
+         150
+        ]
+       ],
+       [
+        [
+         0.0,
+         0,
+         590,
+         150
+        ],
+        [
+         0.1,
+         47,
+         565,
+         150
+        ],
+        [
+         0.2,
+         94,
+         539,
+         150
+        ],
+        [
+         0.3,
+         141,
+         514,
+         150
+        ],
+        [
+         0.4,
+         189,
+         489,
+         150
+        ],
+        [
+         0.5,
+         236,
+         464,
+         150
+        ],
+        [
+         0.6,
+         282,
+         437,
+         150
+        ],
+        [
+         0.7,
+         325,
+         406,
+         150
+        ],
+        [
+         0.8,
+         365,
+         370,
+         150
+        ],
+        [
+         0.9,
+         401,
+         331,
+         150
+        ],
+        [
+         1.0,
+         433,
+         288,
+         150
+        ],
+        [
+         1.1,
+         461,
+         242,
+         150
+        ],
+        [
+         1.2,
+         483,
+         193,
+         150
+        ],
+        [
+         1.3,
+         500,
+         142,
+         150
+        ],
+        [
+         1.4,
+         512,
+         90,
+         150
+        ],
+        [
+         1.5,
+         519,
+         37,
+         150
+        ],
+        [
+         1.6,
+         520,
+         -16,
+         150
+        ],
+        [
+         1.7,
+         515,
+         -70,
+         150
+        ],
+        [
+         1.8,
+         505,
+         -122,
+         150
+        ],
+        [
+         1.9,
+         490,
+         -173,
+         150
+        ],
+        [
+         2.0,
+         470,
+         -223,
+         150
+        ],
+        [
+         2.1,
+         444,
+         -270,
+         150
+        ],
+        [
+         2.2,
+         414,
+         -314,
+         150
+        ],
+        [
+         2.3,
+         380,
+         -355,
+         150
+        ],
+        [
+         2.4,
+         341,
+         -392,
+         150
+        ],
+        [
+         2.5,
+         299,
+         -425,
+         150
+        ],
+        [
+         2.6,
+         254,
+         -454,
+         150
+        ],
+        [
+         2.7,
+         206,
+         -477,
+         150
+        ],
+        [
+         2.8,
+         156,
+         -496,
+         150
+        ],
+        [
+         2.9,
+         104,
+         -509,
+         150
+        ],
+        [
+         3.0,
+         51,
+         -517,
+         150
+        ],
+        [
+         3.1,
+         -2,
+         -520,
+         150
+        ],
+        [
+         3.2,
+         -55,
+         -517,
+         150
+        ],
+        [
+         3.3,
+         -108,
+         -509,
+         150
+        ],
+        [
+         3.4,
+         -160,
+         -495,
+         150
+        ],
+        [
+         3.5,
+         -210,
+         -476,
+         150
+        ],
+        [
+         3.6,
+         -258,
+         -452,
+         150
+        ],
+        [
+         3.7,
+         -303,
+         -423,
+         150
+        ],
+        [
+         3.8,
+         -344,
+         -390,
+         150
+        ],
+        [
+         3.9,
+         -383,
+         -352,
+         150
+        ],
+        [
+         4.0,
+         -417,
+         -311,
+         150
+        ],
+        [
+         4.1,
+         -447,
+         -267,
+         150
+        ],
+        [
+         4.2,
+         -472,
+         -219,
+         150
+        ],
+        [
+         4.3,
+         -492,
+         -170,
+         150
+        ],
+        [
+         4.4,
+         -506,
+         -118,
+         150
+        ],
+        [
+         4.5,
+         -516,
+         -66,
+         150
+        ],
+        [
+         4.6,
+         -520,
+         -12,
+         150
+        ],
+        [
+         4.7,
+         -518,
+         41,
+         150
+        ],
+        [
+         4.8,
+         -511,
+         94,
+         150
+        ],
+        [
+         4.9,
+         -499,
+         146,
+         150
+        ],
+        [
+         5.0,
+         -481,
+         197,
+         150
+        ],
+        [
+         5.1,
+         -459,
+         245,
+         150
+        ],
+        [
+         5.2,
+         -431,
+         291,
+         150
+        ],
+        [
+         5.3,
+         -399,
+         334,
+         150
+        ],
+        [
+         5.4,
+         -363,
+         373,
+         150
+        ],
+        [
+         5.5,
+         -322,
+         408,
+         150
+        ],
+        [
+         5.6,
+         -279,
+         439,
+         150
+        ],
+        [
+         5.7,
+         -232,
+         465,
+         150
+        ],
+        [
+         5.8,
+         -183,
+         487,
+         150
+        ],
+        [
+         5.9,
+         -132,
+         503,
+         150
+        ],
+        [
+         6.0,
+         -80,
+         514,
+         150
+        ],
+        [
+         6.1,
+         -27,
+         519,
+         150
+        ],
+        [
+         6.2,
+         27,
+         519,
+         150
+        ],
+        [
+         6.3,
+         80,
+         514,
+         150
+        ],
+        [
+         6.4,
+         132,
+         503,
+         150
+        ],
+        [
+         6.5,
+         183,
+         487,
+         150
+        ]
+       ]
+      ],
+      "why": "Первый шар кружит на 315 от середины многогранника, второй на 520, оба по часовой стрелке, 535 в секунду, на высоте 150: снято с записи hH3UW71QXrg, 89,9–91,6 и 94,7–96,8 с. На этой высоте у обоих кругов одна середина, а льдинки на полу лежат ровно под шаром. Она стоит в 720 за ним."
+     }
+    }
+   }
+  },
+  "device": {
+   "object": "Metadata/Terrain/Doodads/Maps/Mothersoul/ItemDeviceCombinator_01.ao",
+   "look": [
+    0,
+    0,
+    62
+   ],
+   "lift": 2500,
+   "why": "Кольцо сфер пускает не она сама, а машина за краем арены: так на записи hH3UW71QXrg (134,9–135,6 с). Она во много раз выше кадра, поэтому камера смотрит на её шар, а отстоит как от босса; висит она над пропастью, и пола под ней нет.",
+   "parts": {
+    "work": [
+     "idle_01",
+     0,
+     3.0
+    ]
+   },
+   "hits": {
+    "orb-nova": {
+     "clips": [
+      "work"
+     ],
+     "events": [
+      "nova"
+     ],
+     "why": "Своего движения броска у машины нет: в файле только работа (idle_01) и остановка (deactivate). Взяты три секунды работы."
+    }
+   },
+   "told": {
+    "idle_01": [
+     {
+      "name": "nova",
+      "time": 1.0,
+      "position": [
+       0,
+       0,
+       -62
+      ],
+      "why": "События в файле нет: когда бросать, решает сервер игры. Место — середина между точками aux_mid и aux_up, где горит шар."
+     }
+    ]
+   },
+   "effects": {
+    "recipe": 4,
+    "acts": true,
+    "airy": [
+     {
+      "law": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_1/mat/Arena_orb_projectile_01/loop/grd_kickup_dust_U.mat",
+      "why": "Клубы пыли от пола: у неё тот же закон, что у Фикса, и на записи hH3UW71QXrg у подножия луча (97,45–98,1 с) они так же встают над полом целиком."
+     },
+     {
+      "law": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_1/mat/Eliptical_Orbit_Ball_01/loop_01_anim/grd_kickup_dust_U.mat",
+      "why": "Клубы пыли от пола: у неё тот же закон, что у Фикса, и на записи hH3UW71QXrg у подножия луча (97,45–98,1 с) они так же встают над полом целиком."
+     },
+     {
+      "law": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_1/mat/RainingProj_fire/grd_kickup_dust_U.mat",
+      "why": "Клубы пыли от пола: у неё тот же закон, что у Фикса, и на записи hH3UW71QXrg у подножия луча (97,45–98,1 с) они так же встают над полом целиком."
+     },
+     {
+      "law": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_1/mat/criss_cross_01/grd_kickup_dust_U.mat",
+      "why": "Клубы пыли от пола: у неё тот же закон, что у Фикса, и на записи hH3UW71QXrg у подножия луча (97,45–98,1 с) они так же встают над полом целиком."
+     },
+     {
+      "law": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_1/mat/eye_laser_01/grd_kickup_dust_U.mat",
+      "why": "Клубы пыли от пола: у неё тот же закон, что у Фикса, и на записи hH3UW71QXrg у подножия луча (97,45–98,1 с) они так же встают над полом целиком."
+     },
+     {
+      "law": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_1/mat/eyeballLaserImpact/loop/grd_kickup_dust_U.mat",
+      "why": "Клубы пыли от пола: у неё тот же закон, что у Фикса, и на записи hH3UW71QXrg у подножия луча (97,45–98,1 с) они так же встают над полом целиком."
+     },
+     {
+      "law": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_1/mat/scorching_ray_start_01/grd_kickup_dust_U.mat",
+      "why": "Клубы пыли от пола: у неё тот же закон, что у Фикса, и на записи hH3UW71QXrg у подножия луча (97,45–98,1 с) они так же встают над полом целиком."
+     },
+     {
+      "law": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_1/mat/super_nova/grd_kickup_dust_U.mat",
+      "why": "Клубы пыли от пола: у неё тот же закон, что у Фикса, и на записи hH3UW71QXrg у подножия луча (97,45–98,1 с) они так же встают над полом целиком."
+     },
+     {
+      "law": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_2/mat/Arena_orb_projectile_01/loop/grd_kickup_dust_U.mat",
+      "why": "Клубы пыли от пола: у неё тот же закон, что у Фикса, и на записи hH3UW71QXrg у подножия луча (97,45–98,1 с) они так же встают над полом целиком."
+     },
+     {
+      "law": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_2/mat/Eliptical_Orbit_Ball_01/loop_01_anim/grd_kickup_dust_U.mat",
+      "why": "Клубы пыли от пола: у неё тот же закон, что у Фикса, и на записи hH3UW71QXrg у подножия луча (97,45–98,1 с) они так же встают над полом целиком."
+     },
+     {
+      "law": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_2/mat/RainingProj_fire/grd_kickup_dust_U.mat",
+      "why": "Клубы пыли от пола: у неё тот же закон, что у Фикса, и на записи hH3UW71QXrg у подножия луча (97,45–98,1 с) они так же встают над полом целиком."
+     },
+     {
+      "law": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_2/mat/cascade_blast/grd_kickup_dust_U.mat",
+      "why": "Клубы пыли от пола: у неё тот же закон, что у Фикса, и на записи hH3UW71QXrg у подножия луча (97,45–98,1 с) они так же встают над полом целиком."
+     },
+     {
+      "law": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_2/mat/enrage_dash_01/grd_kickup_dust_U.mat",
+      "why": "Клубы пыли от пола: у неё тот же закон, что у Фикса, и на записи hH3UW71QXrg у подножия луча (97,45–98,1 с) они так же встают над полом целиком."
+     },
+     {
+      "law": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_2/mat/eyeballLaserImpact/loop/grd_kickup_dust_U.mat",
+      "why": "Клубы пыли от пола: у неё тот же закон, что у Фикса, и на записи hH3UW71QXrg у подножия луча (97,45–98,1 с) они так же встают над полом целиком."
+     }
+    ],
+    "dust": {
+     "times": 1,
+     "hue": [
+      0.69,
+      1.0,
+      1.17
+     ],
+     "why": "Свет арены: у героя почти белый (0,90 1,00 1,00), карта света места (G4-12-2v2_diffuse) голубая — сверху 0,23 0,81 1,20. На записях Файи ледяное облако под лучом (33,9; 34,0; 34,15; 15,0 с) складывается из них в отношении 1 к 0,64; дым Фикса (80,0 и 156,5 с) того же оттенка."
+    },
+    "floor": {
+     "times": 1,
+     "why": "Пола в кадре нет."
+    },
+    "hits": {
+     "idle_01": [
+      {
+       "event": "nova",
+       "skill": "MPSGeneticsScientistFemaleOrbNova",
+       "ring": 19,
+       "places": "core",
+       "why": "Шаров 19 (один и 18 добавочных, projectile_number) от самого шара машины: на записи hH3UW71QXrg их 19 через 18,9°, 593 в секунду, в строке снаряда 600."
+      }
+     ]
+    },
+    "shade": [
+     {
+      "material": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_2/mat/Arena_orb_projectile_01/loop/debris_rumble_R.mat",
+      "part": 0.12,
+      "gloss": 0.3,
+      "why": "На записи hH3UW71QXrg он серо-голубой: у кружащих шаров (90,6–96,0 с, одиннадцать глыб) середина яркости 0,13, у луча из глаза (34,35–34,5 с) 0,07, у кольца сфер (135,8–136,2 с) 0,045 при поле 0,01–0,03; в полном свете съёмки он горел белым, 0,3–0,9: лёд просвечивает (SubsurfaceTranslucency 10), и свет в нём со всех сторон."
+     },
+     {
+      "material": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_2/mat/Arena_orb_projectile_01/loop/grd_ice_debris_R.mat",
+      "part": 0.12,
+      "gloss": 0.3,
+      "why": "На записи hH3UW71QXrg он серо-голубой: у кружащих шаров (90,6–96,0 с, одиннадцать глыб) середина яркости 0,13, у луча из глаза (34,35–34,5 с) 0,07, у кольца сфер (135,8–136,2 с) 0,045 при поле 0,01–0,03; в полном свете съёмки он горел белым, 0,3–0,9: лёд просвечивает (SubsurfaceTranslucency 10), и свет в нём со всех сторон."
+     }
+    ],
+    "places": {
+     "core": {
+      "at": [
+       [
+        0,
+        0
+       ]
+      ],
+      "why": "Кольцо расходится от шара машины."
+     }
+    }
+   }
+  }
+ },
+ "effects": {
+  "recipe": 4,
+  "acts": true,
+  "airy": [
+   {
+    "law": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_1/mat/Arena_orb_projectile_01/loop/grd_kickup_dust_U.mat",
+    "why": "Клубы пыли от пола: у неё тот же закон, что у Фикса, и на записи hH3UW71QXrg у подножия луча (97,45–98,1 с) они так же встают над полом целиком."
+   },
+   {
+    "law": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_1/mat/Eliptical_Orbit_Ball_01/loop_01_anim/grd_kickup_dust_U.mat",
+    "why": "Клубы пыли от пола: у неё тот же закон, что у Фикса, и на записи hH3UW71QXrg у подножия луча (97,45–98,1 с) они так же встают над полом целиком."
+   },
+   {
+    "law": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_1/mat/RainingProj_fire/grd_kickup_dust_U.mat",
+    "why": "Клубы пыли от пола: у неё тот же закон, что у Фикса, и на записи hH3UW71QXrg у подножия луча (97,45–98,1 с) они так же встают над полом целиком."
+   },
+   {
+    "law": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_1/mat/criss_cross_01/grd_kickup_dust_U.mat",
+    "why": "Клубы пыли от пола: у неё тот же закон, что у Фикса, и на записи hH3UW71QXrg у подножия луча (97,45–98,1 с) они так же встают над полом целиком."
+   },
+   {
+    "law": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_1/mat/eye_laser_01/grd_kickup_dust_U.mat",
+    "why": "Клубы пыли от пола: у неё тот же закон, что у Фикса, и на записи hH3UW71QXrg у подножия луча (97,45–98,1 с) они так же встают над полом целиком."
+   },
+   {
+    "law": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_1/mat/eyeballLaserImpact/loop/grd_kickup_dust_U.mat",
+    "why": "Клубы пыли от пола: у неё тот же закон, что у Фикса, и на записи hH3UW71QXrg у подножия луча (97,45–98,1 с) они так же встают над полом целиком."
+   },
+   {
+    "law": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_1/mat/scorching_ray_start_01/grd_kickup_dust_U.mat",
+    "why": "Клубы пыли от пола: у неё тот же закон, что у Фикса, и на записи hH3UW71QXrg у подножия луча (97,45–98,1 с) они так же встают над полом целиком."
+   },
+   {
+    "law": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_1/mat/super_nova/grd_kickup_dust_U.mat",
+    "why": "Клубы пыли от пола: у неё тот же закон, что у Фикса, и на записи hH3UW71QXrg у подножия луча (97,45–98,1 с) они так же встают над полом целиком."
+   },
+   {
+    "law": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_2/mat/Arena_orb_projectile_01/loop/grd_kickup_dust_U.mat",
+    "why": "Клубы пыли от пола: у неё тот же закон, что у Фикса, и на записи hH3UW71QXrg у подножия луча (97,45–98,1 с) они так же встают над полом целиком."
+   },
+   {
+    "law": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_2/mat/Eliptical_Orbit_Ball_01/loop_01_anim/grd_kickup_dust_U.mat",
+    "why": "Клубы пыли от пола: у неё тот же закон, что у Фикса, и на записи hH3UW71QXrg у подножия луча (97,45–98,1 с) они так же встают над полом целиком."
+   },
+   {
+    "law": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_2/mat/RainingProj_fire/grd_kickup_dust_U.mat",
+    "why": "Клубы пыли от пола: у неё тот же закон, что у Фикса, и на записи hH3UW71QXrg у подножия луча (97,45–98,1 с) они так же встают над полом целиком."
+   },
+   {
+    "law": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_2/mat/cascade_blast/grd_kickup_dust_U.mat",
+    "why": "Клубы пыли от пола: у неё тот же закон, что у Фикса, и на записи hH3UW71QXrg у подножия луча (97,45–98,1 с) они так же встают над полом целиком."
+   },
+   {
+    "law": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_2/mat/enrage_dash_01/grd_kickup_dust_U.mat",
+    "why": "Клубы пыли от пола: у неё тот же закон, что у Фикса, и на записи hH3UW71QXrg у подножия луча (97,45–98,1 с) они так же встают над полом целиком."
+   },
+   {
+    "law": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_2/mat/eyeballLaserImpact/loop/grd_kickup_dust_U.mat",
+    "why": "Клубы пыли от пола: у неё тот же закон, что у Фикса, и на записи hH3UW71QXrg у подножия луча (97,45–98,1 с) они так же встают над полом целиком."
+   }
+  ],
+  "dust": {
+   "times": 1,
+   "hue": [
+    0.69,
+    1.0,
+    1.17
+   ],
+   "why": "Свет арены: у героя почти белый (0,90 1,00 1,00), карта света места (G4-12-2v2_diffuse) голубая — сверху 0,23 0,81 1,20. На записях Файи ледяное облако под лучом (33,9; 34,0; 34,15; 15,0 с) складывается из них в отношении 1 к 0,64; дым Фикса (80,0 и 156,5 с) того же оттенка."
+  },
+  "floor": {
+   "times": 1,
+   "why": "Пол арены — тёмный камень, как в кадре."
+  },
+  "dark": [
+   {
+    "bone": "head_jntBnd",
+    "why": "Лампа у головы (0,4 0,4 0,4) в файле горит всегда, а на записи hH3UW71QXrg её света нет: ледяное облако вплотную к голове (15,0 с, 0,38 с после начала луча) того же оттенка, что вдали от неё (34,0–34,2 с), — свет арены и героя без добавки белого; с лампой красного в нём было бы на треть больше."
+   }
+  ],
+  "shade": [
+   {
+    "material": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_2/mat/Eliptical_Orbit_Ball_01/loop_01_anim/debris_rumble_R.mat",
+    "part": 0.12,
+    "gloss": 0.3,
+    "why": "На записи hH3UW71QXrg он серо-голубой: у кружащих шаров (90,6–96,0 с, одиннадцать глыб) середина яркости 0,13, у луча из глаза (34,35–34,5 с) 0,07, у кольца сфер (135,8–136,2 с) 0,045 при поле 0,01–0,03; в полном свете съёмки он горел белым, 0,3–0,9: лёд просвечивает (SubsurfaceTranslucency 10), и свет в нём со всех сторон."
+   },
+   {
+    "material": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_2/mat/Eliptical_Orbit_Ball_01/loop_01_anim/grd_ice_debris_R.mat",
+    "part": 0.12,
+    "gloss": 0.3,
+    "why": "На записи hH3UW71QXrg он серо-голубой: у кружащих шаров (90,6–96,0 с, одиннадцать глыб) середина яркости 0,13, у луча из глаза (34,35–34,5 с) 0,07, у кольца сфер (135,8–136,2 с) 0,045 при поле 0,01–0,03; в полном свете съёмки он горел белым, 0,3–0,9: лёд просвечивает (SubsurfaceTranslucency 10), и свет в нём со всех сторон."
+   },
+   {
+    "material": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_2/mat/RainingProj_fire/grdShatter_R.mat",
+    "part": 0.12,
+    "gloss": 0.12,
+    "why": "плиты и осколки взрыва на записи 1 (101,20–101,45 с) темнее пыли вокруг: четыре измеренные 0,014–0,03 при пыли 0,025–0,05; в полном свете съёмки у нас 0,025 / 0,055 / 0,28 (десятая часть, середина, девять десятых точек). Свою лампу луча они ловят и так"
+   },
+   {
+    "material": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_2/mat/RainingProj_fire/grd_debris_Small_R.mat",
+    "part": 0.12,
+    "gloss": 0.12,
+    "why": "плиты и осколки взрыва на записи 1 (101,20–101,45 с) темнее пыли вокруг: четыре измеренные 0,014–0,03 при пыли 0,025–0,05; в полном свете съёмки у нас 0,025 / 0,055 / 0,28 (десятая часть, середина, девять десятых точек). Свою лампу луча они ловят и так"
+   },
+   {
+    "material": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_2/mat/chaos_delayed_blast/bu/grdShatter_R.mat",
+    "part": 0.12,
+    "gloss": 0.12,
+    "why": "плиты и осколки взрыва на записи 1 (101,20–101,45 с) темнее пыли вокруг: четыре измеренные 0,014–0,03 при пыли 0,025–0,05; в полном свете съёмки у нас 0,025 / 0,055 / 0,28 (десятая часть, середина, девять десятых точек). Свою лампу луча они ловят и так"
+   },
+   {
+    "material": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_2/mat/chaos_delayed_blast/impact/grdShatter_debris_R.mat",
+    "part": 0.12,
+    "gloss": 0.12,
+    "why": "плиты и осколки взрыва на записи 1 (101,20–101,45 с) темнее пыли вокруг: четыре измеренные 0,014–0,03 при пыли 0,025–0,05; в полном свете съёмки у нас 0,025 / 0,055 / 0,28 (десятая часть, середина, девять десятых точек). Свою лампу луча они ловят и так"
+   },
+   {
+    "material": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_2/mat/chaos_delayed_blast/impact/shardsDebris_R.mat",
+    "part": 0.12,
+    "gloss": 0.12,
+    "why": "плиты и осколки взрыва на записи 1 (101,20–101,45 с) темнее пыли вокруг: четыре измеренные 0,014–0,03 при пыли 0,025–0,05; в полном свете съёмки у нас 0,025 / 0,055 / 0,28 (десятая часть, середина, девять десятых точек). Свою лампу луча они ловят и так"
+   },
+   {
+    "material": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_2/mat/eyeballLaserImpact/loop/debris_rumble_R.mat",
+    "part": 0.12,
+    "gloss": 0.3,
+    "why": "На записи hH3UW71QXrg он серо-голубой: у кружащих шаров (90,6–96,0 с, одиннадцать глыб) середина яркости 0,13, у луча из глаза (34,35–34,5 с) 0,07, у кольца сфер (135,8–136,2 с) 0,045 при поле 0,01–0,03; в полном свете съёмки он горел белым, 0,3–0,9: лёд просвечивает (SubsurfaceTranslucency 10), и свет в нём со всех сторон."
+   },
+   {
+    "material": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_2/mat/icechaos_scorchingRay/debris_rumble_R.mat",
+    "part": 0.12,
+    "gloss": 0.3,
+    "why": "Тот же лёд, что у кружащих шаров и у луча из глаза: одна картинка и одни числа материала."
+   },
+   {
+    "material": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_2/mat/icechaos_scorchingRay/debris_rotating_R.mat",
+    "part": 0.12,
+    "gloss": 0.3,
+    "why": "Тот же лёд, что у кружащих шаров и у луча из глаза: одна картинка и одни числа материала."
+   },
+   {
+    "material": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_2/mat/icechaos_scorchingRay/grd_ice_debris_R.mat",
+    "part": 0.12,
+    "gloss": 0.3,
+    "why": "Тот же лёд, что у кружащих шаров и у луча из глаза: одна картинка и одни числа материала."
+   },
+   {
+    "material": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_2/mat/cascade_blast_beam/debris_rumble_R.mat",
+    "part": 0.12,
+    "gloss": 0.3,
+    "why": "Тот же лёд, что у кружащих шаров и у луча из глаза: одна картинка и одни числа материала."
+   },
+   {
+    "material": "Metadata/Effects/Spells/monsters_effects/League_Sanctum/TheExperimets/mat/envChilledImpact/plunge_debris_01_R.mat",
+    "part": 0.12,
+    "gloss": 0.3,
+    "why": "Тот же лёд, что у кружащих шаров и у луча из глаза: одна картинка и одни числа материала."
+   },
+   {
+    "material": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_2/mat/safe_zone_marker_01/gravitation_shield_R.mat",
+    "part": 0.04,
+    "gloss": 0.04,
+    "why": "Механизм над кругом: на записи hH3UW71QXrg (110,0 и 111,5 с) металл почти чёрный, 0,008 при поле 0,02, и светится только золотая середина. В полном свете съёмки он был бледно-медным, 0,32."
+   },
+   {
+    "material": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_2/mat/safe_zone_marker_01/spinner_R.mat",
+    "part": 0.04,
+    "gloss": 0.04,
+    "why": "Кольца, что летают вокруг механизма: на той же записи тоже тёмные с золотой серединой."
+   },
+   {
+    "material": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_2/mat/safe_zone_marker_01/platform_R.mat",
+    "part": 0.1,
+    "why": "Плита круга: на записи hH3UW71QXrg (109,5 с) она в 1,1–1,3 раза светлее пола рядом, в полном свете съёмки — в десять раз."
+   }
+  ],
+  "hits": {
+   "attack_01": [
+    {
+     "event": "contact",
+     "skill": "MPSGeneticsScientistFemaleBasicProj",
+     "skim": 40,
+     "reach": 575,
+     "why": "По снаряду на событие, летят рядом, не расходясь (maintain_projectile_direction_when_using_contact_position): так на записи hH3UW71QXrg, 17,0–17,6 и 24,0–24,2 с. Снижаются, как у Фикса."
+    }
+   ],
+   "eye_laser_01": [
+    {
+     "event": "beam_start",
+     "beam": "GeneticsScientistFemaleEyeLaser",
+     "from": "FX_laser_fwdline",
+     "to": "eye_run",
+     "clips": [
+      "idle"
+     ],
+     "until": "beam_end",
+     "why": "Строка MiscBeams 912: тянется из глаза к точке, которая бежит по полу."
+    },
+    {
+     "event": "beam_start",
+     "misc": "GeneticsScientistFemaleEyeLaserImpact",
+     "way": "eye_run",
+     "clips": [
+      "loop"
+     ],
+     "until": "beam_end",
+     "why": "Место удара луча: едет вместе с его концом и оставляет ледяной след на полу."
+    }
+   ],
+   "summon_blackhole_02": [
+    {
+     "event": "contact",
+     "ao": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_2/Eliptical_Orbit_Ball_01.ao",
+     "way": "throw",
+     "take": "turn",
+     "clips": [
+      "fadein_anim_01",
+      "loop_01_anim"
+     ],
+     "why": "SpawnObject 1135 ставит OrbitProjectile2.ot, его вид — этот объект. Каждая рука выпускает свой шар."
+    }
+   ],
+   "criss_cross_01": [
+    {
+     "event": "contact",
+     "skill": "MPSGeneticsScientistFemaleRainingProj",
+     "places": "shells",
+     "land": [
+      "GSGeneticsScientistFemaleRainingProjImpact"
+     ],
+     "leaves": {
+      "ao": "Metadata/Effects/Spells/monsters_effects/League_Sanctum/TheExperimets/grd_Chilled01.ao",
+      "clips": [
+       "fadein",
+       "loop"
+      ],
+      "end": "fadeout",
+      "at": 1.1,
+      "long": 4.0,
+      "size": 2.3,
+      "why": "Холодная земля: строка GroundEffects с номером вида 1005 (ground_ice_art_variation), лежит 4 с (base_skill_effect_duration). Своего события у взрыва нет: его частицы (delayedblast_blast.pet) идут с 1,1 с. Круг объекта — 100; на записи hH3UW71QXrg иней держится на 220–240 от места взрыва."
+     },
+     "why": "Вылетают под углом 75° при тяготении 2500 (projectile_ballistic_*), на месте падения встаёт круг и взрывается через 1,1 с."
+    }
+   ],
+   "enraged_dash_01": [
+    {
+     "event": "dash_explode",
+     "misc": "GeneticsScientistFemaleEnrageDashSlam",
+     "places": "landing",
+     "ring": 5,
+     "why": "Пять полос осколков туда, куда показывала метка на полу: её сетка — пять лучей через 72°, первый вперёд. На записи hH3UW71QXrg — 41,55–42,4 с."
+    }
+   ],
+   "enrage_01": [
+    {
+     "event": "burst",
+     "ao": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Genetic_Scientist_Reactor_1/time_plunge.ao",
+     "places": "self",
+     "clips": [
+      "blast"
+     ],
+     "why": "Золотое кольцо и радужные полосы. Объект лежит в папке Фикса, но заранее загружают его оба (preload_animated_object в GeneticsScientistFemale_.ot); ставит сервер игры. На записи hH3UW71QXrg — 57,08–57,3 с."
+    }
+   ],
+   "submerge_01": [
+    {
+     "event": "contact",
+     "misc": "GeneticsScientistFemaleGravitySafeZone",
+     "places": "safe",
+     "why": "Метка круга, где стоять можно: золотое кольцо, за ним столб."
+    }
+   ],
+   "submerge_mirror_02": [
+    {
+     "event": "slam",
+     "misc": "GeneticsScientistFemaleGravityKillZone",
+     "places": "safe",
+     "why": "Удар по всей арене: объект один на середине круга, его кольцо от 200 до 2000, а дыра в нём и есть круг."
+    }
+   ],
+   "scorching_ray_start_01": [
+    {
+     "at": 0,
+     "misc": "GeneticScientistBeamStart",
+     "on": "FX_fwdline",
+     "clips": [
+      "start",
+      "idle"
+     ],
+     "long": 4.96,
+     "end": "end",
+     "why": "Заряд в руках: у объекта свой трёхсекундный разгон, как у Фикса. Горит, пока горит луч."
+    },
+    {
+     "event": "contact",
+     "misc": "GeneticScientistBeam",
+     "from": "FX_fwdline",
+     "far": 3480,
+     "clips": [
+      "idle"
+     ],
+     "long": 2.0,
+     "end": "end",
+     "why": "Луч из рук туда, куда она смотрит. Длина и время — как у Фикса: fire_beam_length и длительности у обоих одинаковы."
+    }
+   ],
+   "attack_02": [
+    {
+     "event": "contact",
+     "skill": "MPSGeneticsScientistFemaleBasicProj",
+     "skim": 40,
+     "reach": 575,
+     "why": "Та же строка умения, другой рукой."
+    }
+   ]
+  },
+  "places": {
+   "landing": {
+    "at": [
+     [
+      0,
+      -591
+     ]
+    ],
+    "why": "Где он появляется: путь корня в enraged_dash_01."
+   },
+   "circle": {
+    "at": [
+     [
+      0,
+      0
+     ]
+    ],
+    "hold": 540,
+    "why": "Кадр держит круг шаров на 515 вместе с их светом."
+   },
+   "end": {
+    "at": [
+     [
+      0,
+      -625
+     ]
+    ],
+    "hold": 95,
+    "why": "Здесь кончается бег луча из глаза: кадр держит и всплеск под ним."
+   },
+   "shells": {
+    "at": [
+     [
+      -975,
+      1001,
+      0.0
+     ],
+     [
+      -1510,
+      -441,
+      0.1
+     ],
+     [
+      -1553,
+      99,
+      0.2
+     ],
+     [
+      201,
+      -1092,
+      0.3
+     ],
+     [
+      -456,
+      -1226,
+      0.4
+     ],
+     [
+      -328,
+      -457,
+      0.5
+     ],
+     [
+      157,
+      800,
+      0.6
+     ],
+     [
+      -334,
+      1185,
+      0.7
+     ],
+     [
+      63,
+      -763,
+      0.8
+     ],
+     [
+      1525,
+      286,
+      0.9
+     ],
+     [
+      -658,
+      -65,
+      1.0
+     ],
+     [
+      -592,
+      -181,
+      1.1
+     ],
+     [
+      -399,
+      439,
+      1.2
+     ],
+     [
+      17,
+      -1513,
+      1.3
+     ],
+     [
+      739,
+      -192,
+      1.4
+     ],
+     [
+      -167,
+      -1505,
+      1.5
+     ],
+     [
+      1541,
+      388,
+      1.6
+     ],
+     [
+      -326,
+      1296,
+      1.7
+     ],
+     [
+      1509,
+      -441,
+      1.8
+     ],
+     [
+      -1483,
+      580,
+      1.9
+     ],
+     [
+      -554,
+      -702,
+      2.0
+     ],
+     [
+      516,
+      434,
+      2.1
+     ],
+     [
+      347,
+      -267,
+      2.2
+     ],
+     [
+      1197,
+      400,
+      2.3
+     ],
+     [
+      28,
+      -1336,
+      2.4
+     ],
+     [
+      775,
+      478,
+      2.5
+     ],
+     [
+      -1025,
+      -471,
+      2.6
+     ],
+     [
+      1034,
+      454,
+      2.7
+     ],
+     [
+      -397,
+      116,
+      2.8
+     ],
+     [
+      -45,
+      -283,
+      2.9
+     ],
+     [
+      -1490,
+      2,
+      3.0
+     ],
+     [
+      163,
+      -1430,
+      3.1
+     ],
+     [
+      921,
+      824,
+      3.2
+     ],
+     [
+      22,
+      -379,
+      3.3
+     ],
+     [
+      1437,
+      -666,
+      3.4
+     ]
+    ],
+    "why": "GeometryTrigger 1387: 35 снарядов за 3500 мс, от 15 до 162 (×10) от неё. Самих мест в файлах нет, их выбирает сервер игры, и каждый раз другие: здесь те же, что у Фикса, у него эти числа такие же."
+   },
+   "self": {
+    "at": [
+     [
+      0,
+      0
+     ]
+    ],
+    "why": "Кольцо рвётся вокруг неё самой."
+   },
+   "safe": {
+    "at": [
+     [
+      0,
+      -330
+     ]
+    ],
+    "why": "Место круга выбирает сервер игры, здесь оно перед ней, чтобы круг был в кадре целиком."
+   }
+  },
+  "ways": {
+   "eye_run": {
+    "at": [
+     [
+      [
+       0.0,
+       0,
+       -120,
+       0
+      ],
+      [
+       0.05,
+       0,
+       -128,
+       0
+      ],
+      [
+       0.15,
+       0,
+       -164,
+       0
+      ],
+      [
+       0.3,
+       0,
+       -197,
+       0
+      ],
+      [
+       0.45,
+       0,
+       -293,
+       0
+      ],
+      [
+       0.6,
+       0,
+       -360,
+       0
+      ],
+      [
+       0.75,
+       0,
+       -439,
+       0
+      ],
+      [
+       0.9,
+       0,
+       -511,
+       0
+      ],
+      [
+       1.05,
+       0,
+       -588,
+       0
+      ],
+      [
+       1.14,
+       0,
+       -625,
+       0
+      ]
+     ]
+    ],
+    "why": "Как у Фикса: конец луча бежит от её ног на 600 вперёд за 1,1 с; на записи hH3UW71QXrg (34,0–35,1 с) бег тот же."
+   },
+   "throw": {
+    "at": [
+     [
+      [
+       0.0,
+       0,
+       -130,
+       150
+      ],
+      [
+       0.1,
+       29,
+       -175,
+       150
+      ],
+      [
+       0.2,
+       57,
+       -220,
+       150
+      ],
+      [
+       0.3,
+       86,
+       -266,
+       150
+      ],
+      [
+       0.4,
+       114,
+       -311,
+       150
+      ],
+      [
+       0.5,
+       143,
+       -356,
+       150
+      ],
+      [
+       0.6,
+       171,
+       -401,
+       150
+      ],
+      [
+       0.7,
+       200,
+       -447,
+       150
+      ],
+      [
+       0.8,
+       229,
+       -492,
+       150
+      ],
+      [
+       0.9,
+       257,
+       -537,
+       150
+      ],
+      [
+       1.0,
+       284,
+       -583,
+       150
+      ],
+      [
+       1.1,
+       303,
+       -633,
+       150
+      ],
+      [
+       1.2,
+       313,
+       -686,
+       150
+      ],
+      [
+       1.3,
+       314,
+       -739,
+       150
+      ],
+      [
+       1.4,
+       307,
+       -792,
+       150
+      ],
+      [
+       1.5,
+       290,
+       -843,
+       150
+      ],
+      [
+       1.6,
+       265,
+       -890,
+       150
+      ],
+      [
+       1.7,
+       233,
+       -932,
+       150
+      ],
+      [
+       1.8,
+       193,
+       -969,
+       150
+      ],
+      [
+       1.9,
+       148,
+       -998,
+       150
+      ],
+      [
+       2.0,
+       99,
+       -1019,
+       150
+      ],
+      [
+       2.1,
+       47,
+       -1031,
+       150
+      ],
+      [
+       2.2,
+       -6,
+       -1035,
+       150
+      ],
+      [
+       2.3,
+       -59,
+       -1029,
+       150
+      ],
+      [
+       2.4,
+       -111,
+       -1015,
+       150
+      ],
+      [
+       2.5,
+       -159,
+       -992,
+       150
+      ],
+      [
+       2.6,
+       -202,
+       -961,
+       150
+      ],
+      [
+       2.7,
+       -240,
+       -924,
+       150
+      ],
+      [
+       2.8,
+       -271,
+       -880,
+       150
+      ],
+      [
+       2.9,
+       -294,
+       -832,
+       150
+      ],
+      [
+       3.0,
+       -309,
+       -781,
+       150
+      ],
+      [
+       3.1,
+       -315,
+       -727,
+       150
+      ],
+      [
+       3.2,
+       -312,
+       -674,
+       150
+      ],
+      [
+       3.3,
+       -299,
+       -622,
+       150
+      ],
+      [
+       3.4,
+       -279,
+       -573,
+       150
+      ],
+      [
+       3.5,
+       -250,
+       -528,
+       150
+      ],
+      [
+       3.6,
+       -214,
+       -488,
+       150
+      ],
+      [
+       3.7,
+       -171,
+       -456,
+       150
+      ],
+      [
+       3.8,
+       -124,
+       -431,
+       150
+      ],
+      [
+       3.9,
+       -74,
+       -414,
+       150
+      ],
+      [
+       4.0,
+       -21,
+       -406,
+       150
+      ],
+      [
+       4.1,
+       33,
+       -407,
+       150
+      ],
+      [
+       4.2,
+       85,
+       -417,
+       150
+      ],
+      [
+       4.3,
+       135,
+       -436,
+       150
+      ],
+      [
+       4.4,
+       181,
+       -462,
+       150
+      ],
+      [
+       4.5,
+       222,
+       -497,
+       150
+      ],
+      [
+       4.6,
+       257,
+       -538,
+       150
+      ],
+      [
+       4.7,
+       284,
+       -584,
+       150
+      ],
+      [
+       4.8,
+       303,
+       -634,
+       150
+      ],
+      [
+       4.9,
+       313,
+       -686,
+       150
+      ],
+      [
+       5.0,
+       314,
+       -740,
+       150
+      ],
+      [
+       5.1,
+       307,
+       -792,
+       150
+      ],
+      [
+       5.2,
+       290,
+       -843,
+       150
+      ],
+      [
+       5.3,
+       265,
+       -890,
+       150
+      ],
+      [
+       5.4,
+       232,
+       -933,
+       150
+      ],
+      [
+       5.5,
+       193,
+       -969,
+       150
+      ],
+      [
+       5.6,
+       148,
+       -998,
+       150
+      ],
+      [
+       5.7,
+       99,
+       -1019,
+       150
+      ],
+      [
+       5.8,
+       47,
+       -1031,
+       150
+      ],
+      [
+       5.9,
+       -6,
+       -1035,
+       150
+      ],
+      [
+       6.0,
+       -59,
+       -1029,
+       150
+      ],
+      [
+       6.1,
+       -111,
+       -1015,
+       150
+      ],
+      [
+       6.2,
+       -159,
+       -992,
+       150
+      ],
+      [
+       6.3,
+       -203,
+       -961,
+       150
+      ],
+      [
+       6.4,
+       -241,
+       -923,
+       150
+      ],
+      [
+       6.5,
+       -271,
+       -880,
+       150
+      ]
+     ],
+     [
+      [
+       0.0,
+       0,
+       -130,
+       150
+      ],
+      [
+       0.1,
+       47,
+       -155,
+       150
+      ],
+      [
+       0.2,
+       94,
+       -181,
+       150
+      ],
+      [
+       0.3,
+       141,
+       -206,
+       150
+      ],
+      [
+       0.4,
+       189,
+       -231,
+       150
+      ],
+      [
+       0.5,
+       236,
+       -256,
+       150
+      ],
+      [
+       0.6,
+       282,
+       -283,
+       150
+      ],
+      [
+       0.7,
+       325,
+       -314,
+       150
+      ],
+      [
+       0.8,
+       365,
+       -350,
+       150
+      ],
+      [
+       0.9,
+       401,
+       -389,
+       150
+      ],
+      [
+       1.0,
+       433,
+       -432,
+       150
+      ],
+      [
+       1.1,
+       461,
+       -478,
+       150
+      ],
+      [
+       1.2,
+       483,
+       -527,
+       150
+      ],
+      [
+       1.3,
+       500,
+       -578,
+       150
+      ],
+      [
+       1.4,
+       512,
+       -630,
+       150
+      ],
+      [
+       1.5,
+       519,
+       -683,
+       150
+      ],
+      [
+       1.6,
+       520,
+       -736,
+       150
+      ],
+      [
+       1.7,
+       515,
+       -790,
+       150
+      ],
+      [
+       1.8,
+       505,
+       -842,
+       150
+      ],
+      [
+       1.9,
+       490,
+       -893,
+       150
+      ],
+      [
+       2.0,
+       470,
+       -943,
+       150
+      ],
+      [
+       2.1,
+       444,
+       -990,
+       150
+      ],
+      [
+       2.2,
+       414,
+       -1034,
+       150
+      ],
+      [
+       2.3,
+       380,
+       -1075,
+       150
+      ],
+      [
+       2.4,
+       341,
+       -1112,
+       150
+      ],
+      [
+       2.5,
+       299,
+       -1145,
+       150
+      ],
+      [
+       2.6,
+       254,
+       -1174,
+       150
+      ],
+      [
+       2.7,
+       206,
+       -1197,
+       150
+      ],
+      [
+       2.8,
+       156,
+       -1216,
+       150
+      ],
+      [
+       2.9,
+       104,
+       -1229,
+       150
+      ],
+      [
+       3.0,
+       51,
+       -1237,
+       150
+      ],
+      [
+       3.1,
+       -2,
+       -1240,
+       150
+      ],
+      [
+       3.2,
+       -55,
+       -1237,
+       150
+      ],
+      [
+       3.3,
+       -108,
+       -1229,
+       150
+      ],
+      [
+       3.4,
+       -160,
+       -1215,
+       150
+      ],
+      [
+       3.5,
+       -210,
+       -1196,
+       150
+      ],
+      [
+       3.6,
+       -258,
+       -1172,
+       150
+      ],
+      [
+       3.7,
+       -303,
+       -1143,
+       150
+      ],
+      [
+       3.8,
+       -344,
+       -1110,
+       150
+      ],
+      [
+       3.9,
+       -383,
+       -1072,
+       150
+      ],
+      [
+       4.0,
+       -417,
+       -1031,
+       150
+      ],
+      [
+       4.1,
+       -447,
+       -987,
+       150
+      ],
+      [
+       4.2,
+       -472,
+       -939,
+       150
+      ],
+      [
+       4.3,
+       -492,
+       -890,
+       150
+      ],
+      [
+       4.4,
+       -506,
+       -838,
+       150
+      ],
+      [
+       4.5,
+       -516,
+       -786,
+       150
+      ],
+      [
+       4.6,
+       -520,
+       -732,
+       150
+      ],
+      [
+       4.7,
+       -518,
+       -679,
+       150
+      ],
+      [
+       4.8,
+       -511,
+       -626,
+       150
+      ],
+      [
+       4.9,
+       -499,
+       -574,
+       150
+      ],
+      [
+       5.0,
+       -481,
+       -523,
+       150
+      ],
+      [
+       5.1,
+       -459,
+       -475,
+       150
+      ],
+      [
+       5.2,
+       -431,
+       -429,
+       150
+      ],
+      [
+       5.3,
+       -399,
+       -386,
+       150
+      ],
+      [
+       5.4,
+       -363,
+       -347,
+       150
+      ],
+      [
+       5.5,
+       -322,
+       -312,
+       150
+      ],
+      [
+       5.6,
+       -279,
+       -281,
+       150
+      ],
+      [
+       5.7,
+       -232,
+       -255,
+       150
+      ],
+      [
+       5.8,
+       -183,
+       -233,
+       150
+      ],
+      [
+       5.9,
+       -132,
+       -217,
+       150
+      ],
+      [
+       6.0,
+       -80,
+       -206,
+       150
+      ],
+      [
+       6.1,
+       -27,
+       -201,
+       150
+      ],
+      [
+       6.2,
+       27,
+       -201,
+       150
+      ],
+      [
+       6.3,
+       80,
+       -206,
+       150
+      ],
+      [
+       6.4,
+       132,
+       -217,
+       150
+      ],
+      [
+       6.5,
+       183,
+       -233,
+       150
+      ]
+     ]
+    ],
+    "why": "Шары уходят к многограннику, который стоит в 720 перед ней: по прямой, по касательной к своему кругу. Снято с записи hH3UW71QXrg: второй шар 89,9–91,6 с. Высота та же, что у круга."
+   }
+  }
+ }
+}

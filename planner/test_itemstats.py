@@ -178,6 +178,19 @@ class PassportTest(unittest.TestCase):
         self.assertEqual([(p['name'], p['vals'], p['mod'], p['line']) for p in one], [('Glacial Rune', (14,), 0, 0)])
         two = itemstats.rune_parts(CAT, item(BODY.replace('+36% к', '+28% к')))
         self.assertEqual([p['name'] for p in two], ['Glacial Rune', 'Glacial Rune'])
+        # 36 — это две по 18, но и 14 + 22: одинаковые так и ставят, и зовут их своим именем; 32 — 14 + 18 или 10 + 22: каких — не узнать
+        cat = dict(copy.deepcopy(CAT), _augment_lines={})
+        big = next(k for k, a in cat['augments'].items() if a.get('name') == 'Greater Glacial Rune')
+        for name, v in (('Lesser Glacial Rune', 10), ('Perfect Glacial Rune', 22)):
+            rune = copy.deepcopy(cat['augments'][big])
+            for body in rune['on'].values():
+                body['vals'] = [v if x == 18 else x for x in body.get('vals') or ()]
+            cat['augments'][name] = dict(rune, name=name)
+        for number, names, exact in ((36, ['Greater Glacial Rune'] * 2, True), (32, None, False)):
+            got = itemstats.rune_parts(cat, itemcopy.identify(cat, itemcopy.parse(BODY.replace('+36% к', '+%d%% к' % number))))
+            self.assertEqual((len(got), {p['exact'] for p in got}, {p['kin'] for p in got}), (2, {exact}, {'Glacial Rune'}), number)
+            if names:
+                self.assertEqual([p['name'] for p in got], names)
         mixed = itemstats.rune_parts(CAT, item(BODY.replace('+36% к', '+32% к')))
         self.assertEqual(sorted(p['name'] for p in mixed), ['Glacial Rune', 'Greater Glacial Rune'])
         odd = itemstats.rune_parts(CAT, item(BODY.replace('+36% к сопротивлению холоду (rune)', '16% повышение брони (rune)')))

@@ -742,6 +742,25 @@ class OnceTest(Base):
             st = self.ask(slot, ring(LUCKY), {first: life, second: life}, plan, key=second)
             self.assertEqual((st['verdict'], self.line(st)['delta']), ('better', 1), slot)
 
+    def test_a_charm_works_for_seconds_and_does_not_hold_the_resistance(self):
+        """Оберег действует секунды после удара: в числах героя у кольца его нет — ни в ответе окна, ни на карточке места. Случай
+        2026-12-29: огонь 75, с «Оберегом с рубином» окно писало 100 и потерю 18% огня звало бесплатной."""
+        plan = self.plan({'order': [], 'sum': [{'id': 'res_fire', 'cap': 75}, {'id': 'life'}], 'tie': []},
+                         slots=('ring1', 'ring2', flaskplaces.CHARMS))
+        worn = {'ring1/': ring('+45% к сопротивлению огню'), 'ring2/': ring('+30% к сопротивлению огню')}
+        charm = dict(worn, **{'charms/1': ring('+25% к сопротивлению огню')})
+        new = ring('+30% к сопротивлению огню', '+20 к максимуму здоровья')
+        seen = [self.ask('ring1', new, on, plan) for on in (worn, charm)]
+        for st in seen:
+            self.assertEqual([self.line(st, 'res_fire')[k] for k in ('hero', 'heroNew')], [75, 60])
+        self.assertEqual(seen[0]['verdict'], seen[1]['verdict'])
+        on = {k: {'at': 1.0, 'item': self.item(t)} for k, t in charm.items()}
+        card = herostats.slot_item(self.cat, plan, 'ring1', 'ring1/', on, {}, 70)
+        self.assertEqual([(ln['hero'], ln['without']) for ln in card['lines'] if ln['id'] == 'res_fire'], [(75, 30)])
+        # меряют сам оберег — остальные обереги на месте, как прежде
+        self.assertEqual(herostats.steady_keys(plan, flaskplaces.CHARMS), herostats.hero_keys(plan))
+        self.assertEqual(sorted(k for k in herostats.steady_keys(plan, 'ring1').values() if k in charm), ['ring1/', 'ring2/'])
+
     def test_what_the_hero_has_without_items(self):
         """Свойство даёт узел дерева (модель героя) или прочее (extra без модели) — предмет с ним ничего не прибавляет и
         ничего не уносит."""

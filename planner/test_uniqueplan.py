@@ -24,6 +24,7 @@ import buildplan  # noqa: E402
 import core  # noqa: E402
 import gamedata  # noqa: E402
 import granted  # noqa: E402
+import itemcopy  # noqa: E402
 import slotwear  # noqa: E402
 
 GRASP = 'Хватка несмертия (Grasp of Undeath)'
@@ -72,6 +73,36 @@ class UniquePlanTest(unittest.TestCase):
         self.assertFalse(slotwear.fits(g, {'rarity': 'rare', 'name': 'Хватка несмертия', 'base_en': 'Galvanic Wand'}))
         self.assertFalse(slotwear.fits(g, {'rarity': 'rare', 'name': 'Сумрачный напев', 'base_en': 'Galvanic Wand',
                                            'base': 'Электризующий жезл'}))
+
+    def test_the_step_that_only_wishes(self):
+        """Уникальный предмет — цель слота, а не база, нужная билду: такая ступень решает, пока итог героя не говорит обратного (wish).
+        Ступень с базой или группой игры решает первой, как прежде, — и уникальный, чьё умение план развивает."""
+        husk = [{'id': 'husk', 'kind': 'skill', 'title': 'Поднятие оболочки (Raise Husk)'},
+                {'id': 'gem', 'kind': 'support', 'title': 'Живучесть I (Vitality I)', 'for': 'husk', 'need': 'trial'}]
+        drain = [dict(husk[0], title='Вытягивание маны (Mana Drain)'), husk[1]]         # его даёт и база «Attuned Wand»
+        rare = {'rarity': 'rare', 'name': 'Сумрачный напев', 'base_en': 'Galvanic Wand', 'base': 'Электризующий жезл', 'cls_id': 'Wand', 'tags': ['wand']}
+        withered = dict(rare, base_en='Withered Wand', base='Увядший жезл')
+        whole, group, one = 'любой', 'Жезлы (Wand)', 'Увядший жезл (Withered Wand)'
+        for names, held, item, more, want in (
+                ((whole, GRASP), 1, rare, (), (-1, True)),
+                ((group, GRASP), 1, rare, (), (-1, True)),              # оба — жезлы: класс билд не теряет
+                ((GRASP, whole), 0, rare, (), (1, True)),
+                ((group, one, GRASP), 2, rare, (), (-1, False)),        # между ними — база, которую план зовёт по имени
+                ((group, one, GRASP), 2, withered, (), (-1, True)),
+                ((GRASP, one), 0, withered, (), (1, False)),
+                ((whole, GRASP), 1, rare, husk, (-1, False)),           # без него умения нет
+                ((whole, GRASP), 1, rare, drain, (-1, True)),
+                ((whole, GRASP), 0, dict(rare, rarity='unique', name='Grasp of Undeath'), (), (1, True)),
+                ((whole, GRASP), 0, dict(rare, rarity='unique', name='Grasp of Undeath'), husk, (1, False))):
+            with self.subTest(names=names, held=held, more=bool(more)):
+                goals = [dict({'id': 'w%d' % n, 'slot': 'weapon', 'title': x, 'need': STEPS[n]['id']}, **({'any': True} if x == whole else {}))
+                         for n, x in enumerate(names)]
+                raw = {'title': 'проба', 'steps': STEPS, 'slots': [{'id': 'weapon', 'name': 'Оружие', 'wear': [{'classes': ['Wand']}]}], 'goals': goals + list(more)}
+                plan, problems = core.norm_plan(gamedata.with_facts(self.cat, granted.add(self.cat, raw)), self.cat)
+                self.assertEqual(problems, [])
+                lad = {'chain': [g['id'] for g in goals], 'have': {'id': 'w%d' % held, 'title': names[held]}}
+                row = itemcopy.base_row(lad, plan['goals'], item)
+                self.assertEqual((row['delta'], row['wish']), want)
 
     def test_its_skills_come_by_themselves(self):
         """Умения уникального приходят в план сами, с его шагами: «Поднятие оболочки» (его дают только уникальные — тоже

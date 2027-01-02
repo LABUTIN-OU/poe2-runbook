@@ -36,6 +36,7 @@ import re
 import ascendancy
 import core
 import gamedata
+import hands
 import ladders
 import places
 import slotwear
@@ -98,10 +99,12 @@ def _sure(cat, by_key, goal, slot, memo):
     return memo[key]
 
 
-def item_windows(cat, raw):
+def item_windows(cat, raw, free=False):
     """Умения предметов, которые план носит: {английское имя: {need — номер шага «Надеть», until — номер шага «Снять»
     или None, by — название предмета плана, который даёт умение первым}}. На шаге надет тот предмет периода, чей срок
-    наступил последним (предмет без срока — с начала периода)."""
+    наступил последним (предмет без срока — с начала периода). Умения, которое другой предмет или он сам в это время выключает («Хватка
+    тирании (Tyranny's Grip)» — «Не может использовать атаки снарядами»: бросать её нельзя, — places.bans_of), у героя нет; free — без
+    этого правила: какие умения предметы плана дали бы."""
     steps = _steps(raw)
     if not steps or not cat:
         return {}
@@ -128,6 +131,11 @@ def item_windows(cat, raw):
                 if due:
                     g = max(due, key=lambda r: (r[0], r[1]))[2]
                     worn[k].append((g, _sure(cat, by_key, g, s, memo)))
+    if not free:
+        off = {id(g): places.bans_of(cat, g) for row in worn for g, _sk in row}
+        for row in worn:
+            on = [x for g, _sk in row for x in off[id(g)]]
+            row[:] = [(g, frozenset(en for en in sk if not hands.banned(en, on))) for g, sk in row] if on else row
     out = {}
     for en in sorted(set().union(*[sk for row in worn for _, sk in row] or [set()])):
         have = [any(en in sk for _, sk in row) for row in worn]

@@ -36,6 +36,7 @@ import gamedata
 import hands as hands_rules
 import i18n
 import ladders
+import seek
 import slotwear
 from i18n import tr
 
@@ -103,6 +104,53 @@ def rules_of(cat, g, always=False):
     got = gamedata.unique_named(cat, g.get('title')) if not g.get('any') else None
     ids = (got[1].get('hands') or []) if got else []
     return [e['id'] for e in hands_rules.table(cat).get('exceptions') or () if e['id'] in ids and got[0] not in (e.get('may') or ())] if always and ids else ids
+
+
+def bans_of(cat, g):
+    """Запреты на умения (правило bans таблицы рук), которые предмет цели g несёт всегда: [(класс предмета, исключение)] — своими свойствами
+    уникальный («Хватка тирании (Tyranny's Grip)») или собственным свойством названная база («Церемониальная алебарда (Ceremonial Halberd)»);
+    названо несколько баз — запрет есть у каждой. По цели «любой» и по группе баз не сказать."""
+    rules = hands_rules.saying(cat, 'bans')
+    if not rules or not g.get('slot') or g.get('part') or g.get('stat') or g.get('any'):
+        return []
+    got = gamedata.unique_named(cat, g.get('title'))
+    if got:
+        ids = rules_of(cat, g, always=True)
+        cls = ((cat.get('bases') or {}).get(got[1].get('base')) or {}).get('class') or got[1].get('class')
+        return [(cls, e) for e in rules if e['id'] in ids]
+    recs = gamedata.named_bases(cat, g.get('title'), None)[1]
+    return [(recs[0].get('class'), e) for e in rules if recs and all(set(b.get('implicits') or ()) & set(e.get('mods') or ()) for b in recs)]
+
+
+def bans(cat, raw):
+    """Запреты на умения, которые на герое по плану точно есть (lasting): [(номер первого шага, последнего, цель-предмет, класс предмета,
+    исключение)]."""
+    if not hands_rules.saying(cat, 'bans'):
+        return []
+    has = {id(g): bans_of(cat, g) for g in (raw or {}).get('goals') or () if isinstance(g, dict)}
+    by = {e['id']: e for rows in has.values() for _cls, e in rows}
+    return [(lo, hi, gs[0], next(c for c, x in has[id(gs[0])] if x['id'] == eid), by[eid])
+            for _pid, lo, hi, gs, eid in lasting(raw, by, lambda g: [e['id'] for _cls, e in has[id(g)]])] if by else []
+
+
+def silent(cat, raw):
+    """Когда умения плана выключает его же предмет (bans): {id цели-умения: {номер шага: (цель-предмет, исключение)}}. Шаг, на котором
+    умение снимают, — уже не его: вещь с запретом надевают вместо него."""
+    rows, out = bans(cat, raw), {}
+    if not rows:
+        return out
+    idx = slotwear.step_index(raw.get('steps'))
+    for g in raw.get('goals') or ():
+        if not isinstance(g, dict) or g.get('kind') != 'skill' or g.get('for') or not g.get('id'):
+            continue
+        first = idx.get(g.get('need'), 0)
+        last = max(first, idx[g['until']] - 1) if g.get('until') in idx else len(idx) - 1
+        en = gamedata.english(g.get('title'))
+        for lo, hi, x, cls, e in rows:
+            if hands_rules.banned(en, [(cls, e)]):
+                for pos in range(max(lo, first), min(hi, last) + 1):
+                    out.setdefault(g['id'], {}).setdefault(pos, (x, e))
+    return out
 
 
 def item_exceptions(cat, raw):
@@ -261,8 +309,9 @@ def _line(g, idx):
     return g['use'] if g.get('use') in idx else None
 
 
-def derive(cat, goals, steps, extra=(), on=()):
-    """Места игры с периодами, выведенными из целей плана: [{id, name, takes, hand?, place, wear}]. extra — места из
+def derive(cat, goals, steps, extra=(), on=(), sought=None):
+    """Места игры с периодами, выведенными из целей плана: [{id, name, takes, hand?, place, wear}]. sought — план, чьи записи «Ищем»
+    (seek.rows) ложатся в периоды (wear: seek); период заводит и одна такая запись. extra — места из
     OPTIONAL, которые плану нужны (apply), — после мест пояса; on — исключения рук плана (exceptions)."""
     idx = slotwear.step_index(steps)
     goals = [g for g in goals or () if isinstance(g, dict)]
@@ -270,10 +319,10 @@ def derive(cat, goals, steps, extra=(), on=()):
     for pid in IDS + tuple(p for p in OPTIONAL if p in extra):
         take = takes(cat, pid, on)
         mine = [g for g in goals if g.get('slot') == pid]
-        lines = [None]
-        for g in mine:
-            if _line(g, idx) not in lines:
-                lines.append(_line(g, idx))
+        lines, wish = [None], {ln: stats for ln, stats in seek.of_slot(sought, pid).items() if ln is None or ln in idx}
+        for ln in [_line(g, idx) for g in mine] + list(wish):
+            if ln not in lines:
+                lines.append(ln)
         lines.sort(key=lambda ln: idx[ln] if ln else -1)
         # о чём план молчит: у рук — всё, что пускает игра, у места одного класса — он сам
         wear, prev = [], ([ONE[pid]] if pid in ONE else list(take), None)
@@ -291,6 +340,8 @@ def derive(cat, goals, steps, extra=(), on=()):
             rec = dict({'from': ln} if ln else {}, classes=list(classes))
             if kind:
                 rec['kind'] = kind
+            if wish.get(ln):
+                rec['seek'] = list(wish[ln])
             wear.append(rec)
             prev = (list(classes), kind)
         rec = {'id': pid, 'name': NAMES[pid], 'takes': take, 'place': True, 'wear': wear}
@@ -308,7 +359,7 @@ def apply(cat, raw):
     if not isinstance(raw, dict) or authored(raw) or not (((cat or {}).get('hands') or {}).get('classes')):
         return raw
     extra = tuple(pid for pid, want in OPTIONAL.items() if want(raw, cat))
-    return dict(raw, slots=settled(cat, raw, derive(cat, raw.get('goals'), raw.get('steps'), extra, exceptions(cat, raw))))
+    return dict(raw, slots=settled(cat, raw, derive(cat, raw.get('goals'), raw.get('steps'), extra, exceptions(cat, raw), raw)))
 
 
 def settled(cat, raw, slots):

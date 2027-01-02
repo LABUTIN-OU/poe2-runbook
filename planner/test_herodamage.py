@@ -126,6 +126,19 @@ class SourcesTest(unittest.TestCase):
         self.assertEqual(s['notes'], ['не в счёте: ColdInfused'])
         self.assertEqual(ctx['persistentTypes'], 0)
 
+    def test_a_spell_that_only_ignites(self):
+        # «Стена пламени», уровень 5 (poe2db, 1.0): горение 5,3 огня в секунду и «Ignites as though dealing 16 to 24» — удара нет, поджог от
+        # этой силы — 20% её середины в секунду: 5,33 + 4. До 1.0.1.12 сила поджога шла ударом раз в секунду, и бой выходил втрое короче
+        wall = self.data['skills']['Bolt']
+        wall['sets'][0]['lv']['1']['dmg'] = {'spell_minimum_base_fire_damage': 16, 'spell_maximum_base_fire_damage': 24,
+                                             'base_fire_damage_to_deal_per_minute': 320}
+        self.assertEqual(self.sources({'gem': 'G/Bolt', 'level': 1})[0][0]['hit'], {'fire': [16, 24]})      # бьёт и жжёт
+        wall['types'] = ['Spell', 'DamageOverTime', 'Area']
+        (s,), _ctx = self.sources({'gem': 'G/Bolt', 'level': 1})
+        self.assertEqual((s['hit'], round(s['dot']['fire'], 2)), ({}, 9.33))
+        x = hd.scaled(s, {'fire_damage_+%': 50, 'spell_damage_+%': 50})
+        self.assertEqual((x['hit'], round(x['dot']['fire'], 2)), ({}, 18.67))
+
     def test_minion_attack(self):
         # камень 1 — приспешник уровня 2: целая часть 100,9 → 100 × 150% = 150 (время атаки 1,25 с > 1 — множитель 1),
         # ±20% — 120…180, атака 80% — 96…144
@@ -155,6 +168,14 @@ class SourcesTest(unittest.TestCase):
         high, _ = hd.hero_sources(self.data, GEMS, [{'gem': 'G/Thing', 'level': 1}], 'high')
         frost = [s for s in high if s['skill'] == 'Frost'][0]
         self.assertEqual(frost['hit']['cold'], [round(0.5 * 3.885209) * 1.5, round(1.5 * 3.885209) * 1.5])
+
+    def test_a_minion_the_data_does_not_name(self):
+        # зверя и призрака выбирает игрок: урона в данных нет, камень назван; подношение не бьёт, у скелета урон есть
+        summon = self.data['skills']['Summon']
+        self.data['skills'].update(Beast=dict(summon, name='Companion: {0}'), Spike=dict(summon, name='Offering', types=summon['types'] + ['Offering']))
+        gems = dict(GEMS, **{'G/Beast': {'name': 'Companion: {0}', 'skills': ['Beast']}, 'G/Spike': {'name': 'Offering', 'skills': ['Spike']}})
+        srcs, ctx = hd.hero_sources(self.data, gems, [{'gem': g, 'level': 1} for g in ('G/Beast', 'G/Spike', 'G/Summon')])
+        self.assertEqual((ctx['unseen'], {s['gem'] for s in srcs}, len(ctx['notes'])), (['G/Beast'], {'G/Summon'}, 2))
 
     def test_command_from_other_gem_by_name(self):
         # отдельный камень приказа: приспешник, чьё умение под номером приказа называется как камень
@@ -377,6 +398,15 @@ class GameNumbersTest(unittest.TestCase):
         self.assertEqual(hd.scaled(brand, {})['unknown'],
                          ['active_skill_damage_+%_final_vs_burning_enemies',
                           'djinn_damage_+%_final_per_number_of_damaging_skills_my_parent_has_used_recently'])
+
+    def test_commands_of_the_djinns(self):
+        # приказ — строка счёта: чьё умение приспешника и сколько секунд героя; свой приказ — у камня призыва, остальные — отдельными камнями
+        gems = {'kelari': {'name': 'Kelari, the Tainted Sands', 'skills': ['SummonSandDjinnPlayer', 'CommandSandDjinnKnifeThrowPlayer']},
+                'deception': {'name': "Kelari's Deception", 'skills': ['CommandSandDjinnExplosiveTeleportPlayer']},
+                'ball': {'name': 'Fireball', 'skills': ['FireballPlayer']}}
+        self.assertEqual(hd.calls(DATA, gems, ['kelari', 'deception', 'ball', 'нет такого']),
+                         {'kelari': ('KnifeThrowSandDjinn', 0.4), 'deception': ('ExplosiveTeleportSandDjinn', 0.4)})
+        self.assertEqual(hd.calls(DATA, gems, ['deception', 'ball']), {})       # без самого джинна приказывать некому
 
     def test_doubt_not_counted(self):
         # «Explosive Demise» поджигателя: урон — доля здоровья приспешника (arsonist_destructive_link_%_of_life_as_

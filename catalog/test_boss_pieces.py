@@ -221,7 +221,7 @@ class SavedTest(unittest.TestCase):
             return [(p['how'], {t: round(v[1]) for t, v in p['types'].items()}) for p in [e] + e['more']]
         self.assertEqual(got('raven-trickster', 'mirror-beam-damage', '79'),
                          [('beam', x) for x in ({'lightning': 4548}, {'cold': 4042}, {'fire': 4042}, {'chaos': 1341}, {'physical': 1064})])
-        self.assertEqual(got('geonor', 'moonbeam', '80'), [('hit', {'cold': 5605}), ('hit', {'cold': 2802, 'physical': 701})])
+        self.assertEqual(got('count-geonor-map', 'moonbeam', '80'), [('hit', {'cold': 5605}), ('hit', {'cold': 2802, 'physical': 701})])
         # топот двойников в рывке (правило 9: от MinionDamage) на 80-м сильнее удара самого Рейнора, на 65-м — слабее: на странице оба
         for level, hits in (('80', [('dot', {'fire': 2230}), ('hit', {'physical': 1143}), ('hit', {'physical': 1001})]),
                             ('65', [('hit', {'physical': 637}), ('dot', {'fire': 418}), ('hit', {'physical': 533})])):
@@ -346,7 +346,7 @@ class BossPageTest(unittest.TestCase):
         """«Лунный луч» Жеонора: холод и под ним холод с физическим. На T16 оба снимают 1 401 (критом — 1 822), а на T1 второй — 725
         против 328; у каждой строки все уровни карт — своего куска: второй нигде не меньше первого. У остальных ударов Жеонора
         строка одна."""
-        cards = dict(self.cards('geonor'))
+        cards = dict(self.cards('count-geonor-map'))
         self.assertEqual([k for k, c in cards.items() if len(self.lines(c)) > 1], ['moonbeam'])
         first, second = self.lines(cards['moonbeam'])
         self.assertEqual((first[0], second[0]), (['cold'], ['cold', 'physical']))

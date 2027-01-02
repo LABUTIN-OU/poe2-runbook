@@ -40,6 +40,8 @@
   "interlude_1": "primeiro",
   "interlude_2": "segundo",
   "interlude_3": "terceiro",
+  "fight_quest": "luta da missão",
+  "fight_repeat": "luta repetida",
   "cond_armour": "sem armadura",
   "cond_res": "resistências {n}%",
   "t_physical": "físico",
@@ -101,6 +103,7 @@
   "bio_none": "nenhum",
   "bio_offatlas": "fora do Atlas",
   "versions": "Versões",
+  "phases": "Fases",
   "res_none": "nenhuma",
   "pct": "{n}%",
   "hero": "Herói",
@@ -149,6 +152,7 @@
   "asinia.maps_h": "Nos mapas",
   "asinia.maps": "A mesma Asinia aparece nos mapas {maps} com o nome {name}. Os ataques são os mesmos, mas o dano e a vida seguem o nível do mapa.",
   "kulemak.eyebrow": "Abismo · chefe supremo",
+  "damage.changed": "Em 30/12/2026, o jogo mudou o dano deste chefe sem dizer em quanto. Os números abaixo foram calculados antes disso: os golpes podem ser mais fortes.",
   "kulemak.lead": "Quatro lutas seguidas, e a cada uma ele fica mais forte.",
   "kulemak.green": "Corte Verde",
   "kulemak.mine": "Minas",
@@ -156,6 +160,7 @@
   "kulemak.beam": "Feixe Triplo do Olho",
   "kulemak.beam.hear": "Antes do feixe, Kulemak fala de “tristeza eterna” ou de “ódio eterno”.",
   "kulemak.beam.note": "Eletrifica: depois do primeiro acerto, cada acerto seguinte dói mais.",
+  "brambleghast.hammer.note": "Duas vinhas golpeiam o mesmo ponto quase ao mesmo tempo: se as duas acertarem, o dano dobra.",
   "kulemak.tele": "Pancada com Teletransporte",
   "kulemak.cleave2": "Corte Duplo Fortalecido",
   "kulemak.cold": "Corte Gélido",
@@ -177,6 +182,9 @@
   "essie.statue.note": "Faixas roxas nas laterais: explodem depois do ataque de birra e, em seguida, causam dano de caos por 20 segundos.",
   "veil.name": "Senhor do Véu",
   "yama.doubles": "Clones de Yama",
-  "yama.doubles.hear": "Antes do golpe, Yama grita: “Yama conhece seu destino!” ou “Você é indigno!”."
+  "yama.doubles.hear": "Antes do golpe, Yama grita: “Yama conhece seu destino!” ou “Você é indigno!”.",
+  "geonor.count": "Conde",
+  "geonor.wolf": "Conde em Forma de Lobo",
+  "geonor.putrid": "Lobo Pútrido"
  }
 }

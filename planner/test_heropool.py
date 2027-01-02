@@ -47,6 +47,7 @@ import pinned  # noqa: E402
 import test_attrneed as ta  # noqa: E402
 import test_craftdesk as tc  # noqa: E402
 import test_invest as ti  # noqa: E402
+import toughness  # noqa: E402
 import treeplan  # noqa: E402
 import waystone  # noqa: E402
 import wearcheck  # noqa: E402
@@ -80,6 +81,7 @@ CLOAK = ('Нательные доспехи', 'Накидка пламени', '
 DORYANI = ('Нательные доспехи', 'Прототип Дориани', 'Чешуйчатый доспех')
 ROBE = ('Нательные доспехи', 'Проба', 'Ратное облачение')
 FINGERS = ('Перчатки', 'Древохваты', 'Клёпаные рукавицы')
+BLIGHT = ('Ботинки', 'Сумрачная пагуба', 'Тяжёлые сабатоны')
 BRACE = ('Перчатки', 'Небесный хват', 'Рукавицы разрушителя')
 ANVIL = ('Амулеты', 'Наковальня', 'Амулет с кровавым камнем')
 FAITH = ('Амулеты', 'Безукоризненная приверженность', 'Солнечный амулет')
@@ -91,6 +93,7 @@ NIGHT = ('Ростовые щиты', 'Наступление ночи', 'Лед
 MAHUXOTL = ('Гербовые щиты', 'Махинации Махушотля', 'Гербовый щит знамения')
 HAMMER = ('Одноручные булавы', 'Туманность', 'Проклятый молот')
 RING = ('Кольца', 'Проба', 'Кольцо с рубином')
+SMALL, MEDIUM, LARGE, HUGE = 840, 966, 1092, 1260      # радиусы самоцветов в единицах дерева: 1000, 1150, 1300 и 1500 игры × 0,84
 
 
 @unittest.skipUnless(pinned.new_world(), pinned.NEW_WORLD)
@@ -269,9 +272,9 @@ class BlowTest(PoolCase):
     """Что удар снимает с героя — строками узлов и предметов (раздел taken таблицы статов)."""
     DATA = type('Data', (), {'crit': 1.3})      # крит монстра — на 30% больше (bossdanger)
 
-    def target(self, hero=None, *items, life=1000, es=0, armour=0, ward=0, **res):
+    def target(self, hero=None, *items, life=1000, es=0, armour=0, ward=0, evasion=0, **res):
         """Герой глазами счёта удара: черты — из узлов и предметов."""
-        tot = {'life': life, 'es': es, 'armour': armour, 'ward': ward, **{s: res.get(s, 0) for s in RES}}
+        tot = {'life': life, 'es': es, 'armour': armour, 'ward': ward, 'evasion': evasion, **{s: res.get(s, 0) for s in RES}}
         return bossdanger.hero_of(dict(tot, traits=heromodel.traits(self.cat, hero, items)), {})
 
     def hit(self, target, how='hit', **types):
@@ -291,6 +294,40 @@ class BlowTest(PoolCase):
         # 5% мимо щита: 260 здоровья из 500 — жив
         few = self.target(self.hero(self.past_shield(5)), life=500, es=5000)
         self.assertLess(bossdanger.through('hit', 5200, 0, few), few['pool'])
+
+    def test_damage_that_mana_takes(self):
+        """Случай автора 01.01.2027: сапфир «6% от получаемого урона берётся сначала из маны вместо здоровья» окно писало «не в счёт». 1975
+        здоровья держатся как 2101, пока маны хватает (126); «Разум превыше материи» отдаёт мане весь урон — запас
+        складывается; строки складываются, но не больше 100%; кончилась мана — урон идёт в здоровье."""
+        mine, whole = self.node('base_damage_removed_from_mana_before_life_%'), 'passive_keystone_mind_over_matter'
+        jewel = self.pair(('Самоцветы', 'Химерическое дыхание', 'Сапфир'), '6% от получаемого урона берется сначала из маны вместо здоровья', rarity='Редкий')
+        hero = lambda *n, mana=0: self.hero(*n, level=80, attrs={'int': 0}, mana=mana)       # noqa: E731
+        have = self.total(hero(), 'mana')
+        self.assertEqual(self.target(hero(), life=1975)['life'], 1975)
+        self.assertEqual(self.target(hero(), jewel, life=1975)['life'], 2101)
+        self.assertEqual(self.target(hero(whole), life=1975)['pool'], 1975 + have)
+        self.assertEqual(self.target(hero(whole, mine), jewel, life=1975)['life'], 1975 + have)
+        # маны меньше, чем нужно этой доле, — только она сама
+        self.assertEqual(self.target(hero(mana=50 - have), jewel, life=1975)['life'], 2025)
+        # здоровье узлом 1 — запас держит мана; занятое здоровье мана не заменит
+        self.assertEqual(bossdanger.hero_of({'life': 1975, 'es': 0, 'traits': {'ci': 1, 'mana': (100, 700)}}, {})['life'], 701)
+        self.assertEqual(bossdanger.hero_of({'life': 1000, 'es': 0, 'traits': {'reserved': 50, 'mana': (20, 700)}}, {})['life'], 625)
+
+    def test_what_the_mana_itself_adds(self):
+        """У «Разума превыше материи» каждая единица маны — запас, и окно её называет; с 4% урона из маны лишняя мана ничего не растит."""
+        ring, plain = self.pair(RING, '+100 к максимуму маны', rarity='Редкий'), self.pair(RING, rarity='Редкий')
+        firm = toughness.Toughness(1000, lambda v: 0)
+        for nodes, more in ((('passive_keystone_mind_over_matter',), True), (('damage_from_mana1',), False), ((), False)):        # узел на 4%: 82 маны на 1976 здоровья хватает
+            hero = self.hero(*nodes, level=80, attrs={'int': 0}, life=1000)
+            sides = [[plain], [ring]]
+            sums = [heromodel.totals(self.cat, hero, pairs) for pairs in sides]
+            got = herostats.mana_part(self.cat, hero, firm, sides, sums)
+            self.assertEqual(got is not None, more, nodes)
+            if more:
+                self.assertEqual(got[2] - got[1], 100)
+                self.assertAlmostEqual(math.exp(got[0]), (sums[1]['life']['total'] + got[2]) / (sums[1]['life']['total'] + got[1]))
+                named = herostats.blow_parts(self.cat, hero, firm, sides, sums, 0, ([], []), set(), 'ru')['of']
+                self.assertEqual([(x['text'], x['up']) for x in named], [('Мана %d → %d' % got[1:], True)])
 
     def test_damage_past_the_energy_shield_meets_the_ward(self):
         """Рунический барьер стоит за энергощитом: урон мимо щита снимает здоровье и барьер. 15% мимо щита 5000: у героя с 300
@@ -387,11 +424,11 @@ class BlowTest(PoolCase):
 
     def test_armour_doubled_and_capped(self):
         """«Кровавый кушак»: «Защищает с 200% брони» и «Максимальное уменьшение … — 50%». Удар 1000 физического урона при броне 3000:
-        без пояса проходит 1000 × (1 − 3000 / 15000) = 800; с двойной бронёй — 1000 × (1 − 6000 / 18000) = 667; удар 100 при той же
-        броне — не меньше половины, 50 (без пояса 100 × (1 − 3000 / 4200) = 29)."""
+        без пояса проходит 1000 × (1 − 3000 / 13000) = 769; с двойной бронёй — 1000 × (1 − 6000 / 16000) = 625; удар 100 при той же
+        броне — не меньше половины, 50 (без пояса 100 × (1 − 3000 / 4000) = 25)."""
         belt = self.pair(GIRDLE, 'Защищает с 200% брони', 'Максимальное уменьшение получаемого физического урона - 50%')
         plain, girded = self.target(self.hero(), armour=3000), self.target(self.hero(), belt, armour=3000)
-        self.assertEqual([self.hit(t, physical=d) for d in (1000, 100) for t in (plain, girded)], [800, 667, 29, 50])
+        self.assertEqual([self.hit(t, physical=d) for d in (1000, 100) for t in (plain, girded)], [769, 625, 25, 50])
 
     def test_a_resistance_that_does_not_help(self):
         """«Сопротивление молнии не влияет на получаемый урон от молнии» («Прототип Дориани»): удар 1000 молнией при 75% — 1000, при
@@ -407,6 +444,83 @@ class BlowTest(PoolCase):
         axe = self.pair(('Одноручные топоры', 'Проба', ru['bases']['Fury Cleaver']), line, rarity='Редкий')
         self.assertEqual(axe[1], 'One Hand Axe')
         self.assertEqual(self.hit(self.target(self.hero(), axe), cold=1000), 1100)
+
+    def test_armour_and_evasion_against_chaos(self):
+        """«Сумрачная пагуба»: «+40% брони также применяется к получаемому урону хаосом» и «44% уклонения также дарует уменьшение
+        получаемого урона хаосом». Броня 1000 и уклонение 5000 гасят хаос, как 400 + 2200 брони — физический урон: удар 500 —
+        500 × (1 − 2600 / (2600 + 5000)) = 329, с 50% сопротивления — вдвое меньше. Физический удар и урон во времени — прежние."""
+        boots = self.pair(BLIGHT, '+40% брони также применяется к получаемому урону хаосом',
+                          '44(40-50)% уклонения также дарует уменьшение получаемого урона хаосом')
+        plain, shod = (self.target(self.hero(), *x, armour=1000, evasion=5000) for x in ((), (boots,)))
+        self.assertEqual([self.hit(t, chaos=500) for t in (plain, shod)], [500, 329])
+        self.assertEqual(self.hit(self.target(self.hero(), boots, armour=1000, evasion=5000, res_chaos=50), chaos=500), 164)
+        self.assertEqual([(self.hit(t, physical=500), self.hit(t, 'dot', chaos=500)) for t in (plain, shod)], [(417, 500)] * 2)
+        # числа героя, от которых удар теперь зависит, память прогноза не путает
+        more = self.target(self.hero(), boots, armour=1000, evasion=9000)
+        self.assertNotEqual(bossdanger.hero_key(shod), bossdanger.hero_key(more))
+        self.assertLess(self.hit(more, chaos=500), 329)
+
+    def test_what_works_as_armour(self):
+        """«Physical Damage Reduction from Armour is based on your combined Armour and Evasion Rating» узла: уклонение 3000 при броне 1000 —
+        как броня 4000: удар 1000 слабее на 29%. «60% of Evasion Rating also grants Elemental Damage reduction»: из 5000 — 3000
+        против стихий, 1000 огнём — 769. Щит «добавляется к броне» своей долей. «10% дополнительного уменьшения» —
+        сверх брони, а вместе с ней — не больше её предела."""
+        monk = 'evasion_rating_also_reduces_physical_damage'
+        self.assertEqual([self.hit(self.target(self.hero(*n), armour=1000, evasion=3000), physical=1000) for n in ((), (monk,))], [909, 714])
+        finder = self.target(self.hero('elemental_damage_reduction_%_from_evasion_rating'), evasion=5000)
+        self.assertEqual([self.hit(finder, **{t: 1000}) for t in ('fire', 'cold', 'lightning', 'chaos', 'physical')], [769] * 3 + [1000] * 2)
+        robe = self.pair(ROBE, '30% от вашего текущего энергетического щита добавляется к вашей броне для определения вашего уменьшения получаемого '
+                         'физического урона от брони', '10% дополнительного уменьшения получаемого физического урона', rarity='Редкий')
+        self.assertEqual(self.hit(self.target(self.hero(), robe, es=10000, armour=1000), physical=1000), 614)
+        belt = self.pair(GIRDLE, 'Максимальное уменьшение получаемого физического урона - 50%')
+        self.assertEqual(self.hit(self.target(self.hero(), robe, belt, armour=11000), physical=1000), 500)
+
+    def test_every_soak_says_its_line(self):
+        """Каждая запись «стат гасит урон, как броня» и «отклонение от стата» говорит то же, что строка игры: какая доля чего, против
+        какого урона и с доспехом ли. У свойства без своей фразы — строка узла."""
+        damage = {'elemental': ['fire', 'cold', 'lightning'], **{t: [t] for t in ('fire', 'cold', 'lightning', 'chaos')}}
+        stat = {'armour': 'armour', 'evasion rating': 'evasion', 'current energy shield': 'es', 'maximum runic ward': 'ward'}
+        forms = [(re.compile(r'^(Body Armour grants )?\+?([\d#]+)% of (Armour|Evasion Rating) also (?:applies to|grants) (\w+) Damage'),
+                  lambda m: ('soak', stat[m[3].lower()], damage[m[4].lower()], m[2] if m[2] == '100' else None, bool(m[1]))),
+                 (re.compile(r'^Physical Damage Reduction from Armour is based on your combined Armour and (Evasion Rating)'),
+                  lambda m: ('soak', stat[m[1].lower()], ['physical'], '100', False)),
+                 (re.compile(r'^#% of your (current Energy Shield) is added to your Armour for\s+determining your Physical Damage Reduction'),
+                  lambda m: ('soak', stat[m[1].lower()], ['physical'], None, False)),
+                 (re.compile(r'^Gain Deflection Rating equal to #% of (Armour|Evasion Rating)'), lambda m: ('deflect', stat[m[1].lower()], None, None, False)),
+                 (re.compile(r'^# to Deflection Rating per 10 (maximum Runic Ward)'), lambda m: ('deflect', stat[m[1].lower()], None, None, False))]
+        texts, seen = self.cat['lang']['en']['stats'], 0
+        for gid, r in self.cat['stats']['taken'].items():
+            if r['as'] in ('soak', 'deflect'):
+                with self.subTest(gid=gid):
+                    said = [texts[gid][0]] if gid in texts else self.lines[self.node(gid)]
+                    got = [make(m) for form, make in forms for m in map(form.match, said) if m]
+                    self.assertEqual(got, [(r['as'], r['of'], r.get('to'), str(r['value']) if 'value' in r else None, r.get('on') == ['Body Armour'])])
+                    seen += 1
+        self.assertGreaterEqual(seen, 15)
+
+    def test_which_roll_the_monster_takes(self):
+        """«Физический урон наносящих по вам удары врагов неудачлив» — строка без числа: та же, что «удачлив», но с другим знаком. Шансы
+        узлов — своим числом; «Maximum Chance to Evade is 50%» — предел, из двух — меньший."""
+        line = 'Физический урон наносящих по вам удары врагов %s'
+        got = [heromodel.traits(self.cat, self.hero(), [self.pair(VESSEL, line % w)]).get('rolls') for w in ('неудачлив', 'удачлив')]
+        self.assertEqual(got, [(('physical', 100),), (('physical', -100),)])
+        few = heromodel.traits(self.cat, self.hero('enemy_extra_damage_rolls_chance_%'), [self.pair(VESSEL, line % 'неудачлив')])['rolls']
+        self.assertEqual(dict(few), {'physical': 120, 'fire': 20, 'cold': 20, 'lightning': 20, 'chaos': 20})
+        hero = self.hero('maximum_chance_to_evade_is_50%')
+        self.assertEqual(heromodel.traits(self.cat, hero)['evadeCap'], 50)
+        self.assertEqual(heromodel.traits(self.cat, hero, [self.pair(VESSEL, 'Невозможно уклониться от вражеских атак')])['evadeCap'], 0)
+
+    def test_deflection_of_the_hero(self):
+        """Отклонение — черта героя: доли уклонения всех узлов и вещей складываются, а «+3% к предотвращаемому урону» — своё число."""
+        some = [n for n, rows in sorted(self.values.items()) if ['base_deflection_rating_%_of_evasion_rating', 8] in rows][:2]
+        vest = self.pair(ROBE, 'Дарует отклонение урона в размере 20% от уклонения', '10% уменьшение отклонения ударов', rarity='Редкий')
+        got = heromodel.traits(self.cat, self.hero('base_deflection_rating_%_of_armour', 'base_damage_%_deflected', *some), [vest])
+        self.assertEqual(got, {'deflect': (('armour', 20), ('evasion', 36)), 'deflectMore': 3, 'deflectInc': -10})
+
+    def test_a_hero_immune_to_chaos(self):
+        """«Maximum Life is 1. Immune to Chaos Damage»: здоровья нет, урона хаосом — тоже, от кого бы о нём ни узнали."""
+        ci = self.target(self.hero('keystone_chaos_inoculation'), es=3000)
+        self.assertEqual((ci['life'], ci['pool'], ci['ci'], self.hit(ci, chaos=500, fire=100)), (1, 3001, True, 100))
 
     def test_a_hero_without_such_lines_is_counted_as_before(self):
         """Ни узла, ни строки — черт нет, и удар считается прежним путём."""
@@ -1059,7 +1173,7 @@ class RadiusTest(PoolCase):
         также дают 3% повышение силы» с двумя взятыми значимыми узлами. Строка сама по себе не даёт ничего: пока самоцвет не
         в гнезде или узлов вокруг не взято, силы 665."""
         item = self.jewel(('radius_notable:strength_+%', 3), base='Утерянный рубин')
-        near = self.ring(self.SOCKET, 0, 1000, 'notable')
+        near = self.ring(self.SOCKET, 0, SMALL, 'notable')
         self.assertEqual(len(near), 2)
         got = []
         for x in (item, self.seat(item), self.seat(item, *near)):
@@ -1072,18 +1186,18 @@ class RadiusTest(PoolCase):
         строки о малых не получают."""
         socket = 'jewel_slot2008'
         item = self.jewel(('radius_small:maximum_energy_shield_+%', 3))
-        small, notable = (self.ring(socket, 0, 1000, k) for k in ('small', 'notable'))
+        small, notable = (self.ring(socket, 0, SMALL, k) for k in ('small', 'notable'))
         hero = heromodel.context(self.cat, {'n': [['maximum_energy_shield_+%', 541]]}, ['n'], given={'es': 1608})
         es = lambda *nodes: self.total(hero, 'es', (itemstats.passport(self.cat, self.seat(item, *nodes, socket=socket)), 'Jewel'))      # noqa: E731
         self.assertEqual((es(), es(*small[:7]), es(*small[:7], *notable[:3])), (10307, 10645, 10645))
 
     def test_the_radius_of_the_size_on_the_jewel(self):
-        """Без слова размера самоцвет достаёт на 1000 единиц дерева, средний — на 1150, большой — на 1300, очень большой — на 1600
-        (аффиксы 1.0: +150, +300, +300 и ремесленные +300)."""
+        """Без слова размера самоцвет достаёт на 840 единиц дерева, средний — на 966, большой — на 1092: числа свойств игры 1.0
+        (1000, +150 и +300) × 0,84 — константа игры PassiveTreeJewelDistanceMultiplier, так же считает Path of Building."""
         self.assertEqual([jewelradius.reach(self.cat, self.jewel(('radius_small:cold_damage_+%', 2), radius=w))
-                          for w in (None, 'Маленький', 'Средний', 'Большой')], [1000, 1000, 1150, 1300])
+                          for w in (None, 'Маленький', 'Средний', 'Большой')], [SMALL, SMALL, MEDIUM, LARGE])
         socket = 'jewel_slot2008'
-        near, far = self.ring(socket, 0, 1000, 'small'), self.ring(socket, 1000, 1150, 'small')
+        near, far = self.ring(socket, 0, SMALL, 'small'), self.ring(socket, SMALL, MEDIUM, 'small')
         self.assertTrue(near and far)
         cold = lambda w: heroinput.item_stats(self.cat, self.seat(self.jewel(('radius_small:cold_damage_+%', 2), radius=w), near[0], far[0],      # noqa: E731
                                                                   socket=socket))[0]
@@ -1093,7 +1207,7 @@ class RadiusTest(PoolCase):
         """«Значимые пассивные умения в радиусе также дают 6% увеличение бонусов, полученных от надетого колчана»: два узла — 12%,
         здоровье колчана 67 — 75 (75,04). И скорость его атак в счёте урона: 10 — 11."""
         item = self.jewel(('radius_notable:quiver_mod_effect_+%', 6), base='Утерянный изумруд')
-        seat = self.seat(item, *self.ring(self.SOCKET, 0, 1000, 'notable'))
+        seat = self.seat(item, *self.ring(self.SOCKET, 0, SMALL, 'notable'))
         quiver = self.item(NECK, '+67(60-90) к максимуму здоровья', '10(8-12)% повышение скорости атаки')
         pairs = [(itemstats.passport(self.cat, x), x['cls_id']) for x in (quiver, seat)]
         self.assertEqual([self.total(self.hero(), 'life', *p) for p in (pairs[:1], pairs)], [67, 75])
@@ -1105,7 +1219,7 @@ class RadiusTest(PoolCase):
         maximum Energy Shield» даёт 11 (11,25), «+8 к силе» — 6; у значимого узла число прежнее."""
         socket = 'jewel_slot2008'
         item = self.jewel(('local_jewel_small_passive_in_radius_effect_+%', -25), radius='Большой')
-        small, notable = (self.ring(socket, 0, 1300, k)[0] for k in ('small', 'notable'))
+        small, notable = (self.ring(socket, 0, LARGE, k)[0] for k in ('small', 'notable'))
         effects = jewelradius.node_effects(self.cat, [(item, jewelradius.around(self.tree, [socket, small, notable]).get(socket))])
         self.assertEqual(effects, {small: -25})
         values = heromodel.hero_values(self.cat, {small: [['maximum_energy_shield_+%', 15]], notable: [['maximum_energy_shield_+%', 20]]},
@@ -1134,7 +1248,7 @@ class RadiusTest(PoolCase):
         tragedy = timeless.jewel('Amanamu', seed='25039')
         hero = heromodel.context(self.cat, {'n': [['maximum_energy_shield_+%', 541]]}, ['n'], given={'es': 1608})
         for socket in apart:
-            near = self.ring(socket, 0, 1000, 'small')
+            near = self.ring(socket, 0, SMALL, 'small')
             self.assertTrue(near)
             self.assertEqual(jewelradius.around(self.tree, [socket] + near), {socket: []})
             seat = self.seat(item, *near, socket=socket)
@@ -1145,7 +1259,7 @@ class RadiusTest(PoolCase):
     def test_an_ordinary_jewel_is_the_same_item(self):
         """У обычного самоцвета радиуса нет: он идёт в счёт самим собой, и память забега не меняется."""
         plain = self.jewel(('maximum_energy_shield_+%', 15), base='Сапфир')
-        self.assertIs(self.seat(plain, *self.ring(self.SOCKET, 0, 1000, 'notable')), plain)
+        self.assertIs(self.seat(plain, *self.ring(self.SOCKET, 0, SMALL, 'notable')), plain)
         lost = self.jewel(('radius_notable:strength_+%', 3), base='Утерянный рубин')
         self.assertIsNot(self.seat(lost), lost)
         self.assertNotIn('around', lost)
@@ -1165,7 +1279,7 @@ class ConquestTest(PoolCase):
                                                                         mods=[UNI + line], ilvl=79, extra=[['Радиус: Очень большой']])))
         return {'cls_id': 'Jewel', 'lang': lang, 'mods': [{'kind': 'unique', 'shapes': [line.replace(seed, '#')], 'values': [[float(seed)]]}]}
 
-    def near_node(self, gid, r0=0, r1=1500):
+    def near_node(self, gid, r0=0, r1=HUGE):
         at = self.tree['at']
         return [n for n, rows in sorted(self.values.items()) if n in at and any(g == gid for g, _v in rows)
                 and r0 <= math.dist(at[self.SOCKET], at[n]) <= r1]
@@ -1175,18 +1289,18 @@ class ConquestTest(PoolCase):
 
     def test_the_keystone_of_a_hero_of_the_ladder(self):
         """Герой сайта лестницы 1.0: «Convert 100% of maximum Energy Shield to maximum Mana» взят в радиусе самоцвета рода Вораны — у
-        героя вместо него «Black Scythe Training». Значимые узлы заменены, малые — прежние; за радиусом 1500 всё прежнее."""
+        героя вместо него «Black Scythe Training». Значимые узлы заменены, малые — прежние; за радиусом 1260 всё прежнее."""
         got = self.gone(self.jewel('Vorana'))
         battery, = self.near_node('keystone_eldritch_battery')
         self.assertEqual(got[battery], [['keystone_alternate_strength_bonus', 1]])
         at = self.tree['at']
         far = {n: math.dist(at[self.SOCKET], at[n]) for n in self.kinds if n in at}
         for kind, inside in (('small', False), ('attribute', False), ('notable', True)):
-            mine = [n for n in far if self.kinds[n] == kind and far[n] <= 1500]
+            mine = [n for n in far if self.kinds[n] == kind and far[n] <= HUGE]
             self.assertTrue(mine)
             self.assertEqual({n in got for n in mine}, {inside}, kind)
             self.assertEqual({tuple(got.get(n, ())) for n in mine}, {()}, kind)
-        self.assertLessEqual(max(far[n] for n in got), 1500)
+        self.assertLessEqual(max(far[n] for n in got), HUGE)
 
     def test_the_abyss_replaces_small_nodes_too(self):
         """«Passives in radius are Conquered by the Abyssals»: заменены и малые узлы. Что даёт ключевой узел завоевателя, таблицы игры не
@@ -1275,11 +1389,57 @@ class AppTest(AppCase):
         self.assertEqual(now['pool'], now['life'] + now['es'])
 
     def test_a_line_about_the_hit_without_a_fight(self):
-        """Вне шага карт окно боссов не считает: строка об ударе по герою — «не в счёт»."""
+        """Вне шага карт боссов окно не считает, а живучесть строку об ударе по герою — да: она внутри «Живучести героя», «не в счёт» её не
+        зовут."""
         line = '10% увеличение получаемого урона'
         self.assertTrue(self.app.take_copy(item_text('Пояса', 'Волшебный', 'Разгрузочный ремень', None, mods=[PREFIX + line], ilvl=72), ts=300.0))
         row = self.app.view()['copy']['rows'][0]
-        self.assertEqual((row.get('bz'), [str(o['text']) for o in row['answer']['offs']]), (None, ['не в счёт: ' + line]))
+        self.assertEqual((row.get('bz'), row['answer']['offs']), (None, []))
+        self.assertEqual([(ln['id'], ln['delta']) for ln in row['st']['lines']], [(herostats.SURVIVAL, -1)])
+
+    def under(self, *texts, slot='ring'):
+        """Что окно говорит о предметах texts в слоте slot: [(«Выживаемость героя» с предметом — None, когда строки о ней нет, — статы «не в
+        счёт»)]."""
+        out = []
+        for text in texts:
+            self.at = getattr(self, 'at', 300.0) + 1
+            self.assertTrue(self.app.take_copy(text, ts=self.at))
+            row = next(r for r in self.app.view()['copy']['rows'] if r['slot'] == slot)
+            out.append((next((ln['new'] for ln in row['st']['lines'] if ln['id'] == herostats.SURVIVAL), None), [o.get('id') for o in row['answer']['offs']]))
+        return out
+
+    def test_a_small_defence_inside_the_survivability(self):
+        """Уклонение, которого список кольца не называет, мелкой прибавкой: своей строки у него нет, а в «Выживаемости героя» оно есть — с
+        ним она больше, и «не в счёт» его не зовут. Нет строки и о ней (одно оно её почти не меняет) — так же: слово окна даёт итог героя,
+        а он считает и мелочь."""
+        resist, small = '+12% к сопротивлению всем стихиям', '+40 к уклонению'
+        self.wear(self.ring())
+        both, alone, none = self.under(self.ring(resist, small), self.ring(resist), self.ring(small))
+        self.assertGreater(both[0], alone[0])
+        self.assertEqual((none[0], [both[1], alone[1], none[1]]), (None, [[], [], []]))
+
+    def test_what_the_shield_is_made_of(self):
+        """Сила кольца — здоровье: она внутри «Выживаемости героя», и «не в счёт» её не зовут, даже если надетое кольцо даёт столько же
+        здоровья само. Интеллект — мана, а со строкой «Дарует 5% от максимума маны в виде … энергетического щита» — ещё и щит, хоть и через
+        третий стат. С «Иммунитетом к хаосу» здоровья 1, сколько бы силы ни было: тогда «не в счёт» и она, как ловкость."""
+        resist, dex, strong, clever = '+12% к сопротивлению всем стихиям', '+9 к ловкости', '+40 к силе', '+90 к интеллекту'
+        gain = 'Дарует 5(4-6)% от максимума маны в виде дополнительного максимума энергетического щита'
+        offs = lambda *lines: sorted(self.under(self.ring(resist, *lines, dex))[0][1])        # noqa: E731
+        self.wear(self.ring())
+        self.assertEqual([offs(strong), offs(clever), offs(gain, clever)], [['dex'], ['dex', 'int'], ['dex']])
+        more, less = self.under(self.ring(resist, gain, clever, dex), self.ring(resist, gain, dex))
+        self.assertGreater(more[0], less[0])
+        self.wear(self.ring('+80 к максимуму здоровья'))
+        self.assertEqual(offs(strong), ['dex'])
+        self.wear(self.ring())
+        self.take('keystone_chaos_inoculation')
+        self.assertEqual(offs(strong), ['dex', 'str'])
+
+    def test_a_place_the_craft_does_not_hold(self):
+        """Оберега «Крафт» не держит и героя с ним не собирает: строки такого предмета бой не считает, а окно отвечает."""
+        row = {'key': 'charms/1', 'answer': {'offs': [{'kind': 'text', 'line': 'строка', 'text': 'не в счёт: строка'}]}}
+        self.app._in_fight(row, self.desk(), {'charms/1': {'lang': 'ru', 'mods': []}}, 'ru')
+        self.assertEqual(row['answer']['offs'][0]['text'], 'не в счёт: строка')
 
     def test_the_program_asks_what_the_skills_hold(self):
         """Долю здоровья, которую удерживают умения, программа считает по забегу и плану героя и отнимает от запаса: 40% — и в бою
@@ -1320,7 +1480,7 @@ class AppTest(AppCase):
         make = RadiusTest('test_an_ordinary_jewel_is_the_same_item')
         make.cat, make.tree, make.kinds = self.cat, self.tree, self.kinds
         socket, empty = 'jewel_slot2008', 'jewel_slot1981'
-        small = make.ring(socket, 0, 1000, 'small')
+        small = make.ring(socket, 0, SMALL, 'small')
         inc = lambda: heromodel.totals(self.cat, self.desk().hero, self.desk().pairs())['es']['inc']      # noqa: E731
         self.take(socket, empty, *small[:2])
         text = item_text('Самоцветы', 'Редкий', 'Проба', 'Утерянный сапфир', ilvl=80, mods=[
@@ -1390,13 +1550,15 @@ class AppTest(AppCase):
         self.assertEqual(got + one(), [True, False])
 
     def test_attributes_of_weaker_small_nodes(self):
-        """Шапка «Игры»: узел «+12 to Strength» в радиусе самоцвета «25% ослабление эффекта малых пассивных умений в радиусе» даёт 9."""
+        """Шапка «Игры»: узел «+12 to Strength» в 971 единице от гнезда — в большом радиусе (1092) самоцвета, чья та же строка ослабляет
+        эффект малых пассивных умений на 25%, — даёт 9."""
         socket = 'jewel_slot1990'
         strength = lambda v: next(a['value'] for a in v['heroAttrs']['attrs'] if a['id'] == 'str')      # noqa: E731
         was = strength(self.app.view())
         got = [strength(self.take(socket, 'strength101')) - was]
         line = self.cat['lang']['ru']['less']['local_jewel_small_passive_in_radius_effect_+%'][0].replace('#', '25')
-        self.assertTrue(self.app.take_copy(item_text('Самоцветы', 'Редкий', 'Проба', 'Утерянный рубин', ilvl=80, mods=[PREFIX + line]), ts=300.0))
+        self.assertTrue(self.app.take_copy(item_text('Самоцветы', 'Редкий', 'Проба', 'Утерянный рубин', ilvl=80, extra=[['Радиус: Большой']],
+                                                     mods=[PREFIX + 'Улучшает радиус до большого\n' + line]), ts=300.0))
         self.assertTrue(self.app.wear({'row': 'jewel:' + socket}))
         got.append(strength(self.app.view()) - was)
         self.assertEqual(got, [12, 9])
@@ -1410,7 +1572,7 @@ class AppTest(AppCase):
         battery, = make.near_node('keystone_eldritch_battery')
         at, socket = self.tree['at'], make.SOCKET
         notable, = [n for n, lines in self.lines.items() if self.kinds.get(n) == 'notable' and n in at
-                    and math.dist(at[socket], at[n]) <= 1500 and '+10 to Intelligence' in lines]
+                    and math.dist(at[socket], at[n]) <= HUGE and '+10 to Intelligence' in lines]
         smart = lambda v: next(a['value'] for a in v['heroAttrs']['attrs'] if a['id'] == 'int')      # noqa: E731
         self.wear(self.ring('+93 к силе', '+100 к максимуму энергетического щита'))
         pool = lambda: tuple(self.totals()[s] for s in ('life', 'es', 'mana'))      # noqa: E731
@@ -1446,7 +1608,7 @@ class AppTest(AppCase):
         make.cat, make.tree, make.kinds = self.cat, self.tree, self.kinds
         self.wear(self.ring('+93 к силе'))
         strength = lambda v: next(a['value'] for a in v['heroAttrs']['attrs'] if a['id'] == 'str')      # noqa: E731
-        was = strength(self.take(socket, *make.ring(socket, 0, 1000, 'notable')))
+        was = strength(self.take(socket, *make.ring(socket, 0, SMALL, 'notable')))
         self.assertTrue(self.app.take_copy(item_text('Самоцветы', 'Уникальный', 'Противление тьме', 'Утерянный алмаз', ilvl=82, mods=[
             UNI + 'Значимые пассивные умения в радиусе также дают: 3% повышение силы']), ts=300.0))
         self.assertTrue(self.app.wear({'row': 'jewel:' + socket}))
@@ -1502,9 +1664,30 @@ class QuickTotalsTest(AppCase):
         self.assertEqual(shield, sorted(set(shield)))
         self.same_as_the_whole_count(rest, *lines)
 
+    def test_strength_and_what_it_gives(self):
+        """Меняют последний предмет: пустой, «+43 к силе», «10% повышение силы», «+20 к интеллекту», «+80 к максимуму здоровья»; на
+        кольце +93 силы, взят узел «+1 to Maximum Energy Shield per 8 Maximum Life». Сила — это здоровье, а из него и энергощит."""
+        self.take('ascendancy_beidats_hand_energy_shield_+_per_X_maximum_life')
+        self.wear(self.ring('+93 к силе'))
+        lines = (), ('+43 к силе',), ('10% повышение силы',), ('+20 к интеллекту',), ('+80 к максимуму здоровья',)
+        rest = self.desk().pairs()
+        full = [{sid: t['total'] for sid, t in self.totals_with(rest, *x).items()} for x in lines]
+        self.assertEqual([[t[s] - full[0][s] for s in ('str', 'int', 'life', 'mana', 'es')] for t in full],
+                         [[0, 0, 0, 0, 0], [43, 0, 86, 0, 11], [10, 0, 20, 0, 3], [0, 20, 0, 40, 0], [0, 0, 80, 0, 10]])
+        self.same_as_the_whole_count(rest, *lines)
+
+    def test_the_attributes_are_those_of_the_check(self):
+        """Надеты «+93 к силе» и «10% повышение силы»: атрибуты, что модель сложила с надетым, — те же, что посчитал wearcheck."""
+        self.wear(self.ring('+93 к силе'))
+        self.wear(item_text('Шлемы', 'Редкий', 'Проба', RAIN[2], mods=[PREFIX + '10% повышение силы'], ilvl=72), 'helmet')
+        d = self.desk()
+        self.assertEqual(d.hero['attrs'], {'str': 110, 'dex': 7, 'int': 15})
+        self.assertEqual(heromodel.attrs_of(self.cat, d.hero, hands.handed(self.cat, d.pairs(), d.hero)), d.hero['attrs'])
+
     def totals_with(self, rest, *lines):
         """Итоги героя полным счётом: надето rest и шлем со строками lines."""
-        return heromodel.totals(self.cat, self.desk().hero, rest + [self.pair(RAIN, *lines)], detail=False)
+        d = self.desk()
+        return heromodel.totals(d.cat, d.hero, rest + [self.pair(RAIN, *lines)], detail=False)
 
     def same_as_the_whole_count(self, rest, *lines):
         """Последний предмет меняют с одного на другой (lines — строки каждого): итог — тот же, что у полного счёта."""
@@ -1525,7 +1708,7 @@ class JewelAnswerTest(AppCase):
         super().setUp()
         make = RadiusTest('test_an_ordinary_jewel_is_the_same_item')
         make.cat, make.tree, make.kinds = self.cat, self.tree, self.kinds
-        self.small = make.ring(self.SOCKET, 0, 1000, 'small')[:3]
+        self.small = make.ring(self.SOCKET, 0, SMALL, 'small')[:3]
 
     def copy(self, pct, key='radius_small:maximum_energy_shield_+%'):
         """Скопировать самоцвет со строкой key: «Малые пассивные умения в радиусе также дают: pct% увеличение максимума энергетического
@@ -1534,19 +1717,28 @@ class JewelAnswerTest(AppCase):
         line = self.cat['lang']['ru']['stats'][key][0].replace('#', '%d' % pct)
         self.assertTrue(self.app.take_copy(item_text('Самоцветы', 'Редкий', 'Проба %d' % pct, 'Утерянный сапфир', ilvl=80, mods=[PREFIX + line]),
                                            ts=self.at))
-        return {r['jewel']['node']: r for r in self.app.view()['copy']['rows']}
+        return self.rows()
+
+    def rows(self):
+        """Строки окна по гнёздам. Крафт — а у утерянного самоцвета он тоже есть — окно досчитывает следующим состоянием."""
+        for _again in range(5):
+            rows = {r['jewel']['node']: r for r in self.app.view()['copy']['rows']}
+            if all(r['answer'] is not None for r in rows.values()):
+                break
+        return rows
 
     def test_each_socket_has_its_own_answer(self):
-        """Три узла вокруг первого гнезда и ни одного вокруг второго: в первом самоцвет хорош, во втором в нём «нет ничего из списка», а
-        строка его «не в счёт»."""
+        """Три малых узла вокруг первого гнезда и ни одного вокруг второго: в первом самоцвет хорош, а крафт добавить ничего не может —
+        значимых узлов рядом нет; во втором в нём «нет ничего из списка», а строка его «не в счёт»."""
         self.take(self.SOCKET, self.EMPTY, *self.small)
         rows = self.copy(20)
         good, bad = rows[self.SOCKET], rows[self.EMPTY]
         self.assertEqual([(r['verdict'], len(r['answer']['offs'])) for r in (good, bad)], [('better', 0), ('same', 1)])
-        self.assertEqual((good['craftLine'], str(bad['craftLine']['why'])), (None, 'в нём нет ничего из списка самоцветов'))
+        self.assertEqual([(r['craftLine']['kind'], str(r['craftLine']['why'])) for r in (good, bad)],
+                         [('done', 'на префиксах и суффиксах для героя ничего нет'), ('no', 'в нём нет ничего из списка самоцветов')])
 
     def test_a_weaker_jewel(self):
-        """Вставлен самоцвет «20%…», скопирован такой же «10%…»: «не лучше вставленного» — и в окне, и на «Верстаке», а не «в нём нет ничего
+        """Вставлен самоцвет «20%…», скопирован такой же «10%…»: «хуже на 3%» — и в окне, и на «Верстаке», а не «в нём нет ничего
         из списка». Урон героя тоже знает вставленный: три узла по 20%."""
         self.take(self.SOCKET, *self.small)
         self.copy(20)
@@ -1554,11 +1746,11 @@ class JewelAnswerTest(AppCase):
         self.app.view()
         self.assertEqual(self.app._dmg[1]['hin']['mods']['maximum_energy_shield_+%'], 60)
         row = self.copy(10)[self.SOCKET]
-        self.assertEqual((row['verdict'], row['answer']['kind'], str(row['answer']['why'])), ('worse', 'sell', 'не лучше вставленного'))
+        self.assertEqual((row['verdict'], row['answer']['kind'], str(row['answer']['why'])), ('worse', 'sell', 'хуже на 3%'))
         with self.app.cond:
             self.app.desk = self.app.copied
             table = self.app.craft_view('ru')['table']
-        self.assertEqual((table['name'], str(table['answer']['why'])), ('Проба 10', 'не лучше вставленного'))
+        self.assertEqual((table['name'], str(table['answer']['why'])), ('Проба 10', 'хуже на 3%'))
 
 
     def insert(self, socket, pct):
@@ -1568,14 +1760,14 @@ class JewelAnswerTest(AppCase):
 
     def test_the_reason_looks_at_every_socket(self):
         """В первом гнезде (три узла вокруг) — «20%…», во втором (ни одного) — «3%…», копия — «10%…»: в первом хуже, во втором так же
-        пусто — «не лучше ни одного из вставленных». Первый стал «4%…» — там копия лучше, и о втором гнезде, которое выбрал игрок,
-        сказано «не лучше вставленного»; на «Верстаке» — те же слова."""
+        пусто. Первый стал «4%…», копия — «40%…»: там она лучше. Окно говорит о гнезде, которое выбрал игрок, — «почти так же»;
+        на «Верстаке» — те же слова."""
         self.take(self.SOCKET, self.EMPTY, *self.small)
         self.insert(self.SOCKET, 20)
         self.insert(self.EMPTY, 3)
         said = []
-        for _ in range(2):
-            rows = self.copy(10)
+        for pct in (10, 40):
+            rows = self.copy(pct)
             self.assertTrue(self.app.wear({'choose': 'jewel:' + self.EMPTY}))
             v = self.app.view()
             row = next(r for r in v['copy']['rows'] if r['jewel']['node'] == self.EMPTY)
@@ -1584,7 +1776,30 @@ class JewelAnswerTest(AppCase):
                 table = self.app.craft_view('ru')['table']
             said.append((rows[self.SOCKET]['verdict'], *(str(x) for x in (row['answer']['why'], row['craftLine']['why'], table['answer']['why']))))
             self.insert(self.SOCKET, 4)
-        self.assertEqual(said, [('worse',) + ('не лучше ни одного из вставленных',) * 3, ('better',) + ('не лучше вставленного',) * 3])
+        same = 'почти так же'
+        self.assertEqual(said, [('worse',) + (same,) * 3, ('better',) + (same,) * 3])
+
+    def test_the_best_empty_socket(self):
+        """Оба гнезда пусты, узлы — только вокруг взятого вторым: самоцвет зовут туда. Обычному самоцвету гнёзда равны — в первое."""
+        self.take(self.EMPTY, self.SOCKET, *self.small)
+        self.copy(20)
+        cp = self.app.view()['copy']
+        self.assertEqual((cp['pick'], cp['answer']['kind'], str(cp['answer']['why'])), ('jewel:' + self.SOCKET, 'insert', 'в пустое гнездо 2'))
+        line = self.cat['lang']['ru']['stats']['maximum_energy_shield_+%'][0].replace('#', '20')
+        self.assertTrue(self.app.take_copy(item_text('Самоцветы', 'Редкий', 'Проба', 'Сапфир', ilvl=80, mods=[PREFIX + line]), ts=self.at + 50))
+        self.rows()
+        cp = self.app.view()['copy']
+        self.assertEqual((cp['pick'], str(cp['answer']['why'])), ('jewel:' + self.EMPTY, 'в пустое гнездо 1'))
+
+    def test_the_count_of_the_path_belongs_to_the_jewel_in_its_socket(self):
+        """Крафт спрашивает счёт пути о самоцвете в гнезде — с узлами вокруг: окно ждёт ответа именно о нём, а не о таком же вне гнезда."""
+        self.take(self.SOCKET, *self.small)
+        self.copy(20)
+        item, key = self.app.copied, 'jewels/' + self.SOCKET
+        live = self.app.seated(key, item)
+        self.assertNotEqual(craftdesk.craftcore.sig(live), craftdesk.craftcore.sig(item))
+        desk = mock.Mock(path_due={('jewels', key, craftdesk.craftcore.sig(live)): 'в гнезде', ('jewels', key, craftdesk.craftcore.sig(item)): 'вне гнезда'})
+        self.assertEqual(self.app._path_due_of(desk, item), ['в гнезде'])
 
     def test_a_unique_jewel_and_the_sinister_socket(self):
         """Уникальный самоцвет: «Зловещего гнезда» среди его мест нет, а жёлтый встаёт в оба. Взяты одни «зловещие» — «ПОЗЖЕ» и причина
@@ -1612,7 +1827,7 @@ class JewelAnswerTest(AppCase):
         в пустом гнезде с двумя значимыми узлами самоцвет лучше пустого места, в гнезде без них — нет."""
         make = RadiusTest('test_an_ordinary_jewel_is_the_same_item')
         make.cat, make.tree, make.kinds = self.cat, self.tree, self.kinds
-        self.take(self.SOCKET, self.EMPTY, *make.ring(self.EMPTY, 0, 1000, 'notable'))
+        self.take(self.SOCKET, self.EMPTY, *make.ring(self.EMPTY, 0, SMALL, 'notable'))
         rows = self.copy(10, 'radius_notable:energy_shield_from_focus_+%')
         self.assertEqual([rows[s]['verdict'] for s in (self.EMPTY, self.SOCKET)], ['better', 'same'])
 
@@ -1639,7 +1854,7 @@ class MapsTest(AppCase):
         """Пояс «10% увеличение получаемого урона»: числа героя те же, а «убьют с одного удара» больше боссов — и сейчас, и после шага
         крафта у предмета, который стоит оставить (слово крафта — заглушка: предмет после шага тот же)."""
         self.wear(item_text('Пояса', 'Обычный', 'Разгрузочный ремень', None, ilvl=72))
-        word = lambda _d, _slot, _key, item, h=None: {      # noqa: E731
+        word = lambda _d, _slot, _key, item, h=None, **_kw: {      # noqa: E731
             'kind': 'keep', 'why': 'проба', 'by': None, 'part': None, 'p': None,
             'got': {'keep': True, 'weak': None, 'room': None, 'after': item, 'steps': []}}
         with mock.patch.object(craftdesk.Desk, 'hold_word', word), \
@@ -1656,25 +1871,28 @@ class MapsTest(AppCase):
         return [(o['kind'], str(o['text'])) for o in row['answer']['offs']]
 
     def test_a_line_the_fight_counts(self):
-        """Строка об ударе по герою, которую бой с этим предметом считает, — словами игры, без «не в счёт»: какие считает, говорит
-        раздел taken таблицы статов — каждая его строка, что есть у русского клиента (строка из двух частей — в одну, как у «не
-        в счёт»). «Уменьшение получаемого урона» и шанс отравить бой не считает — «не в счёт»; строка надетого, что уйдёт, —
-        «уйдёт», как и была."""
+        """Строку об ударе по герою не зовут «не в счёт»: какие считаются, говорит раздел taken таблицы статов — каждая его строка, что
+        есть у русского клиента. Она внутри «Живучести героя», а о критическом ударе и об уроне во времени (toughness.ASIDE) —
+        словами игры: их считает бой с этим предметом (строка из двух частей — в одну, как у «не в счёт»). «Уменьшение получаемого
+        урона» и шанс отравить не считает никто — «не в счёт»; строка надетого, что уйдёт, — тоже внутри живучести."""
         self.wear(item_text('Пояса', 'Обычный', 'Разгрузочный ремень', None, ilvl=72))
         ru, taken = self.cat['lang']['ru']['stats'], self.cat['stats']['taken']
         lines = {gid: ru[gid][0].replace('#', '10') for gid in taken if gid in ru}
         self.assertGreater(len(lines), 15)
-        self.assertEqual({gid: self.told(ln) for gid, ln in lines.items()}, {gid: [('text', ' '.join(ln.split()))] for gid, ln in lines.items()})
+        aside = {gid for gid in lines if taken[gid]['as'] in toughness.ASIDE}
+        self.assertEqual(aside, {'keystone_pain_attunement', 'unique_body_armour_black_doubt_drain_%_mana_to_recover_life_until_full_and_dot_bypasses_es'})
+        self.assertEqual({gid: self.told(ln) for gid, ln in lines.items()},
+                         {gid: [('text', ' '.join(ln.split()))] if gid in aside else [] for gid, ln in lines.items()})
         less, poison = '10% уменьшение получаемого урона', '10% шанс отравить при нанесении удара'
-        self.assertEqual(self.told(less, self.MORE, poison),
-                         [('text', 'не в счёт: ' + less), ('text', self.MORE), ('text', 'не в счёт: ' + poison)])
-        self.assertEqual(self.told(self.MORE, lang='en'), [('text', '10% increased Damage taken')])
+        self.assertEqual(self.told(less, self.MORE, poison), [('text', 'не в счёт: ' + less), ('text', 'не в счёт: ' + poison)])
+        crit = 'keystone_pain_attunement'
+        self.assertEqual(self.told(lines[crit], lang='en'), [('text', ' '.join(self.cat['lang']['en']['stats'][crit][0].split()))])
         self.wear(item_text('Пояса', 'Волшебный', 'Разгрузочный ремень', None, mods=[PREFIX + self.MORE], ilvl=72))
-        self.assertEqual(self.told(poison), [('text', 'не в счёт: ' + poison), ('gone', 'уйдёт: ' + self.MORE)])
+        self.assertEqual(self.told(poison), [('text', 'не в счёт: ' + poison)])
 
     def test_a_line_that_is_not_the_heros(self):
-        """Бонусы амулета у «Талисмана некроманта» идут приспешникам: строка об ударе по герою на найденном амулете — «не в счёт», а
-        до узла её считает бой."""
+        """Бонусы амулета у «Талисмана некроманта» идут приспешникам: строка об ударе по герою на найденном амулете — «не в счёт»,
+        до узла она внутри «Живучести героя»."""
         amulet = lambda rarity, *lines: item_text('Амулеты', rarity, 'Амулет с солнечным камнем', None, mods=lines, ilvl=72)      # noqa: E731
         self.wear(amulet('Обычный'))
         got = []
@@ -1683,7 +1901,7 @@ class MapsTest(AppCase):
                 self.take(node)
             self.assertTrue(self.app.take_copy(amulet('Волшебный', PREFIX + self.MORE), ts=ts))
             got.append([str(o['text']) for o in self.app.view()['copy']['rows'][0]['answer']['offs'] if o['line'] == self.MORE])
-        self.assertEqual(got, [[self.MORE], ['не в счёт: ' + self.MORE]])
+        self.assertEqual(got, [[], ['не в счёт: ' + self.MORE]])
 
     def test_damage_of_the_next_nodes(self):
         """Два малых узла «Minions deal 10% increased Damage» впереди по плану: взят первый — 10%, через два уровня — 20%; с «50% increased effect
@@ -1717,11 +1935,11 @@ class WindowTest(AppCase):
     stages = [dict(tc.STAGES[0], stats=['life', 'es', 'armour', 'evasion', 'mana'])]
 
     def told(self, text):
-        """{стат: на сколько больше станет у героя} — строки окна о пустом месте кольца."""
+        """{стат: на сколько больше станет у героя} — строки окна о пустом месте кольца; у «Живучести героя» числа нет, только процент."""
         self.at = getattr(self, 'at', 300.0) + 1
         self.assertTrue(self.app.take_copy(text, ts=self.at))
         row = next(r for r in self.app.view()['copy']['rows'] if r['slot'] == 'ring')
-        return {ln['id']: ln['heroNew'] - ln['hero'] for ln in row['st']['lines']}
+        return {ln['id']: ln['heroNew'] - ln['hero'] for ln in row['st']['lines'] if ln['id'] != herostats.SURVIVAL}
 
     def test_the_stat_the_hero_gets(self):
         """Кольцо «+100 к уклонению» с узлом «Converts all Evasion Rating to Armour» — 100 брони; «+80 к максимуму здоровья» с «+1 to Maximum
@@ -1749,10 +1967,10 @@ class WindowTest(AppCase):
         plain = offs()
         self.assertNotIn('evasion', [x[0] for x in plain])
         self.told(self.ring('+100 к уклонению', self.cat['lang']['ru']['stats']['keystone_iron_reflexes'][0]))
-        self.assertNotIn('turned', row()['st'])
+        self.assertEqual(row()['st']['turned'], ({}, {'evasion': 'armour'}))
         self.take('keystone_iron_reflexes')
         self.assertEqual([x for x in offs() if x not in plain], [('evasion', 20, '%')])
-        self.assertEqual(row()['st']['turned'], {'evasion': 'armour'})
+        self.assertEqual(row()['st']['turned'], ({'evasion': 'armour'},) * 2)
 
 
 class WearTest(AppCase):
@@ -1769,9 +1987,9 @@ class WearTest(AppCase):
         row = next(r for r in self.app.view()['copy']['rows'] if r['slot'] == slot)
         return row['wear']['state'], row['wear']['lines']
 
-    def helmet(self, *lines, need=0):
+    def helmet(self, *lines, need=''):
         return item_text('Шлемы', 'Редкий', 'Проба', RAIN[2], mods=[PREFIX + ln for ln in lines], ilvl=72,
-                         req='Требуется: Уровень 1' + (', %d Сила' % need if need else ''))
+                         req='Требуется: Уровень 1' + (', %s Сила' % need if need else ''))
 
     def test_the_percent_goes_with_the_helmet(self):
         """7 силы класса и +93 с кольца, шлем «10% повышение силы» — 110, доспех требует 105. Шлем без этой строки — 100: доспех перестанет
@@ -1787,7 +2005,7 @@ class WearTest(AppCase):
     def test_a_helmet_that_helps_itself(self):
         """Герою не хватает 5 силы до 105, а у шлема свои 10% — 110: «хватит только с её собственным бонусом +10»."""
         self.wear(self.ring('+93 к силе'))
-        state, lines = self.told(self.helmet('10% повышение силы', need=105), 'helmet')
+        state, lines = self.told(self.helmet('10% повышение силы', need='105 (unmet)'), 'helmet')
         self.assertEqual((state, len(lines)), ('check', 1))
         self.assertIn('нужно 105 — хватит только с её собственным бонусом +10', lines[0])
 
@@ -1874,7 +2092,7 @@ class SwapTest(ti.HeroCase):
         self.wear(made(more), 'helmet')
         h = self.hero(ahead)[0]
         plain = invest.Totals({k: v for k, v in h.now.items() if k != 'traits'}, h.caps)
-        self.assertEqual([round(b / a, 6) for a, b in zip(h.danger(plain), h.danger0)], [1.1, 1.1])
+        self.assertEqual([round(b / a, 6) for a, b in zip(h.danger(plain), h.danger(h.now))], [1.1, 1.1])
         self.assertGreater(h.effect('helmet', key, found())['defence'], 1.05)
         full = bossdanger.hero_of(h.now, h.caps)
         full = dict(full, res=dict(full['cap']))

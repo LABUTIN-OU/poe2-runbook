@@ -35,7 +35,8 @@ PAGES = ('index.html', 'admin.html')
 CODE = PAGES + ('pick.html',)
 # модули без текстов программы: сам слой языка и его проверка; проверочные инструменты (враждебные планы, язык страниц, копии
 # предметов — их данные и отчёт; в программу они не входят)
-SKIP = ('i18n.py', 'langscan.py', 'hostile.py', 'hostile_pages.py', 'lang_pages.py', 'edit_pages.py', 'itemtext.py')
+SKIP = ('i18n.py', 'langscan.py', 'hostile.py', 'hostile_pages.py', 'lang_pages.py', 'edit_pages.py', 'itemtext.py',
+        'insertwhere.py', 'catalyst.py')         # имена монстров и мест — словами клиента на каждом языке
 
 
 def modules():
@@ -94,6 +95,15 @@ class KeysTest(unittest.TestCase):
             self.assertEqual(missing, [], '%s: нет перевода (первый — из %s)' % (lang['code'], keys.get(missing[0]) if missing else ''))
             self.assertEqual(extra, [], '%s: перевод есть, а в коде такого текста нет' % lang['code'])
             self.assertFalse([k for k, v in texts.items() if not isinstance(v, str) or not v.strip()], 'пустой перевод')
+
+    def test_a_phrase_without_a_russian_letter_is_a_text_too(self):
+        """Вид «{0}: {1}» собирает причину ответа F2 из двух текстов. Перевода у него не было, русских букв в нём нет, и проверка его не видела: на всех
+        языках, кроме русского, причина «ПОЗЖЕ» выходила по-русски (01.01.2027, перед публикацией)."""
+        self.assertIn('{0}: {1}', code_keys())
+        said = tr('{0}: {1}').format(tr('надеть пока нельзя'), tr('лучше надетого'))
+        for lang in i18n.languages():
+            if lang['code'] != i18n.SOURCE:
+                self.assertNotRegex(str(i18n.to(said, lang['code'])), '[А-Яа-яЁё]', lang['code'])
 
     def test_source_language_has_no_table(self):
         """Русский — язык кода: его текст и есть ключ, своего словаря у него нет."""
@@ -619,7 +629,7 @@ class NamesTest(unittest.TestCase):
                 self.assertEqual(n.of(word + ': от 75%'), '%s: %s' % (shown, n.of('от 75%')), (code, word))
                 self.assertEqual(n.of(word + ' → Шлем'), '%s → %s' % (shown, n.of('Шлем')), (code, word))
                 self.assertIn('%s: %s' % (shown, n.of('от 75%')), n.of('слот «%s: от 75%%»' % word), (code, word))
-                if ', ' not in word:
+                if ', ' not in word and ' или ' not in word:       # перечень и «X или Y» программа читает порознь
                     # в кавычках внутри чужого текста: он остаётся как записан, подпись — на языке страницы
                     self.assertTrue(n.of('моё «%s: от 75%%»' % word).startswith('моё «%s: ' % shown), (code, word))
 

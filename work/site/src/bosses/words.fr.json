@@ -40,6 +40,8 @@
   "interlude_1": "premier",
   "interlude_2": "deuxième",
   "interlude_3": "troisième",
+  "fight_quest": "combat de quête",
+  "fight_repeat": "combat répété",
   "cond_armour": "sans armure",
   "cond_res": "résistances {n} %",
   "t_physical": "physique",
@@ -101,6 +103,7 @@
   "bio_none": "aucun",
   "bio_offatlas": "hors de l’Atlas",
   "versions": "Versions",
+  "phases": "Phases",
   "res_none": "aucune",
   "pct": "{n} %",
   "hero": "Héros",
@@ -149,6 +152,7 @@
   "asinia.maps_h": "Sur les cartes",
   "asinia.maps": "La même Asinia apparaît sur les cartes {maps} sous le nom de {name}. Ses attaques sont les mêmes, mais ses dégâts et sa vie dépendent du niveau de la carte.",
   "kulemak.eyebrow": "Abysse · boss final",
+  "damage.changed": "Le 30/12/2026, le jeu a modifié les dégâts de ce boss sans dire de combien. Les chiffres ci-dessous ont été calculés avant : les coups peuvent être plus forts.",
   "kulemak.lead": "Quatre combats d’affilée, et il est plus fort à chaque fois.",
   "kulemak.green": "Taillade verte",
   "kulemak.mine": "Mines",
@@ -156,6 +160,7 @@
   "kulemak.beam": "Triple rayon de l’œil",
   "kulemak.beam.hear": "Avant le rayon, Kulemak parle de « chagrin éternel » ou de « haine éternelle ».",
   "kulemak.beam.note": "Électrocute : après la première touche, chacune des suivantes fait plus mal.",
+  "brambleghast.hammer.note": "Deux lianes frappent le même endroit presque en même temps : si les deux touchent, les dégâts sont doublés.",
   "kulemak.tele": "Frappe après téléportation",
   "kulemak.cleave2": "Double taillade renforcée",
   "kulemak.cold": "Taillade glaciale",
@@ -177,6 +182,9 @@
   "essie.statue.note": "Bandes violettes sur les côtés : elles explosent après la crise de colère, puis infligent des dégâts de chaos pendant 20 secondes.",
   "veil.name": "Seigneur du voile",
   "yama.doubles": "Clones de Yama",
-  "yama.doubles.hear": "Avant la frappe, Yama crie : « Yama connaît votre destin ! » ou « Vous n’êtes pas digne ! »"
+  "yama.doubles.hear": "Avant la frappe, Yama crie : « Yama connaît votre destin ! » ou « Vous n’êtes pas digne ! »",
+  "geonor.count": "Comte",
+  "geonor.wolf": "Comte en forme de loup",
+  "geonor.putrid": "Loup putride"
  }
 }

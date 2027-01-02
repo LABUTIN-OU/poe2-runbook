@@ -213,6 +213,26 @@ class BossViewTest(unittest.TestCase):
                 z = self.rows_at(app, code, 70)
                 self.assertEqual([(x['level'], x.get('goal'), x['map']['tier']) for x in z], [(70, True, 6)], code)
 
+    def test_the_repeated_fight_is_stronger(self):
+        """На арене вершинного босса бой — на уровне, который назвал лог: первый (по заданию) и повторный — разные, и числа ударов свои.
+        До 30.12.2026 программа и на 82 уровне показывала удары 74-го. Лог уровня не назвал — показан больший."""
+        app = self.now()
+        with app.cond:
+            hits = {}
+            for code, key, first, again in (('MapUberBoss_Monolith', 'arbiter-of-ash', 74, 82), ('BreachDomain_01', 'xesht', 79, 82),
+                                            ('Conquerors_Castle_Vampire_Arena', 'sevira', 80, 81)):
+                for level, want in ((first, first), (again, again), (None, again)):
+                    (row,) = self.rows_at(app, code, level)
+                    self.assertEqual((row['key'], row['level'], row.get('goal')), (key, want, True))
+                    hits[key, level] = {r['key']: r['pct'] for r in row['danger']['rows']}
+                self.assertEqual(hits[key, None], hits[key, again])
+                self.assertEqual(set(hits[key, first]), set(hits[key, again]))
+                pairs = [(p, hits[key, again][k]) for k, p in hits[key, first].items()]
+                self.assertTrue(all(late >= early for early, late in pairs), key)         # проценты целые: удар в 1% и повторно — 1%
+                self.assertGreater(max(late for _, late in pairs), max(early for early, _ in pairs), key)
+            fire = [hits['arbiter-of-ash', level]['bullet-hell'] for level in (74, 82)]
+            self.assertGreater(fire[1], 1.7 * fire[0])                                     # огонь растёт сильнее всего: 74 → 82 — в 1,8 раза
+
     def test_boss_the_zone_table_does_not_name(self):
         """Босс, которого таблица зон игры не называет, виден там, где стоит: второй босс зоны кампании, комнаты храма Атзири.
         Это не карта: цели (goal) нет, решает план."""
@@ -408,7 +428,7 @@ class BossViewTest(unittest.TestCase):
             app._boss_view(v, 'ru')
         row = v['copy']['rows'][0]['bz']
         self.assertEqual((row['tier'], row['total']), (1, 85))
-        self.assertEqual((row['before'], row['after']), ({'one': 60, 'may': 21, 'safe': 4}, {'one': 13, 'may': 29, 'safe': 43}))
+        self.assertEqual((row['before'], row['after']), ({'one': 60, 'may': 21, 'safe': 4, 'risk': 84}, {'one': 13, 'may': 29, 'safe': 43, 'risk': 29}))
         self.assertNotIn('bz', v['copy']['rows'][1])
         desk.swap_tot = None                              # то же число — строки нет
         with app.cond:
@@ -450,13 +470,13 @@ class BossViewTest(unittest.TestCase):
                                       'MapPlayerMaximumResists'])
         self.assertEqual(bz['hero'], {'life': 956, 'es': 854, 'ward': 0, 'pool': 1810})
         self.assertFalse({'biomes', 'groups'} & set(bz))                      # «Где безопаснее» — не в карточке камня
-        # карты и удары: тот же счёт; у «Ручья» Тьерни «Удар по земле» — 118% с камнем, 92% без, «может убить» только
+        # карты и удары: тот же счёт; у «Ручья» Тьерни «Удар по земле» — 117% с камнем, 91% без, «может убить» только
         # критом, физический и хаос камня; единица — словами сайта
         self.assertEqual(body['sig'], bz['sig'])
         creek = next(m for m in body['maps'] if m['map'] == 'Ручей' and 'Лес' in m.get('biomes', []))
         hit = body['hits'][creek['keys'][0]][0]
         self.assertEqual((hit['name'], round(hit['pct']), round(hit['pct0']), hit['cls'], hit['why'], hit['types'], hit['unit']),
-                         ('Удар по земле', 118, 92, 'may', 'crit', ['physical', 'chaos'], ''))
+                         ('Удар по земле', 117, 91, 'may', 'crit', ['physical', 'chaos'], ''))
         # счёт карты с камнем и без, защита босса (у Тьерни сопротивлений нет), ступени нет; «Открыть на сайте» —
         # у каждого босса карты
         self.assertEqual((creek['c'], creek['c0']), ({'one': 0, 'may': 1, 'safe': 7}, {'one': 0, 'may': 0, 'safe': 8}))

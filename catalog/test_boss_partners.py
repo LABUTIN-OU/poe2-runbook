@@ -265,7 +265,7 @@ class SavedTest(unittest.TestCase):
                 self.assertEqual(len(wrong(page.replace(head, ''))), len(his))
         for slug, b in self.bosses.items():
             if b['page'] and slug not in self.mated and len(b['name']['parts']) == 1:
-                self.assertEqual(self.sec.whos(b), [None], slug)
+                self.assertEqual(self.sec.whos(b), list(range(len(b['phases']))) if b.get('phases') else [None], slug)
 
     def test_a_hit_without_a_number(self):
         """Приём напарника без числа стоит в «Других приёмах» тоже под его именем, приёмы босса — первыми и без подписи. Без числа он

@@ -139,6 +139,88 @@ class MarkNamesTest(unittest.TestCase):
         self.assertGreater(len(seen['fr']), 30)
         self.assertLessEqual({'The Beast', 'Ogham Prison', 'Strongboxes'}, seen['fr'])
 
+    def test_a_mark_the_russian_client_left_in_english_has_the_map_s_own_word(self):
+        """Метка, которую русский клиент не перевёл, стоит в справочнике без пары, а карта на других языках своё слово знает: «Löchriger Sarg
+        (Gnawing Alcove)». До 26.12.2026 без пары читались только камни, базы, уникальные предметы и монеты: такая метка осталась бы
+        английской на всех языках."""
+        alone = {rec['title'].split(': ')[0]: rec['title'] for rec in self.book.values() if not i18n.CYR.search(rec['title'].split(': ')[0])}
+        self.assertLessEqual({'Gnawing Alcove', 'Ichor of Isolation', 'Marooned Bathysphere', 'Colossus of Corruption'}, set(alone))
+        local = 0
+        for lang in self.langs:
+            names = i18n.Names(lang, self.cat, {}, gamedata.names_pack(self.cat, lang))
+            for en, title in alone.items():
+                words = {en if w == en else '%s (%s)' % (w, en) for w in self.marks[en][lang]}
+                local += en not in words
+                for text in (landmarks.named(title), title, en):
+                    self.assertIn(i18n.to(text, lang, names).split(': ')[0], words, (lang, en))
+        self.assertGreater(local, 4 * (len(self.langs) - 1) - 1)          # французский клиент оставил английскими все четыре
+        self.assertEqual(i18n.to('Gnawing Alcove', 'de', i18n.Names('de', self.cat, {}, gamedata.names_pack(self.cat, 'de'))), 'Löchriger Sarg (Gnawing Alcove)')
+
+    def test_a_name_in_quotes_keeps_no_stray_quote(self):
+        """Кавычки — часть названия метки («Любезная Марлена»): на другом языке встаёт слово карты, и от русских кавычек ничего не остаётся.
+        До 26.12.2026 открывающую кавычку программа считала знаком перед названием: ««Die Schöne Marylene (The Fair Marylene)». Кавычка,
+        которая закрывается уже после скобки, — по-прежнему знак текста, а не названия."""
+        title = self.book['cache-the-fair-marylene']['title']
+        self.assertTrue(title.startswith('«Любезная Марлена» (The Fair Marylene): '))
+        for lang in ['en', *self.langs]:
+            names = i18n.Names(lang, self.cat, {}, gamedata.names_pack(self.cat, lang))
+            words = {'The Fair Marylene'} if lang == 'en' else {
+                'The Fair Marylene' if w == 'The Fair Marylene' else '%s (The Fair Marylene)' % w for w in self.marks['The Fair Marylene'][lang]}
+            self.assertIn(i18n.to(landmarks.named(title), lang, names).split(': ')[0], words, lang)
+            inside = i18n.to('к шагу «Круги на полях (Crop Circle)»', lang, names)
+            self.assertEqual((inside.count('Crop Circle'), inside[-1] in '»”"」'), (1, True), (lang, inside))
+        # редактор показывает пары сам — тем же правилом (admin.html, namePairs)
+        self.assertIn("start += opens && '»”'.includes(s[m.index - 1]) ? opens - 1 : opens;",
+                      (ROOT / 'planner' / 'static' / 'admin.html').read_text(encoding='utf-8'))
+
+    def test_a_place_off_the_world_map_has_its_name_too(self):
+        """Место, которое игра отмечает только на миникарте, каталог не знает: имя стоит парой среди слов плана («Кладка (Hatchery)»). Это
+        такая же метка: ею место зовётся и с наградой, и внутри строки, а редактор получает её вместе с остальными названиями."""
+        heads = {rec['title'].split(': ')[0] for rec in self.book.values()}
+        for lang in ['en', *self.langs]:
+            names, plan = i18n.Names(lang, self.cat, {}, gamedata.names_pack(self.cat, lang)), i18n.table(lang)['plan']
+            pairs = {k: i18n._PLACE.fullmatch(k).groups() for k in plan if i18n._PLACE.fullmatch(k)}
+            self.assertGreater(len(pairs), 9, lang)
+            self.assertLessEqual(set(pairs), heads, lang)
+            for pair, (ru, en) in pairs.items():
+                self.assertFalse(any((ru, en) in known for known in [gamedata.map_marks(self.cat, lang, gamedata.names_pack(self.cat, lang))[0]]), pair)
+                self.assertTrue(plan[pair] == en or lang != 'en' and plan[pair].endswith(' (%s)' % en), (lang, pair))
+                self.assertIn(plan[pair], i18n.to('к шагу «%s»: от 75%%' % pair, lang, names), (lang, pair))
+                own = plan[pair].removesuffix(' (%s)' % en)
+                self.assertEqual(names.game_names([pair]), {} if own == en else {pair: own}, (lang, pair))
+
+    def test_everything_a_place_gives_comes_through(self):
+        """Название записи на другом языке — её метка и всё, что она даёт: ни одно слово перечня не пропало, а уровень стоит у камня. 26.12.2026
+        «редкие перчатки, Сфера астромантии (Artificer's Orb)» читалось одним названием, и перчаток на девяти языках не было; по-корейски и
+        по-турецки «9 уровня» доставалось боссу: «9레벨 뿌리준설자 (Rootdredge)»."""
+        lists = 0
+        for lang in ['en', *self.langs]:
+            names = i18n.Names(lang, self.cat, {}, gamedata.names_pack(self.cat, lang))
+            for rid, rec in self.book.items():
+                head, colon, gives = rec['title'].partition(': ')
+                if not colon:
+                    continue
+                shown, head = (i18n.to(landmarks.named(x), lang, names) for x in (rec['title'], head))
+                parts = gives.split(', ')
+                lists += len(parts) > 1
+                self.assertEqual(shown, '%s: %s' % (head, ', '.join(i18n.to(x, lang, names) for x in parts)), (lang, rid))
+        self.assertGreater(lists, 4 * len(self.langs))
+
+    def test_the_editor_page_knows_every_reward(self):
+        """Подсказка редактора приклеивает к названию записи свои слова («… — из справочника игры: …»), и целиком его там уже не узнать: награду
+        страница ищет сама — в словах и образцах файла языка (showName). Ключей с «%s» она не читает: «редкий нательный доспех или сапоги» программа
+        собирала по ключу «%s или %s», а в подсказке слова оставались русскими на девяти языках (27.12.2026)."""
+        seen = set()
+        for lang in ['en', *self.langs]:
+            page = i18n.page(lang)
+            words, shapes = page['texts'], [re.compile(rx) for rx, _ in page['patterns']]
+            for rid, rec in self.book.items():
+                for x in rec['title'].partition(': ')[2].split(', '):
+                    if i18n.CYR.search(x) and not self.found(x):
+                        seen.add(x)
+                        self.assertTrue(x in words or x[0].swapcase() + x[1:] in words or any(rx.fullmatch(x) for rx in shapes), (lang, rid, x))
+        self.assertGreater(len(seen), 40)
+
     def test_an_english_mark_takes_no_other_thing_s_name(self):
         """Чужим именем метку не назвать: вещь, которая по-русски зовётся иначе, и умение с тем же словом — не она. Такая метка остаётся
         английской, как на карте."""
@@ -243,6 +325,7 @@ class ReferenceNamesTest(unittest.TestCase):
                       for p in sorted(dat.glob('*.json.gz')) if p.name[:-len('.json.gz')] not in ('NPCTextAudio', 'Mods')}
         cls.titles = [rec['title'] for rec in cls.book.values()]
         cls.pairs = {m.group(1) for t in cls.titles for m in i18n._PAIR.finditer(t)}
+        cls.russian = {en: ru for t in cls.titles for _a, _b, ru, en in i18n.Names('en')._found(t)}
         cls.said = {}               # {английское название справочника: {язык: {как его зовут таблицы игры}}}
         for cols in cls.tables.values():
             for col in ('Name', 'ShortName', 'Term', 'Text'):
@@ -259,8 +342,14 @@ class ReferenceNamesTest(unittest.TestCase):
         for lang in self.langs:
             there = {en for en, by in self.said.items() if by.get(lang)}
             self.assertGreater(len(there), 120, lang)
-            self.assertEqual({en for en in there if self.names[lang].game(en) == en}, set(), lang)
-            self.assertEqual(there - set(self.names[lang].game_names(self.titles)), set(), lang)              # у редактора тоже
+            # имя места, которого нет на карте мира, стоит парой среди слов плана. Оно — слово значка миникарты; сундук того же места игра
+            # изредка зовёт иначе: Impaled Karui по-тайски
+            plan, editor = i18n.table(lang)['plan'], self.names[lang].game_names(self.titles)
+            pair = {en: '%s (%s)' % (self.russian[en], en) for en in there}
+            own = {en for en in there if pair[en] in plan}
+            self.assertEqual({en for en in there - own if self.names[lang].game(en) == en}, set(), lang)
+            self.assertEqual({en for en in own if self.names[lang].game(en, self.russian[en]) != '%s (%s)' % (editor.get(pair[en]), en)}, set(), lang)
+            self.assertEqual(there - own - set(editor), set(), lang)              # у редактора тоже
 
     def test_mechanics_are_named_by_their_rows(self):
         """Механики — ровно словом своей строки. «Ascendancy» клиент не перевёл только в турецкой таблице раздела — там слово

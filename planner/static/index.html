@@ -644,6 +644,7 @@ button.pk-row.bz-fr{display:grid;padding:5px 10px;font-size:13px}
 .cr-ls b.at{color:var(--accent);font-weight:600}
 .cr-ls .x.after{color:var(--ok);font-size:13px}
 .cr-ls .x.cost{color:var(--due-text);font-size:12px}
+.cr-ls .x.due{color:var(--due-text)}
 .cr-ls .v{text-align:right;white-space:nowrap;font-weight:600}
 .cr-ls .v .lab{color:var(--muted);font-weight:400;font-size:13px}
 .cr-ls .v.sure{color:var(--ok)}
@@ -863,9 +864,10 @@ button.pline:hover{filter:brightness(1.15)}
 .dt.cp-stop,.dt.open.cp-stop{box-shadow:0 0 0 2px var(--over)}
 /* найденный предмет (задание 31, 2б п. 8а) и надетый (задание 35): плитка слота — цветом слова ответа, как рамка окна */
 .dt.cp-a-wear,.dt.open.cp-a-wear{box-shadow:0 0 0 2px var(--ok)}
-.dt.cp-a-keep,.dt.open.cp-a-keep,.dt.cp-a-try,.dt.open.cp-a-try,.dt.cp-a-up,.dt.open.cp-a-up{box-shadow:0 0 0 2px var(--accent)}
+.dt.cp-a-try,.dt.open.cp-a-try,.dt.cp-a-up,.dt.open.cp-a-up{box-shadow:0 0 0 2px var(--accent)}
+.dt.cp-a-later,.dt.open.cp-a-later{box-shadow:0 0 0 2px var(--due)}
+.dt.cp-a-done,.dt.open.cp-a-done{box-shadow:0 0 0 2px var(--ok)}
 .dt.cp-a-sell,.dt.open.cp-a-sell,.dt.cp-a-wait,.dt.open.cp-a-wait{box-shadow:0 0 0 2px var(--muted)}
-.dt.cp-a-no,.dt.open.cp-a-no{box-shadow:0 0 0 2px var(--over)}
 .pline.st-over{opacity:.55}
 /* редкий стат слота, которого на надетой вещи нет: искать его нужно именно здесь */
 .pline.st-miss{border-color:var(--due)}
@@ -1297,6 +1299,7 @@ button.sk-h:hover{background:var(--tile)}
 #cmp .cph.wore .cpv{color:var(--ok)}
 #cmp .cpw{padding:0}
 #cmp .plist.cmp{margin:0 0 2px}
+.plist.cmp + .cx-step{margin-top:7px}
 #cmp .cpp{padding:0}
 /* крестик окна — всегда в его правом верхнем углу, над «Надеть»: правый край у них общий */
 #cmp > .pshut{position:absolute;top:10px;right:14px}
@@ -1309,6 +1312,7 @@ button.sk-h:hover{background:var(--tile)}
 #cmp.cx .cx-why,.cxp .cx-why{color:var(--muted);font-size:13px;line-height:1.35;margin:0 0 9px}
 #cmp.cx .cpw,.cxp .cpw{margin:-4px 0 8px;font-weight:400}
 #cmp.cx .cpw b,.cxp .cpw b{font-weight:700}
+.cpw .cpw-fix{display:block;margin-top:3px;color:var(--text)}
 #cmp.cx .cpw .cr-ri,.cxp .cpw .cr-ri{width:20px;height:20px;vertical-align:-5px}
 #cmp.cx .cx-sec,.cxp .cx-sec{margin:10px 0 6px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 #cmp.cx .cma,.cxp .cma{justify-content:flex-start;flex-wrap:nowrap;margin:0 0 6px}
@@ -1349,9 +1353,7 @@ button.sk-h:hover{background:var(--tile)}
 #cmp.cx .cx-pst .cx-est,.cxp .cx-pst .cx-est{display:block;font-size:11px;letter-spacing:0;margin-bottom:2px}
 #cmp.cx .cx-st,.cxp .cx-st{color:var(--muted);font-size:13px;margin:0 0 9px}
 /* --lead — цвет линии от предмета к ответу поверх игры (её рисует программа, overlay.py), когда это не цвет рамки:
-   тёмную рамку «ПРОДАТЬ» на тёмной игре не видно — у неё линия цветом слова ответа */
-#cmp.cx.a-put{border-color:var(--accent);--lead:var(--accent)}
-#cmp.cx.a-put .cpv{color:var(--accent)}
+   тёмную рамку «НЕ НУЖНО» и «ГОТОВО» на тёмной игре не видно — у них линия цветом слова ответа */
 /* куда вложить ресурс (cxRes): лучшее место — блоком, остальные — строками «или» */
 .iv{margin:0 0 2px}
 .iv-r{display:grid;grid-template-columns:34px minmax(0,1fr) auto;column-gap:10px;align-items:center;padding:7px 11px;border:1px solid var(--line);border-radius:7px;background:var(--tile)}
@@ -1372,10 +1374,12 @@ button.sk-h:hover{background:var(--tile)}
 #cmp.cx.a-sell .cpv,.cxp.a-sell .cpv{color:var(--muted)}
 #cmp.cx.a-wear{border-color:var(--ok)}
 #cmp.cx.a-wear .cpv,.cxp.a-wear .cpv{color:var(--ok)}
-#cmp.cx.a-keep,#cmp.cx.a-up{border-color:var(--accent)}
-#cmp.cx.a-keep .cpv,#cmp.cx.a-up .cpv,.cxp.a-keep .cpv,.cxp.a-up .cpv{color:var(--accent)}
-#cmp.cx.a-no{border-color:var(--over)}
-#cmp.cx.a-no .cpv,.cxp.a-no .cpv{color:var(--over-text)}
+#cmp.cx.a-up{border-color:var(--accent)}
+#cmp.cx.a-up .cpv,.cxp.a-up .cpv{color:var(--accent)}
+#cmp.cx.a-later{border-color:var(--due)}
+#cmp.cx.a-later .cpv,.cxp.a-later .cpv{color:var(--due)}
+#cmp.cx.a-done{border-color:var(--line);--lead:var(--ok)}
+#cmp.cx.a-done .cpv,.cxp.a-done .cpv{color:var(--ok)}
 #cmp.cx.a-try{border-color:var(--accent)}
 #cmp.cx.a-try .cpv,.cxp.a-try .cpv{color:var(--accent)}
 /* Новая копия ещё считается (задание 36): на месте слова — вращающийся знак и «СЧИТАЮ» приглушённо, тем же размером;
@@ -1400,12 +1404,41 @@ button.sk-h:hover{background:var(--tile)}
 #cmp.cx .cx-out.cx-add,.cxp .cx-out.cx-add,#cmp.cx .cx-out .cx-aw,.cxp .cx-out .cx-aw{margin-left:16px}
 #cmp.cx .cx-out.lab .cx-aw,.cxp .cx-out.lab .cx-aw{grid-column:1 / span 2}
 #cmp.cx .pline.cx-dec,.cxp .pline.cx-dec{box-shadow:inset 0 0 0 2px var(--text)}
+/* «Выживаемость героя», «Урон героя», «Удар босса убьёт» — блоком: строка итога — заголовок, цветом ответа; части — внутри той же рамки, через тонкую черту и с отступом.
+   Ответа они не решают: фона у них нет, цветом — разница у края и стрелка перед названием: ▲ — живучести в плюс, ▼ — в минус, и сторона
+   видна там, где название читают. Стрелка стоит с отступом от заголовка, название — за ней; нет стрелки — её место пусто, и названия
+   стоят ровно. Числа — в тех же колонках, что у остальных строк */
+.cx-box{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--card)}
+.cx-box.c-up{border-color:#2f5a43}.cx-box.c-dn{border-color:#6b2a22}
+.cx-box.cx-dec{outline:2px solid var(--text);outline-offset:-2px}
+#cmp.cx .plist.cmp .cx-box .pline,.cxp .plist.cmp .cx-box .pline{border:0;border-radius:0;box-shadow:none}
+#cmp.cx .plist.cmp .cx-parts .pline,.cxp .plist.cmp .cx-parts .pline{border-top:1px solid var(--line);background:none;min-height:28px;padding:3px 10px 3px 40px;font-size:13px}
+#cmp.cx .plist.cmp .cx-parts .pline.cx-dec,.cxp .plist.cmp .cx-parts .pline.cx-dec{box-shadow:inset 0 0 0 2px var(--text)}
+#cmp.cx .cx-parts .pname,.cxp .cx-parts .pname,#cmp.cx .cx-parts .cx-h,.cxp .cx-parts .cx-h{font-weight:400}
+#cmp.cx .cx-parts .cx-pu .cx-d,.cxp .cx-parts .cx-pu .cx-d{color:var(--ok)}
+#cmp.cx .cx-parts .cx-pd .cx-d,.cxp .cx-parts .cx-pd .cx-d{color:var(--over)}
+.cx-parts .pline{position:relative}
+.cx-parts .cx-pu::before,.cx-parts .cx-pd::before{position:absolute;left:24px;top:0;bottom:0;display:flex;align-items:center;font-size:11px;font-weight:400}
+.cx-parts .cx-pu::before{content:'▲';color:var(--ok)}
+.cx-parts .cx-pd::before{content:'▼';color:var(--over)}
 #cmp.cx .cx-why .cx-by,.cxp .cx-why .cx-by{color:var(--text)}
 /* Блок ответа на странице (задание 31): карточка слота на «Игре» и «Верстак» на «Крафте» вставляют блок окна сравнения в
    строку страницы — без рамки окна. Правила выше — общие у окна и блока; ниже — только блоку: шапка без плитки, слово цветом
    окна в размере шапки карточки; в карточке справа от шапки — место крестику карточки, полоска минуты копии — внизу блока,
    как у окна. */
 .cxp{position:relative}
+/* «Рискнуть» на «Верстаке»: рамка — янтарная, как у всего, что просит осторожности; строки — сеткой сравнения */
+.risk{margin-top:12px;text-align:left;border:1px solid var(--due-bg);border-color:color-mix(in srgb,var(--due) 45%,transparent);border-radius:8px;background:var(--tile);padding:9px 12px 12px}
+.risk h4{margin:0 0 2px;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--due);font-weight:600}
+.risk i{font-style:normal}.risk .g{color:var(--ok)}.risk .d{color:var(--over)}.risk .z{color:var(--muted)}
+.risk-o{padding:8px 0 2px}.risk-o + .risk-o{margin-top:10px}
+.risk-h{display:flex;align-items:center;gap:10px;margin:0 0 7px;flex-wrap:wrap}.risk-h img{width:28px;height:28px;object-fit:contain}
+.risk-h b{flex:1;font-weight:600;font-size:16px;color:var(--text)}.risk-h span{font-size:15px;font-variant-numeric:tabular-nums}
+.risk-t{border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.risk-r{display:grid;grid-template-columns:minmax(0,1fr) auto 132px;column-gap:14px;align-items:center;padding:6px 12px;font-size:15px;color:var(--text);font-variant-numeric:tabular-nums}
+.risk-r.w{grid-template-columns:minmax(0,1fr) 132px}.risk-r + .risk-r{border-top:1px solid var(--line)}.risk-r>:not(:first-child){text-align:right}
+.risk-r.hd{font-weight:600;background:color-mix(in srgb,var(--due) 8%,transparent)}.risk-r:not(.hd)>:first-child{padding-left:18px}
+.risk-r.q{color:var(--muted)}.risk-r.q>:last-child{font-size:13px}.risk-n{color:var(--due);font-size:14px;padding:7px 12px 0}
 .cxp .cph{margin:0 0 2px;padding:0 0 4px;border:0;background:none}
 .cxp .cpv{line-height:1.1}
 .cxp .cpw{padding:0}
@@ -2081,6 +2114,13 @@ function TN(n, key) {
   const rule = PLURALS[own === undefined ? 'slavic' : I18N.plural] || PLURALS.one_other;
   return forms[Math.min(rule(n), forms.length - 1)];
 }
+// Счёт ударов босса фразой из двух чисел (блок боссов и строка самоцвета с босса на «Крафте»): глагол — по числу n («убьёт 1», «убьёт 21», «убьют 2» —
+// bzSolo), «удар» и «босс» — по числу m, из которого считают («1 из 1 удара», «2 из 9 ударов»). Правило числа — языка страницы (PLURALS)
+const bzSolo = n => (PLURALS[I18N.plural] || PLURALS.one_other)(n) === 0;
+const bzHits = (n, m) => (bzSolo(n) ? TN(m, 'убьёт {0} из {1} удара|убьёт {0} из {1} ударов|убьёт {0} из {1} ударов')
+  : TN(m, 'убьют {0} из {1} удара|убьют {0} из {1} ударов|убьют {0} из {1} ударов'));
+const bzHitsMay = (n, m) => (bzSolo(n) ? TN(m, 'может убить {0} из {1} удара|может убить {0} из {1} ударов|может убить {0} из {1} ударов')
+  : TN(m, 'могут убить {0} из {1} удара|могут убить {0} из {1} ударов|могут убить {0} из {1} ударов'));
 // Кавычки языка: по-английски «ёлочки» вокруг названий заменяются на “лапки” — одним местом, перед выводом. По-французски
 // внутри кавычек стоит неразрывный пробел (quoteGap): где страница собрала строку из частей, его ещё нет.
 const Q = s => (I18N.quotes && I18N.quotes !== '«»' ? String(s).replace(/«/g, I18N.quotes[0]).replace(/»/g, I18N.quotes[1])
@@ -2516,10 +2556,21 @@ const ctxEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '
 const webLink = u => { try { const x = new URL(String(u), location.href); return /^https?:$/.test(x.protocol) ? x.href : ''; } catch (err) { return ''; } };
 // Картинка, которой нет (рисунка у программы нет), прячется — обработчиком отсюда, а не встроенным onerror=…: встроенные
 // обработчики страница не выполняет (Content-Security-Policy). Такой картинке страница ставит атрибут data-hide.
+// Перерисовка вставляет её заново, и без памяти она мигала бы при каждом обновлении: пустая рамка — и снова ничего. Адрес, на
+// который программа ответила «такого файла нет», страница помнит и прячет картинку сразу, до показа кадра. Программа не
+// ответила совсем (закрыта, перезапускается) — это не ответ: картинка может быть на месте, и её не запоминают.
+const NO_PIC = new Set();
 document.addEventListener('error', e => {
   const t = e.target;
-  if (t && t.tagName === 'IMG' && t.hasAttribute('data-hide')) t.style.visibility = 'hidden';
+  if (!t || t.tagName !== 'IMG' || !t.hasAttribute('data-hide')) return;
+  t.style.visibility = 'hidden';
+  const src = t.getAttribute('src');
+  if (src && !NO_PIC.has(src)) fetch(src).then(r => { if (r.status === 404) NO_PIC.add(src); }).catch(() => {});
 }, true);
+new MutationObserver(() => {
+  if (!NO_PIC.size) return;
+  for (const t of document.querySelectorAll('img[data-hide]')) if (NO_PIC.has(t.getAttribute('src'))) t.style.visibility = 'hidden';
+}).observe(document.documentElement, {childList: true, subtree: true});
 const ctxPlan = id => { const p = CTX.data && CTX.data.plans; return (p && (p.list || []).find(q => q.id === id)) || null; };
 const ctxTitle = id => { const x = ctxPlan(id); return x ? x.title : ''; };
 // Текущий герой словами страницы. Героя без имени (лог называет героя со второго уровня) зовут его классом; героя ещё
@@ -4242,23 +4293,50 @@ function splitName(t) {
   return m ? [m[1] + m[3], m[2]] : [t || '', ''];
 }
 // Окно сравнения отвечает одним словом (задание 23; слова автора: «я смотрю на игровое меню чтобы принять решение», «по
-// макету кажется теперь намного проще будет принимать решения»). Найденный предмет — НАДЕТЬ / ОСТАВИТЬ / ПРОДАТЬ (у
-// уникального, что не лучше, — НЕ ЛУЧШЕ); надетый — что с ним делать: УЛУЧШИТЬ / ГОТОВО / НА ЗАМЕНУ / НЕ ВКЛАДЫВАТЬ /
-// ПОКА НЕЧЕМ / НЕ МЕНЯЕТСЯ / НАДЕТО. Слово, причину и строки считает программа (cp.answer, row.answer: server
-// _answer_rows / _answer_window); страница их рисует. Не опознан, сравнить не с чем — окно прежнее (copyTop).
-// Слова — на языке страницы: таблица собирается при первом вызове, когда словарь уже получен (код верхнего уровня
-// выполняется раньше словаря).
+// макету кажется теперь намного проще будет принимать решения»). Слова — одной системой (принято автором 30.12.2026): окно
+// отвечает, когда вещь нужна герою, — сейчас, после крафта, позже (чего ждёт, говорит причина), нет; у надетого «нет» —
+// «готово». Вид ответа, причину и строки считает программа (cp.answer, row.answer: server._answer_rows, _answer_window; о ресурсе —
+// cp.verdict), слово и цвет — только здесь; строчными те же слова — craftdesk.WORDS.
+// Таблица собирается при первом вызове — после словаря (T ниже по странице).
 let ANSWER = null;
-const answerWord = kind => (ANSWER || (ANSWER = {wear: [T('НАДЕТЬ'), 'a-wear'], keep: [T('ОСТАВИТЬ'), 'a-keep'], try: [T('ПОПРОБОВАТЬ'), 'a-try'], sell: [T('ПРОДАТЬ'), 'a-sell'],
-  notbetter: [T('НЕ ЛУЧШЕ'), 'a-sell'], nowear: [T('НЕ НАДЕТЬ'), 'a-no'], improve: [T('УЛУЧШИТЬ'), 'a-up'],
-  done: [T('ГОТОВО'), 'a-wear'], replace: [T('НА ЗАМЕНУ'), 'a-sell'], noinvest: [T('НЕ ВКЛАДЫВАТЬ'), 'a-sell'],
-  wait: [T('ПОКА НЕЧЕМ'), 'a-sell'], unchangeable: [T('НЕ МЕНЯЕТСЯ'), 'a-sell'], worn: [T('НАДЕТО'), 'a-up'],
-  // самоцвет (кусок 2): вставить — как «надеть»; гнёзд ещё нет — «позже», приглушённо; это он и вставлен
-  insert: [T('ВСТАВИТЬ'), 'a-wear'], later: [T('ПОЗЖЕ'), 'a-sell'], inserted: [T('ВСТАВЛЕНО'), 'a-up'],
-  // ресурс: куда его вложить (planner/invest.py); не стоит — «не тратить»; что даст, программа не знает — «не считаю»
-  put: [T('ВЛОЖИТЬ'), 'a-put'], hold: [T('НЕ ТРАТИТЬ'), 'a-sell'], uncounted: [T('НЕ СЧИТАЮ'), 'a-sell']}))[kind];
-// число со знаком: «+20», «−23» (минус — типографский)
-const signed = x => (x > 0 ? '+' : x < 0 ? '−' : '') + Number(Math.abs(x)).toLocaleString(I18N.locale || undefined);
+const answerWord = kind => (ANSWER || (ANSWER = Object.fromEntries([
+  // сейчас: зелёные
+  ['wear', T('НАДЕТЬ'), 'a-wear'], ['insert', T('ВСТАВИТЬ'), 'a-wear'], ['put', T('ВЛОЖИТЬ'), 'a-wear'],
+  // после крафта: наверняка и на удачу
+  ['improve', T('УЛУЧШИТЬ'), 'a-up'], ['try', T('ПОПРОБОВАТЬ'), 'a-try'],
+  // позже: предмет чего-то ждёт; самоцвету, оберегу и монете ещё нет места; надетое ждёт средства; ресурс — места (hold)
+  ['keep', T('ПОЗЖЕ'), 'a-later'], ['later', T('ПОЗЖЕ'), 'a-later'], ['wait', T('ПОЗЖЕ'), 'a-later'], ['hold', T('ПОЗЖЕ'), 'a-later'],
+  // нет: не лучше надетого; сюда не встанет (правило рук, закрытое место); ресурс герою ничего не даст (needless)
+  ['sell', T('НЕ НУЖНО'), 'a-sell'], ['nowear', T('НЕ НУЖНО'), 'a-sell'], ['needless', T('НЕ НУЖНО'), 'a-sell'],
+  // надетому делать нечего: лучше не сделать, шаг не стоит средства, осквернено, крафта у места нет
+  ['done', T('ГОТОВО'), 'a-done'], ['noinvest', T('ГОТОВО'), 'a-done'], ['unchangeable', T('ГОТОВО'), 'a-done'], ['worn', T('ГОТОВО'), 'a-done'],
+  ['inserted', T('ГОТОВО'), 'a-done'], ['replace', T('НА ЗАМЕНУ'), 'a-sell'],
+  // программа не знает
+  ['uncounted', T('НЕ СЧИТАЮ'), 'a-sell']].map(([k, ...x]) => [k, x]))))[kind];
+// число со знаком: «+20», «−23» (минус — типографский); solid — тысячи слитно («−1675»), как в строке предмета
+const signed = (x, solid) => (x > 0 ? '+' : x < 0 ? '−' : '') + Number(Math.abs(x)).toLocaleString(I18N.locale || undefined, {useGrouping: !solid});
+// Числа урона героя и оружия, одно к одному. Большие — коротко, как их пишет poe.ninja (слова автора 2026-12-29: «6 значные
+// числа, это читать не очень комфортно, может быть сокращать до К»): с 10 000 — «148k», с миллиона — «1,48M», тремя
+// цифрами; разные числа от этого стали одинаковыми — цифр больше: «147,6k → 148,2k». Порог — по большему из чисел. Числа самой
+// игры (здоровье, щит, уклонение) не сокращаются. На сервере это же правило — weapondmg.brief
+function brief(...xs) {
+  const say = (x, frac) => Number(x).toLocaleString(I18N.locale || undefined, {useGrouping: false, minimumFractionDigits: frac, maximumFractionDigits: frac});
+  const plain = x => say(x, Number.isInteger(x) ? 0 : 1);
+  if (Math.max(...xs) < 1e4) return xs.map(plain);
+  const len = x => String(Math.trunc(x)).length;
+  const cut = (x, digits) => {
+    if (x < 1e3) return plain(x);
+    const step = 10 ** Math.max(0, len(x) - digits), v = Math.floor(Math.trunc(x) / step + 0.5) * step;
+    const [unit, name] = v >= 1e6 ? [1e6, 'M'] : [1e3, 'k'];
+    return say(v / unit, Math.max(0, digits - len(v / unit))) + name;
+  };
+  let out;
+  for (const digits of [3, 4, 5]) {
+    out = xs.map(x => cut(x, digits));
+    if (new Set(out).size === new Set(xs).size) break;
+  }
+  return out;
+}
 const cxName = cp => (cp.name && cp.base && cp.name !== cp.base ? `${cp.name} · ${cp.base}` : (cp.name || cp.base || T('предмет')));
 // cp нет — шапка только словом и шансом («Верстак»: рисунок и имя предмета — в его шапке); spin — знак загрузки перед
 // словом (задание 36)
@@ -4273,13 +4351,17 @@ function cxPct(o) {
   return sp < 0 ? `<span class="cx-pct">${esc(s)}</span>`
     : `<span class="cx-pct cx-pst"><span class="cx-est">${esc(s.slice(0, sp))}</span>${esc(s.slice(sp + 3))}</span>`;
 }
+// слово уже точно, а шанс ещё считается: на его месте — знак загрузки, как у строк «Поиска»
+const cxCounting = '<span class="cx-pct"><i class="cx-spin"></i></span>';
 function cxHead(cp, word, pct, spin) {
-  return `<div class="cph">${cp ? copyArt(cp) : ''}<span class="cpv">${spin ? '<i class="cx-spin"></i>' : ''}${esc(word)}${pct ? cxPct(pct) : ''}</span>` +
+  return `<div class="cph">${cp ? copyArt(cp) : ''}<span class="cpv">${spin ? '<i class="cx-spin"></i>' : ''}${esc(word)}${pct === true ? cxCounting : pct ? cxPct(pct) : ''}</span>` +
     (cp ? `<span class="cpn">${esc(cxName(cp))}${cp.note ? `<span class="cpnote">${esc(cp.note)}</span>` : ''}</span>` : '') + '</div>';
 }
 // причина — одна приглушённая строка; что решило ответ при строках обоих цветов (задание 24, часть Б) — за точкой, цветом
 // текста: «лучше обоих надетых · решает хаос: 0 → 13%»
-const cxWhy = a => (a.why ? `<div class="cx-why">${esc(a.why)}${a.by ? ` · <span class="cx-by">${esc(a.by)}</span>` : ''}</div>` : '');
+// a.how — как получить белую базу, что названа в причине, когда сама она не падает: «перековать: …», своей строкой
+const cxWhy = a => (a.why ? `<div class="cx-why">${esc(a.why)}${[a.by, a.runes].map(x => (x ? ` · <span class="cx-by">${esc(x)}</span>` : '')).join('')}` +
+  `${a.how ? `<br>${esc(a.how)}` : ''}</div>` : '');
 const cxHole = h => (h ? `<div class="cpw w-check"><span><b>${esc(h.text)}</b>${h.why ? ' · ' + withIcons(h.why, h.icons) : ''}</span></div>` : '');
 // «вместо [картинка] имя» — что предмет сменит (у двуручного — и вещь второй руки); слот пуст — строки нет
 function cxVs(vs) {
@@ -4302,9 +4384,14 @@ const fillHtml = f => `${esc(f[0])}<span class="fv">${esc(f[1])}</span>${esc(f[2
 // приглушённая; мелкая разница и «если остальное равно», пока не решила, — без цвета, как прежде. Строки базы (род,
 // имя) — прежними словами. dec — id строки, что решила ответ (задание 24, часть Б: сказано «решает …») — она обведена.
 function cxLine(ln, dec) {
+  // «Ищем» о разных свойствах (сервер: herostats.seek_line, each): у заголовка чисел нет — они у каждого свойства, под ним
+  if (ln.each) {
+    return `<div class="prow"><div class="pline${ln.delta > 0 ? ' c-up' : ' c-dn'}"><span class="pname">${esc(ln.short)}<span class="sth">${esc(ln.sub || '')}</span></span>` +
+      `<span class="cx-h"></span><span class="cx-d">${ln.delta > 0 ? '▲' : '▼'}</span></div></div>`;
+  }
   if (ln.only) {
     return `<div class="prow"><div class="pline c-up" title="${esc(ln.name || '')}"><span class="pname">${esc(ln.short)}</span>` +
-      `<span class="cx-h"></span><span class="cx-d">${esc(numU(signed(ln.only.v), ln.only.unit || ''))}</span></div></div>`;
+      `<span class="cx-h"></span><span class="cx-d">${esc(numU(signed(ln.only.v, true), ln.only.unit || ''))}</span></div></div>`;
   }
   if (ln.cls === 'kind' || ln.cls === 'base') {
     const nm = t => (t ? esc(ln.cls === 'base' ? splitName(t)[0] : t) : T('нет'));
@@ -4322,46 +4409,69 @@ function cxLine(ln, dec) {
       `<span class="pname">${esc(ln.short)}</span><span class="cx-h"></span><span class="cx-d">${ln.delta > 0 ? '▲' : ln.delta < 0 ? '▼' : '='}</span></div></div>`;
   }
   const u = ln.unit || '', lim = ln.cap != null ? ln.cap : ln.limit, hero = ln.hero !== undefined;
-  const val = (x, p) => (x || p ? `${x ? (u === '%' ? pctText(x) : x + u) : ''}${x && p ? ' · ' : ''}${p ? pctText(p) : ''}` : T('нет'));
-  // минус — типографский, как у разницы у края («−5»); урон оружия (ln.arm) — число программы, а не строки игры: дробь
-  // пишется знаком языка страницы («31,5 → 34,2»)
-  const n = x => (typeof x !== 'number' ? x : ln.arm ? Number(x).toLocaleString(I18N.locale || undefined) : x < 0 ? '−' + Math.abs(x) : x);
-  const from = hero ? `${n(ln.hero)} → ${numU(n(ln.heroNew), u)}` : `${val(n(ln.now), ln.pct)} → ${val(n(ln['new']), ln.pctNew)}`;
+  // plus — прибавка, как её пишет игра («+2» уровня: строка «Ищем»)
+  const val = (x, p) => (x || p ? `${x ? (ln.plus && x > 0 ? '+' : '') + (u === '%' ? pctText(x) : x + u) : ''}${x && p ? ' · ' : ''}${p ? pctText(p) : ''}` : T('нет'));
+  // минус — типографский, как у разницы у края («−5»); урон (ln.arm) — число программы, а не строки игры: дробь пишется
+  // знаком языка страницы («31,5 → 34,2»), тысячи — слитно, как у остальных строк окна («4034 → 3564»), большой — коротко (brief)
+  const n = x => (typeof x !== 'number' ? x : x < 0 ? '−' + Math.abs(x) : x);
+  const [was, will] = ln.arm ? brief(ln.now, ln['new']) : [n(ln.now), n(ln['new'])];
+  // строка «Ищем»: число есть на обеих вещах — единица одна, у второго, как у чисел героя
+  const same = (ln.seek || ln.part) && ln.now && ln['new'] && !ln.pct && !ln.pctNew;
+  const from = hero ? `${n(ln.hero)} → ${numU(n(ln.heroNew), u)}` : same && u === '%' ? `${was} → ${numU(will, u)}` : `${val(was, ln.pct)} → ${val(will, ln.pctNew)}`;
   const d = hero ? Math.round((ln.heroNew - ln.hero) * 10) / 10 : Math.round((ln['new'] - ln.now) * 10) / 10;
   // урон оружия — у края процентом: «28,5 → 34,5», «+21%» (числа урона сами по себе игроку ничего не говорят)
-  const edge = ln.rel != null ? (ln.rel ? pctText(signed(ln.rel)) : '=') : d ? signed(d) : '=';
+  const edge = ln.rel != null ? (ln.rel ? pctText(signed(ln.rel)) : '=') : d ? signed(d, true) : '=';
   const quiet = ln.minor || (ln.group === 'tie' && !ln.decides);
   const cls = ln.cls === 'over' ? ' st-over' : quiet || !ln.delta ? ' cx-q' : ln.delta > 0 ? ' c-up' : ' c-dn';
-  const subs = [ln.cls === 'floor' ? `${T('цель')} ${T('от')} ${numU(ln.floor, u)}` : '', ln.noRunes ? T('без рун слота') : '',
+  const subs = [ln.floor != null ? `${T('цель')} ${T('от')} ${numU(ln.floor, u)}` : '', ln.noRunes ? T('без рун слота') : '', ln.runes ? T('с лучшими рунами') : '',
     ln.dr && ln.dr[0] !== ln.dr[1] ? T('физический урон {0}%', drWords(ln.dr[0] - ln.dr[1])) : '',
     ln.cls === 'over' ? T('сверх') : '', ln.sub || ''].filter(Boolean);
   // свойство игры с одним местом числа (задание 2): значение — на месте числа в названии, «нет» внутри строки игры не
   // пишется (поправка П4): есть только на новом — его число («Приспешники имеют 12% повышение …»), только на надетом —
   // число надетого («+1 к уровню всех камней умений чар хаоса»), на обоих — «10 → 12%», равное — одно; знак — как у
   // строки в игре (FILL). Получено или потеряно — говорят цвет ряда и разница в своей колонке, на своём месте
-  const one = x => numU(n(x), u);
   const pv = hero || ln.pct || ln.pctNew ? null
-    : ln.now && ln['new'] ? (ln.now === ln['new'] ? one(ln.now) : `${n(ln.now)} → ${one(ln['new'])}`)
-      : ln.now ? one(ln.now) : ln['new'] ? one(ln['new']) : null;
-  const fill = pv ? fillOf(ln.id, ln.short, pv) : null;
-  return `<div class="prow"><div class="pline${cls}${dec && ln.id === dec ? ' cx-dec' : ''}" title="${esc(ln.name || '')}"><span class="pname">${fill ? fillHtml(fill) : esc(ln.short)}` +
+    : ln.now && ln['new'] ? (ln.now === ln['new'] ? '' : `${was} → `) + numU(will, u)
+      : ln.now ? numU(was, u) : ln['new'] ? numU(will, u) : null;
+  const fill = pv ? fillOf(ln.prop || ln.id, ln.short, pv) : null;
+  // часть живучести (ln.firm): цветом — только разница, и только та, что её меняет
+  const part = (ln.firm || ln.part) && ln.cls !== 'over' && ln.delta ? (ln.delta > 0 ? ' cx-pu' : ' cx-pd') : '';
+  return `<div class="prow"><div class="pline${cls}${part}${dec && ln.id === dec ? ' cx-dec' : ''}" title="${esc(ln.name || '')}"><span class="pname">${fill ? fillHtml(fill) : esc(ln.short)}` +
     (subs.length ? `<span class="sth">${esc(subs.join(' · '))}</span>` : '') + '</span>' +
     `<span class="cx-h">${fill ? '' : esc(from)}${lim != null ? `<i>${T('из')} ${esc(lim)}</i>` : ''}</span>` +
     `<span class="cx-d">${edge}</span></div></div>`;
 }
-// Строки боссов — той же грамматикой, одна строка — один факт (счёт тира по видам боссов {one, may, safe}:
-// bossdanger.stage_counts; только на шаге карт и когда он меняется): «Убьют с одного удара» — по one, «Могут убить» — по
-// may, каждая — когда её число меняется; «40 → 39» и серым «из 85», у края разница; серая подпись «Боссы карт T1» — у
-// первой из показанных. Цвет: «убьют» — по своей разнице (меньше — зелёная); «могут убить» — по своей, только когда
-// «убьют» не изменилось, иначе без цвета, разница приглушённая (поправка К4 ведущей: боссы, что ушли из «убьют», часто
-// встают в «могут убить» — рост там не ухудшение)
+// Итог героя и из чего он — одним блоком: его строка — заголовок цвета tone, части — под ней, в той же рамке; dec — он решил ответ
+const cxBox = (tone, dec, head, parts) => `<div class="cx-box${tone}${dec ? ' cx-dec' : ''}">${head}<div class="cx-parts">${parts}</div></div>`;
+// Часть «Урона героя» (программа: _damage_told): строка предмета словами игры и сколько урона герой с нею получает или без неё теряет.
+// Меньше 1% здесь нет; доли перемножаются, поэтому их сумма — не процент заголовка
+const cxShare = x => `<div class="prow"><div class="pline cx-q ${x.up ? 'cx-pu' : 'cx-pd'}"><span class="pname">${esc(x.text)}</span>` +
+  `<span class="cx-h"></span><span class="cx-d">${x.rel == null ? '' : pctText(signed(x.rel))}</span></div></div>`;
+// Строки о герое по порядку. «Выживаемость героя» и её части (ln.firm: здоровье, щит, уклонение, сопротивления…), «Урон героя» и его (ln.of) —
+// блоками: видно, из чего процент. Остальные строки — сами по себе
+function cxLines(lines, dec) {
+  const firm = lines.some(ln => ln.id === 'hero_survival') ? lines.filter(ln => ln.firm) : [];
+  return lines.filter(ln => !firm.includes(ln)).map(ln => {
+    // у «Выживаемости героя» за её статами — строки вещей об ударе по герою (ln.of): «33% шанс избежать снаряда», −5%
+    const parts = ln.id === 'hero_survival' ? firm.map(x => cxLine(x, dec)).concat((ln.of || []).map(cxShare)) : ln.each ? ln.each.map(x => cxLine(x)) : (ln.of || []).map(cxShare);
+    return parts.length ? cxBox(ln.minor || !ln.delta ? '' : ln.delta > 0 ? ' c-up' : ' c-dn', dec === ln.id, cxLine(ln), parts.join('')) : cxLine(ln, dec);
+  }).join('');
+}
+// Боссы карт — одно число: средний по боссам тира шанс, что сильнейший удар убьёт, если попал (risk: bossdanger.stage_danger;
+// только на шаге карт и когда счёт меняется). Под ним, в той же рамке, — из чего оно: сколько боссов убьют «наверняка» и
+// сколько «могут», каждая — когда её число меняется. Боссы перетекают из одной в другую, поэтому цвет строки — по одному числу
+// (слова автора 2026-12-30: «это так сказать расшифровка некого единого параметра а не два независимых»), а «могут» цвета не
+// имеет вовсе. После округления число то же — строка тихая, у края «=»
 function cxBoss(x) {
   if (!x) return '';
-  const b = x.before, a = x.after, paint = a.one === b.one;
-  return [[T('Убьют с одного удара'), b.one, a.one, true], [T('Могут убить'), b.may, a.may, paint]].filter(r => r[1] !== r[2]).map(([name, was, now, tint], i) =>
-    `<div class="prow"><div class="pline ${!tint ? 'cx-q' : now < was ? 'c-up' : 'c-dn'}"><span class="pname">${name}` +
-    (i ? '' : `<span class="sth">${T('Боссы карт T{0}', x.tier)}</span>`) + '</span>' +
-    `<span class="cx-h">${was} → ${now}<i>${T('из')} ${x.total}</i></span><span class="cx-d">${signed(now - was)}</span></div></div>`).join('');
+  const b = x.before, a = x.after, d = a.risk - b.risk, tone = !d ? '' : d < 0 ? ' c-up' : ' c-dn';
+  const line = (cls, name, was, now, edge) => `<div class="prow"><div class="pline${cls}"><span class="pname">${name}</span>` +
+    `<span class="cx-h">${was} → ${now}</span><span class="cx-d">${edge}</span></div></div>`;
+  const part = (name, was, now, cls) => (was === now ? '' : line(' cx-q' + cls, name, was, `${now}<i>${T('из')} ${x.total}</i>`, signed(now - was)));
+  const whole = line(tone || ' cx-q', `${T('Удар босса убьёт')}<span class="sth">${T('Боссы карт T{0}', x.tier)}</span>`, b.risk, pctText(a.risk),
+    d ? pctText(signed(d)) : '=');
+  const parts = part(T('наверняка##боссы'), b.one, a.one, a.one < b.one ? ' cx-pu' : ' cx-pd') + part(T('могут##боссы'), b.may, a.may, '');
+  return parts ? cxBox(tone, false, whole, parts) : whole;
 }
 // «не в счёт» — всё, что есть на предмете и на надетом, но не вошло в строки о герое: стат модели с разницей со знаком,
 // строка, которую модель не читает, — текстом игры; только на надетом — «уйдёт: …»
@@ -4369,7 +4479,7 @@ function cxBoss(x) {
 // «узел»» и следом, с отступом, «заново: эмоции» (рецепт); метки нет — строка как есть
 const cxOff = o => (o.anoint ? `<div class="cx-off"><span>${esc(T('уйдёт: зачарование «{0}»', o.anoint.name))}</span><span class="cx-d"></span></div>` +
     ((o.anoint.recipe || []).length ? `<div class="cx-off cx-re"><span>${T('заново:')} ${o.anoint.recipe.map(esc).join(' → ')}</span><span class="cx-d"></span></div>` : '')
-  : `<div class="cx-off"><span>${esc(o.text)}</span><span class="cx-d">${o.kind === 'stat' ? esc(numU(signed(o.diff), o.unit || '')) : ''}</span></div>`);
+  : `<div class="cx-off"><span>${esc(o.text)}</span><span class="cx-d">${o.kind === 'stat' ? esc(numU(signed(o.diff, true), o.unit || '')) : ''}</span></div>`);
 // «Надеть» снимает не только то, что названо «вместо …»: с поясом, у которого ячеек меньше, уходит оберег лишней ячейки, с
 // амулетом — его зачарование, с предметом, что даёт умение, — камни поддержки этого умения (sup). Какой копия ни станет, они
 // уйдут, поэтому сказано о них при любом ответе: и при «ПОПРОБОВАТЬ», где остальных строк нет, и под кнопкой переноса
@@ -4379,7 +4489,7 @@ function cxGoes(ra) {
   return gone.length ? `<div class="cx-goes">${gone.map(cxOff).join('')}</div>` : '';
 }
 // шаг (верный: сущность; у белого — Сфера превращения, потом сущность) — строками средства с картинкой и строкой исхода;
-// задание 24: у «ОСТАВИТЬ» со Сферой усиления первой — шаги по номерам, под ней — почему хуже не станет; у «ПОПРОБОВАТЬ» —
+// задание 24: у «УЛУЧШИТЬ» со Сферой усиления первой — шаги по номерам, под ней — почему хуже не станет; у «ПОПРОБОВАТЬ» —
 // подпись «если выпадет» и строки шанса грамматикой «Поиска»
 // строка «＋ …» шага (задание 41) — видом ингредиента, шанс справа: «＋» — в колонке номера шага, значок и название — под
 // значками и названиями средства (а не отступом исходов)
@@ -4425,16 +4535,17 @@ function goesLine(row) {
   return gone.length ? `<div class="cpw">${gone.map(o => `<span>${esc(o.text)}</span>`).join('')}</div>` : '';
 }
 // Проверка надевания и «Не хватит» — одной строкой под причиной, слова прежние: слово проверки первым, за ним числа через
-// точку; «НЕ НАДЕТЬ» — красная, как до задания 23, «ОСТОРОЖНО» и «Не хватит» — янтарные (поправка К2 ведущей); подсказка с
+// точку; «надеть нельзя» — красная, как до задания 23, «ОСТОРОЖНО» и «Не хватит» — янтарные (поправка К2 ведущей); подсказка с
 // атрибутами героя — та же, что у прежней строки (wearLine)
 function cxWear(row, said) {
   const w = row.wear;
   if (!w || !w.lines || !w.lines.length) return '';
-  // слово окна уже «НЕ НАДЕТЬ» (said) — второй раз его не пишем
-  const head = said ? '' : w.state === 'no' ? T('НЕ НАДЕТЬ') : w.state === 'drop' ? T('ОСТОРОЖНО') : '';
+  if (said) return '';        // правило рук — уже причина слова
+  const head = w.state === 'drop' ? T('ОСТОРОЖНО') : '';
   const tip = (wearLine(row).match(/title="([^"]*)"/) || [])[1] || '';
+  // чем закрыть нехватку атрибута (craftdesk.Desk.cover) — своей строкой под ней
   return `<div class="cpw ${w.state === 'no' ? 'w-no' : 'w-check'}" title="${tip}"><span>${head ? `<b>${head}</b> · ` : ''}` +
-    `${w.lines.map(esc).join(' · ')}</span></div>`;
+    `${w.lines.map(esc).join(' · ')}${w.cover ? `<span class="cpw-fix">${esc(w.cover)}</span>` : ''}</span></div>`;
 }
 // Блок ответа. a — слово, шанс, причина и «решает» (окно — ответ окна cp.answer; карточка слота и «Верстак» — ответ своей
 // строки); ra — шаги, «вместо», строки о герое, «не в счёт» (ответ строки row.answer); cp — предмет: рисунок и имя в шапке
@@ -4442,7 +4553,7 @@ function cxWear(row, said) {
 // надевания, кнопки слота и «Надеть». Без o.row — слово, шанс, причина, проверка надевания и шаги («Верстак»: сравнение с
 // надетым — дело окна). [html, класс цвета слова]
 // виды ответа найденного предмета, которые рисует блок (надетый и «?» — прежний вид)
-const CX_FOUND = ['wear', 'keep', 'try', 'sell', 'notbetter', 'no', 'insert', 'later', 'inserted'];
+const CX_FOUND = ['wear', 'keep', 'try', 'sell', 'uncounted', 'no', 'insert', 'later', 'inserted'];
 // Доля бонусов надетого предмета: числа героя в сравнении посчитаны с ней — тихой строкой под строками ответа (cxBlock: окно и
 // карточка слота; прежняя шапка карточки copyMore — под рунами): что её меняет и сколько процентов бонусов идёт герою. Правило
 // рук (id: фокус при посохе — «Орудия власти») — о второй руке; свойство игры («увеличение бонусов от надетого колчана») — с
@@ -4459,21 +4570,24 @@ function shareLine(st) {
   return [sh, ...(sh.also || [])].map(x => `<div class="cpp"><span>${esc(said(x))}</span></div>`).join('');
 }
 function cxBlock(cp, a, ra, o) {
-  const [word, cls] = answerWord(a.kind) || ['?', 'a-sell'], row = o.row;
+  // нужен герою (keep): есть верный шаг — «УЛУЧШИТЬ», иначе он чего-то ждёт
+  const step = ra.kind === 'keep' && ra.step;
+  // исход «попробовать» известен точно (a.sure) — это верный шаг: «УЛУЧШИТЬ» без процента
+  // а чего-то ждёт и после шага (ra.awaits) — «ПОЗЖЕ»: шаг и строки «после сущности» говорят, ради чего её беречь
+  const [word, cls] = answerWord(a.kind === 'keep' && step && !ra.awaits || a.kind === 'try' && a.sure ? 'improve' : a.kind) || ['?', 'a-sell'], row = o.row;
   if (a.kind === 'try') {
     // «ПОПРОБОВАТЬ N%» (задание 24): шаг — синие сферы и строки «если выпадет»; строк о герое нет — у предмета ещё нет
     // будущих чисел (что после шага — ответит следующая копия); что снимет «Надеть», от них не зависит — сказано (cxGoes)
-    return [cxHead(cp, word, a.oddsText) + cxWhy(a) + (ra.kind === 'try' && ra.step ? cxStep(ra.step) : '') + (o.slots || '') +
+    return [cxHead(cp, word, a.sure ? null : a.counting || a.oddsText) + cxWhy(a) + (ra.kind === 'try' && ra.step ? cxStep(ra.step) : '') + (o.slots || '') +
       (row ? cxVs(ra.vs) + cxGoes(ra) : ''), cls];
   }
-  const step = ra.kind === 'keep' && ra.step;
   if (!row) return [cxHead(cp, word) + cxWhy(a) + (o.wear || '') + (step ? cxStep(step) : ''), cls];
   const after = step && ra.after;
   const st = row.st;
   const lines = after ? after.lines : st ? st.lines : [];
   const none = !after && st && st.empty ? `<div class="prow"><div class="pline st-over"><span class="pname">${T('на этом слоте ничего не ищем')}</span></div></div>` : '';
   const bz = after ? after.bz : row.bz;
-  const body = none + lines.map(ln => cxLine(ln, ra.dec)).join('') + cxBoss(bz);
+  const body = none + cxLines(lines, ra.dec) + cxBoss(bz);
   return [cxHead(cp, word) + cxWhy(a) + (o.wear || '') + cxHole(ra.hole) +
     (step ? cxStep(step) : '') + (o.slots || '') + cxVs(ra.vs) + (after ? `<div class="cx-sec">${esc(step.caption)}</div>` : '') +
     (body ? `<div class="plist cmp">${body}</div>` : '') + (body ? shareLine(st) : '') + (ra.offs || []).map(cxOff).join(''), cls];
@@ -4487,22 +4601,46 @@ function cxWorn(cp, a, o) {
   // подписи строк («поймать», «потом», «искать»…) — своим столбцом, только когда они есть; строка «＋ …» (задание 41) —
   // видом ингредиента, во всю ширину подписи и текста: «＋» у края, значок и название — под значком и названием средства;
   // своей подписью столбец не открывает
-  const lab = (a.lines || []).some(r => r.label && !isAdd(r)), add = (a.lines || []).some(isAdd);
+  const add = (a.lines || []).some(isAdd);
   // шаг с гнездом «потом» (задание 6, макет 8; строка means): средство — строкой на ингредиент со значком, «＋» у следующих,
   // обычным весом (тот же вид, что «потом» в «Улучшении надетого»: первым читается шаг «Дальше»); что даёт и шанс — своей
   // строкой ниже
   const mn = r => `<span class="cx-mn${ingParts(r.text) ? ' cx-mk' : ''}">${means(r.text, r.icons, null)}</span>`;
-  const out = (a.lines || []).map(r => (isAdd(r) ? addLine(r, null, {bold: true, cls: 'cx-aw'})
+  const told = (rows, lab = rows.some(r => r.label && !isAdd(r))) => (o_ => o_ ? `<div class="cx-out${lab ? ' lab' : ''}">${o_}</div>` : '')(rows.map(r => (isAdd(r) ? addLine(r, null, {bold: true, cls: 'cx-aw'})
     : (lab ? `<span class="cx-l">${esc(r.label || '')}</span>` : '') + (r.means ? mn(r) : `<span${r.mut ? ' class="mut"' : ''}>${esc(r.text)}</span>`)) +
-    `<b${r.mut ? ' class="mut"' : ''}>${cxOdds(r.odds)}</b>`).join('');
+    `<b${r.mut ? ' class="mut"' : ''}>${cxOdds(r.odds)}</b>`).join('')), out = told(a.lines || []);
   // средство из нескольких ингредиентов — строкой на ингредиент (задание 41, means); есть «＋» — отступ под колонку «＋»
   const mk = add || (a.tool && ingParts(a.tool.text)) ? ' cx-mk' : '';
   // из надетого рунами куют базу плана — рядом с местом: это о самом предмете, а не причина слова
   const own = (cp && cp.rows || []).find(r => r.row === a.row), forge = own && own.base && own.base.forge;
   const block = a.tool || out || a.text ? '<div class="cx-step">' + (a.tool ? `<div class="cx-tool${mk}">${means(a.tool.text, a.tool.icons, null, add)}</div>` : '') +
-    (out ? `<div class="cx-out${lab ? ' lab' : ''}">${out}</div>` : a.text ? `<div>${withIcons(a.text, a.textIcons)}</div>` : '') + '</div>' : '';
-  return [cxHead(cp, word) + (o.slot ? `<div class="cx-st">${a.jewel ? T('вставлено') : T('надето')} · ${esc(a.slotName || '')}${forge ? ' · ' + esc(forge) : ''}</div>` : '') +
-    cxWhy(a) + block + (o.into || ''), cls];
+    (out || (a.text ? `<div>${withIcons(a.text, a.textIcons)}</div>` : '')) + '</div>' : '';
+  // что ещё искать (a.more) — под итогом шага: к нему оно не относится
+  return [cxHead(cp, word, a.oddsText) + (o.slot ? `<div class="cx-st">${a.jewel ? T('вставлено') : T('надето')} · ${esc(a.slotName || '')}${forge ? ' · ' + esc(forge) : ''}</div>` : '') +
+    cxWhy(a) + block + (a.after ? `<div class="plist cmp">${cxLines(a.after.lines)}</div>` : '') + (a.more ? `<div class="cx-step">${told(a.more)}</div>` : '') + (o.into || ''), cls];
+}
+// «Рискнуть» (riskorb.rows; рисунок — work/damage/f2-exam/next/ready/risk.png, слова автора 31.12.2026: «хочется точно такого же понимания влияния»):
+// «Божественная сфера» и «Сфера ваал» на надетой вещи, с которой на картах больше нечего делать. Вид — как у сравнения: итог героя от худшего
+// исхода до лучшего, под ним — строки вещи со своим весом; что итог не двигает — внизу, тихо. Что даёт край исхода (tip) — подсказкой
+function rkBlock(r) {
+  if (!r || r === 'wait') return '';
+  const one = x => `<i class="${x > 0 ? 'g' : x < 0 ? 'd' : 'z'}">${x ? esc(signed(x)) : '0'}</i>`;
+  const rel = (lo, hi) => pctText(lo === hi ? one(lo) : `${one(lo)}…${one(hi)}`);
+  const line = (cls, name, was, edge, tip) => `<div class="risk-r${cls}${was ? '' : ' w'}"${tip ? ` title="${esc(tip)}"` : ''}><span>${esc(name)}</span>` +
+    (was ? `<span>${was}</span>` : '') + `<span>${edge}</span></div>`;
+  const span = (now, lo, hi, unit) => (now == null ? '' : `${esc(now)} → ${esc(lo)}–${unit === '%' ? pctText(esc(hi)) : esc(hi)}`);
+  const orb = x => {
+    const rows = x.rolls || x.rows || [], quiet = rows.filter(y => !y.of);
+    const body = (x.totals || []).map(t => {
+      const [now, lo, hi] = t.id === 'damage' ? brief(t.now, t.lo, t.hi) : [t.now, t.lo, t.hi];
+      return line(' hd', t.name, span(now, lo, hi), rel(t.relLo, t.relHi)) +
+        rows.filter(y => y.of === t.id).map(y => line('', y.text, span(y.now, y.lo, y.hi, y.unit), rel(y.relLo, y.relHi), y.tip)).join('');
+    }).join('') + quiet.map(y => line(' q', y.text, span(y.now, y.lo, y.hi, y.unit),
+      y.diff ? `${one(y.diff[0])}…${one(y.diff[1])}` : esc(y.idle || T('на итог не влияет')), y.tip)).join('');
+    return `<div class="risk-o"><div class="risk-h">${x.icon ? `<img src="/icons/${esc(x.icon)}.webp" alt="" data-hide>` : ''}<b>${esc(x.name)}</b><span><i class="g">${esc(T('лучше {0}%', x.better))}</i> · <i class="d">${esc(T('хуже {0}%', x.worse))}</i></span></div>` +
+      `<div class="risk-t">${body}</div>${x.note ? `<div class="risk-n">${esc(x.note)}</div>` : ''}</div>`;
+  };
+  return `<div class="risk"><h4>${T('Рискнуть')}</h4>${[r.divine, r.vaal].filter(Boolean).map(orb).join('')}</div>`;
 }
 // Новая копия ещё считается (задание 36; слова автора 2026-12-04: «при открытии очищайте старое содержимое, отобразите
 // знак загрузки»): прежнего ответа нет — рисунок и имя нового предмета, на месте слова вращающийся знак и «СЧИТАЮ»
@@ -4519,7 +4657,7 @@ function cxRes(cp) {
   // два стата — в две строки, «оценка · 25%» — в одну
   const val = r => r.sure === false ? esc(r.value) : esc(r.value || '').split(' · ').join('<br>');
   const best = !a ? '' : `<div class="iv-r">${pic(a.icon) || '<span></span>'}<div><div class="iv-n">${esc(a.title)}</div><div class="iv-s">${esc(a.sub)}</div>` +
-    `${line(a)}${add(a)}</div><div class="iv-e">${a.value ? `<b${cp.verdict === 'put' ? ' class="ok"' : ''}>${val(a)}</b>` : ''}` +
+    `${add(a)}${line(a)}</div><div class="iv-e">${a.value ? `<b${cp.verdict === 'put' ? ' class="ok"' : ''}>${val(a)}</b>` : ''}` +
     `${a.note ? `<span>${esc(a.note)}</span>` : ''}</div></div>`;
   const rest = rows.slice(1).map(r => {
     const what = r.add && (r.name || !a.add || a.add.name !== r.add.name) ? ' ' + r.add.name : '';
@@ -4672,6 +4810,9 @@ function craftPage() {
       const fixes = n.fixes || [];
       if (!fixes.length) {
         const who = n.restText || '';
+        // руна под этот стат есть, но гнёзда отданы рунам, от которых герой живучее (Desk.outrun)
+        // то же о сущности на синей надетой вещи: место отдано той, что усилит героя сильнее
+        if (n.outrun) return row(left, ln(h((n.outrun === 'essence' ? T('другая сущность усилит героя сильнее') : T('другие руны поднимают выживаемость сильнее')) + (who ? ' · ' + T('остальное закроет новый предмет: {0}', who) : '')), '', 'mut') + others);
         return row(left, ln(h(who ? T('надёжного способа нет — закроет новый предмет: {0}', who) : T('надёжного способа нет')), '', 'mut') + others);
       }
       let out = fixes.map(fix).join('');
@@ -4706,7 +4847,8 @@ function craftPage() {
   // Белая база под крафт (задание 47): последней строкой слота, видом строк «другая база: …» — серым, число справа:
   // подпись, значок базы и её название (длинное название переносится под название); пока счёт идёт — на месте числа знак
   // счёта окна. Подсказка всей строки — первое средство пути (полным именем). Поля нет — строки нет. Под ней — серая строка
-  // «позже» (задание 48: later — готовая строка на языке страницы), видом серых строк «Поиска»; есть и при знаке счёта
+  // «позже» (задание 48: later — готовая строка на языке страницы), видом серых строк «Поиска»; есть и при знаке счёта. Базу, что
+  // сама не падает, куют: из чего — такой же серой строкой первой (how)
   function craftRow(c) {
     if (!c || !c.base) return '';
     const tip = !c.pending && c.first ? ` title="${h(T('сначала: {0}', c.first))}"` : '';
@@ -4714,7 +4856,7 @@ function craftPage() {
     return `<span class="cr-cft"${tip}><span class="g"></span><span class="x mut"><span class="ing-lab"><span>${h(T('белая база под крафт'))}\u00a0</span>` +
       `<span class="ing-in">${name}</span></span></span>` +
       (c.pending ? '<span class="v cr-vw"><i class="cx-spin"></i></span>' : val(c.odds)) + '</span>' +
-      (c.later ? ln(h(glue(short(c.later))), '', 'mut') : '');
+      [c.how, c.later].map(x => (x ? ln(h(glue(short(x))), '', 'mut') : '')).join('');
   }
   function findRow(r) {
     const f = r.find || {};
@@ -4746,7 +4888,21 @@ function craftPage() {
     // белая база под крафт (задание 47) — последней строкой
     out.push(craftRow(f.craft));
     // рисунок — только у названной базы: по нему её узнают на полу; у «любой базы» место рисунка пустое
-    return row(what(f.base ? f.icon : null, f.base ? short(f.base) : T('любая база'), r.name, f.own), out.join(''));
+    return row(what(f.base ? f.icon : null, f.base ? short(f.base) : T('любая база'), nest ? T('Гнездо {0}', f.place) : r.name, f.own), out.join(''));
+  }
+  // Самоцвет, который назвал план: к какому шагу, где берут и по силам ли герою босс, с которого он падает. Шанса у такой строки нет
+  function aimRow(a) {
+    const f = a.foe || {}, say = (s, n) => s.replace('{0}', n).replace('{1}', f.m);
+    const hit = f.one ? T('босс пока смертелен: {0}', say(bzHits(f.one, f.m), f.one)) : f.may ? T('босс пока опасен: {0}', say(bzHitsMay(f.may, f.m), f.may)) : '';
+    return row(what(a.icon, short(a.name), a.nest), ln(h(T('цель плана') + (a.step ? ' · ' + a.step : '')), '', 'mut') +
+      (a.got ? ln(h(glue(a.got))) : '') + (hit ? ln(h(hit), '', 'due') : '') + oilRow(a.oil));
+  }
+  // Чем самоцвет намазать: значок эмоции — в жёлобе, её польза — тем же словом, что в окне F2; без узла атласа она не падает — сказано под ней
+  function oilRow(o) {
+    if (!o) return '';
+    const no = (o.atlas || []).join(', ');
+    return ln(tmpl(T('эмоция: %s'), h(glue(short(o.name)))) + (o.said ? ' · ' + h(o.said) : ''), '', '', o.icon ? pic(o.icon, 'cr-ri') : '') +
+      (no ? ln(h(o.atlas.length > 1 ? T('падает с узлами атласа: {0}', no) : T('падает с узлом атласа «{0}»', no)), '', 'mut') : '');
   }
   // искать нечего — внизу приглушённо: рисунок и база надетого (у уникального — его имя), одна серая строка с причиной. Есть
   // строка «белая база под крафт» (задание 47) — она последней, и строка слота не приглушается: искать есть что
@@ -4787,12 +4943,16 @@ function craftPage() {
     }
     // шаг с гнездом «потом» (задание 6): после строк шага — тем же видом, что «потом» подготовительного шага выше (средство
     // строками ингредиентов; у руны на место руны «на место «…»» — серым, как у шага первым); под ним — что даёт и шанс
+    // цена руны на место руны — строкой под её исходом, как в «Нуждах»
+    const cost = x => (x.price ? ln(h(x.price), '', 'cost') : '');
+    out += cost(u);
     const af = u.after;
     if (af) {
       const [pa, pb] = af.swap ? aroundParts(af.swap.out) : ['', ''];
       const mean = af.swap ? ingLine(af.swap.tool, af.icons, short, {more: true, head: pa, tail: pb}) : means(af.tool, af.icons, short);
-      out += ln(`<span class="ing-lab"><span class="mut">${h(T('потом'))}\u00a0</span><span class="ing-in">${mean}</span></span>`, '', '');
+      out += ln(`<span class="ing-lab"><span class="mut">${h(af.label)}\u00a0</span><span class="ing-in">${mean}</span></span>`, '', '');
       for (const x of af.lines || []) out += ln(h(glue(x.text)), x.odds || '', x.mut ? 'mut' : '');
+      out += cost(af);
     }
     // средство не стоит тратить (порог F2 по ресурсу): строка приглушена, последней — почему
     if (u.small) out += ln(h(u.small), '', 'mut');
@@ -4823,9 +4983,11 @@ function craftPage() {
     const head = `<div class="cr-head"><h3>${h(T('Поиск экипировки'))}</h3>` + (live.length ? '<span class="cr-at">' +
       (at ? fill(T('ловить: {0}', '\u0001'), `<b>${h(at)}</b>`) + ' · ' : '') + `${h(T('шанс — на один найденный предмет'))}</span>` : '') +
       '</div>';
+    // самоцветы плана — над строкой «Самоцветы», а нет её — после того, что есть где искать
+    const aims = ((D.slots || {}).aims || []).map(aimRow).join(''), nest = live.find(r => r.slot === 'jewels');
     return `<section class="cr-card cr-list" id="cr-slots">${head}` +
-      (all.length ? live.map(findRow).join('') + dim.map(dimRow).join('') : `<div class="cr-none">${h(T('В плане нет слотов на этом шаге'))}</div>`) +
-      '</section>';
+      (all.length || aims ? live.map(r => (r === nest ? aims : '') + findRow(r)).join('') + (nest ? '' : aims) + dim.map(dimRow).join('')
+        : `<div class="cr-none">${h(T('В плане нет слотов на этом шаге'))}</div>`) + '</section>';
   }
 
   // --- Верстак (был «На столе») ---------------------------------------------------------------------------------------
@@ -4884,9 +5046,9 @@ function craftPage() {
     // найденный предмет (задание 31, Г): ответ — блок окна сравнения (cxBlock) без строк о герое, «вместо» и «не в счёт» —
     // слово, шанс, причина, шаги (found — тот же ответ, что у строки окна); отдельного «Сейчас» нет — это шаг 1 ответа
     const f = !t.worn && t.found && CX_FOUND.includes(t.found.kind) ? t.found : null;
-    // правило рук — строкой под предметом, как под шапкой окна: в эту руку не встанет — «НЕ НАДЕТЬ · почему»; двуручное
-    // в основную — что уйдёт из другой руки (ответ ниже меряет против пары). Слово блока уже «НЕ НАДЕТЬ» — строки нет
-    if (t.hand && !(f && f.kind === 'no')) out += `<div class="cpw${t.hand.state === 'no' ? ' w-no' : ''}"><span>${h(t.hand.state === 'no' ? T('НЕ НАДЕТЬ') + (t.hand.why ? ' · ' + t.hand.why : '') : (t.hand.line || ''))}</span></div>`;
+    // правило рук — строкой под предметом, как под шапкой окна: в эту руку не встанет — почему; двуручное
+    // в основную — что уйдёт из другой руки (ответ ниже меряет против пары). Причина блока уже говорит это — строки нет
+    if (t.hand && !(f && f.kind === 'no')) out += `<div class="cpw${t.hand.state === 'no' ? ' w-no' : ''}"><span>${h(t.hand.line || t.hand.why || '')}</span></div>`;
     if (t.cells) {
       out += `<div class="cr-grid"><div class="cr-side">${h(T('Префиксы'))}</div><div class="cr-side">${h(T('Суффиксы'))}</div>`;
       // строк — сколько мест на сторону у класса (вещи — 3, самоцвет — 2): места даёт сервер
@@ -4897,10 +5059,10 @@ function craftPage() {
     if (f) {
       // проверка надевания — строкой блока, как в окне (2б п. 13: предмет, который герой не наденет, незачем и крафтить);
       // «уйдёт: …» двуручного в ней не повторяется — оно строкой под шапкой; у руки «нельзя» правило рук — в ней, слово
-      // блока «НЕ НАДЕТЬ» второй раз не пишется
+      // блока второй раз не пишется
       const w = t.wear && Object.assign({}, t.wear, {lines: (t.wear.lines || []).filter(x => !t.hand || x !== t.hand.line || t.hand.state === 'no')});
       const no = f.kind === 'no', wear = cxWear({wear: w}, no);
-      const a = no ? Object.assign({}, f, {kind: 'nowear'}, wear ? {why: null} : {}) : f;
+      const a = no ? Object.assign({}, f, {kind: f.later ? 'keep' : 'nowear'}) : f;
       const [html, cls] = cxBlock(null, a, f, {wear});
       // под блоком — глубина «Верстака» для первого шага на удачу (серое «позже: средство — где · шанс», «Что из выпавшего
       // полезно»), потом — что идёт после шагов ответа
@@ -4915,11 +5077,11 @@ function craftPage() {
     if (own) {
       const [html, cls] = cxWorn(null, own, {});
       const more = pickList(t.pick, t.at) + nextLine(t);
-      return out + `<div class="cxp ${cls}">${html}</div>` + (more ? `<div class="cr-step">${more}</div>` : '') + '</section>';
+      return out + `<div class="cxp ${cls}">${html}</div>` + rkBlock(t.risk) + (more ? `<div class="cr-step">${more}</div>` : '') + '</section>';
     }
     const s = t.step;
     if (!s) return out + line(t.answer) + '</section>';
-    // не надетый, которого стоит оставить (задание 14, А): «Оставить» и зачем — над шагом
+    // не надетый, который герою нужен (задание 14, А): «Улучшить» или «Позже» и зачем — над шагом
     if (t.answer && t.answer.hold === 'keep') out += line(t.answer);
     const sure = s.odds === T('наверняка');
     // шанс шага на удачу — в строке шага, раньше «проще» и «позже» (задание 11, пункт 4); у шага наверняка — строкой «✓»
@@ -5678,7 +5840,7 @@ function copyCur(v) {
 const copyWait = r => !!(V && V.copy && V.copy.pending && (V.copy.rows || []).some(x => x.row === r.id));
 // Готовый ответ — одним словом: решает первая строка, где есть заметная разница (база, потом редкие
 // статы слота), а если такой нет — общий счёт остальных статов.
-const VERDICT = {better: T('ЛУЧШЕ'), worse: T('ХУЖЕ'), same: T('ТАК ЖЕ'), worn: T('НАДЕТО'), unknown: '?'};
+const VERDICT = {better: T('ЛУЧШЕ'), worse: T('ХУЖЕ'), same: T('ТАК ЖЕ')};
 // Сколько сравнению осталось жить: оно само уходит со страницы через минуту после копии, полоска
 // по нижнему краю шапки убывает всё это время. Время ведёт программа (она и убирает сравнение).
 // Продлить его нельзя: нужно ещё раз — вещь копируют в игре заново.
@@ -5700,7 +5862,7 @@ const wearStop = row => !!row.wear && (row.wear.state === 'no' || row.wear.state
 // слота): ответ и «почему» с числами. Ответ один: следующий шаг, дыра в стате с пределом, если предмет надеть, или достойна
 // ли белая база синих сфер. Срока плана здесь нет: цель крафта — лучше надетого.
 const CRAFT_KIND = {next: 'k-next', hole: 'k-hole', yes: 'k-yes', no: 'k-no', keep: 'k-no', done: 'k-yes', wait: 'k-no', stop: 'k-no'};
-// не надетый предмет: «Оставить» / «Продать» (задание 14, А) — цвет по ответу на этот вопрос, а не по виду шага
+// не надетый предмет: «Улучшить» / «Позже» / «Не нужно» (задание 14, А) — цвет по ответу на этот вопрос, а не по виду шага
 const craftKind = c => (c.hold === 'keep' ? 'k-yes' : c.hold === 'sell' ? 'k-no' : CRAFT_KIND[c.kind] || 'k-no');
 function craftLine(row) {
   const c = row && row.craftLine;
@@ -5733,8 +5895,8 @@ function copyMore(cp, row) {
   const st = row.st, blind = row.verdict === 'unknown';
   return wearLine(row) + goesLine(row) + (blind ? '' : runeLine(st) + shareLine(st)) + anointLine(cp, row) +
     // при сравнении по статам статы билда стоят строками ниже (одинаковые на обеих вещах не показаны
-    // вовсе) — под шапкой остаётся только то, чего билд не ведёт
-    statChips(cp.stats, st ? new Set(st.lines.map(l => l.id).concat(st.same || [])) : null);
+    // вовсе, свойства урона — внутри «Урона героя») — под шапкой остаётся только то, чего билд не ведёт
+    statChips(cp.stats, st ? inLines(st.lines, st.turned && st.turned[1], (st.same || []).concat(st.dealt ? st.dealt.stats : [])) : null);
 }
 function copyTop(cp, row, pop) {
   const st = row.st;
@@ -5742,7 +5904,7 @@ function copyTop(cp, row, pop) {
   // Надеть нельзя или замена выключит надетое: это и есть ответ, что бы ни говорили статы — их слово
   // остаётся рядом мелко.
   const stop = wearStop(row);
-  const word = !stop ? VERDICT[row.verdict] || '?' : row.wear.state === 'no' ? T('НЕ НАДЕТЬ') : T('ОСТОРОЖНО');
+  const word = blind || stop && row.wear.state === 'no' ? answerWord('uncounted')[0] : stop ? T('ОСТОРОЖНО') : VERDICT[row.verdict] || answerWord('worn')[0];
   const byStats = stop && !blind && VERDICT[row.verdict] ? `<span class="cpe">${T('по статам')} ${VERDICT[row.verdict].toLocaleLowerCase(I18N.locale || undefined)}</span>` : '';
   const b = row.base;
   // В слоте ничего нет: любая вещь лучше пустого места, счёт строк тут ни к чему — пишем, почему «лучше».
@@ -5756,7 +5918,7 @@ function copyTop(cp, row, pop) {
   const lost = row.lost ? ('<span class="cpe">' + T('надетое не запомнено') + '</span>') : '';
   const name = cp.name && cp.base && cp.name !== cp.base ? `${cp.name} · ${cp.base}` : (cp.name || cp.base || T('предмет'));
   // Рука, куда предмет с тем, что надето в другой, не встанет (правило рук): кнопка остаётся на своём месте, приглушена и
-  // говорит почему; выбрать её можно — шапка скажет «НЕ НАДЕТЬ» и строкой под ней, что в другой руке
+  // говорит почему; выбрать её можно — под шапкой — что в другой руке
   const noHand = r => !!(r.hand && r.hand.state === 'no');
   const many = cp.rows.length > 1 ? cp.rows.map(r =>
     `<button class="mini cps${r.row === row.row ? ' on' : ''}${noHand(r) ? ' cps-no' : ''}" data-copyrow="${esc(r.row)}">${esc(r.slotName)}` +
@@ -5781,8 +5943,8 @@ function copyTop(cp, row, pop) {
   // видом, что «как есть»; когда база ни при чём — ни слова.
   // у флаконов и оберегов защиты базы нет (дополнение 2 к заданию 2): база лучше по числам самой базы
   const basisWhy = FLASK_ROW.includes(row.slot)
-    ? T('База лучше, но свойства надетого перевешивают: надевать незачем, оставить под крафт')
-    : T('Защита базы лучше, но аффиксы надетого перевешивают: надевать незачем, оставить под крафт');
+    ? T('База лучше, но свойства надетого перевешивают: надевать незачем')
+    : T('Защита базы лучше, но аффиксы надетого перевешивают: надевать незачем');
   const basis = !blind && st && st.basis
     ? `<span class="cpr v-${esc(st.basis)}" title="${basisWhy}">${T('как база —')} ${VERDICT[st.basis] || '?'}</span>` : '';
   // Ответ решила одна строка (база или редкий стат), а остальное вместе говорит обратное: это тоже ответ —
@@ -5804,15 +5966,15 @@ function copyTop(cp, row, pop) {
   if (pop) return head + '</div>' + (many || act ? `<div class="cma">${many}${act}</div>` : '');
   return head + `${many}${act}${copyBar(cp)}</div>`;
 }
-// Вставки в гнёздах (руны, сердцевины душ) — отдельной тихой строкой под шапкой: в ответ они не идут,
-// но по ней видно, что придётся вставить в новую вещь и сколько у неё гнёзд. Строки нет, когда вставок
-// нет ни на надетой вещи, ни на новой.
+// Вставки в гнёздах (руны, сердцевины душ) — отдельной тихой строкой под шапкой: в ответ они не идут (rn.best — обычные руны
+// в нём у обеих сторон лучшие для героя, какие бы ни стояли), но по ней видно, что придётся вставить в новую вещь и сколько у
+// неё гнёзд. Строки нет, когда вставок нет ни на надетой вещи, ни на новой.
 function runeLine(st) {
   const rn = st && st.runes;
   if (!rn) return '';
   const list = rows => rows.map(r =>
     `<span>${esc(r.short)} <b>${r.value > 0 ? '+' : ''}${esc(r.value)}${esc(r.unit)}</b></span>`).join('');
-  return ('<div class="cpp cprn"><span>' + T('без рун') + '</span>') +
+  return ('<div class="cpp cprn"><span>' + (rn.best ? T('с лучшими рунами') : T('без рун')) + '</span>') +
     (rn.now.length ? `<span>${T('руны надетой:')}</span>${list(rn.now)}` : '') +
     (rn['new'].length ? `<span>${T('руны предмета:')}</span>${list(rn['new'])}` : '') +
     `<span>${T('гнёзда')} <b>${esc(rn.sockets[0])} → ${esc(rn.sockets[1])}</b></span></div>`;
@@ -5855,6 +6017,13 @@ function statChips(st, skip, cls) {
   return `<div class="cpp${cls || ''}">${skip ? ('<span>' + T('ещё') + '</span>') : ''}${rows.map(chip).join('')}</div>`;
 }
 const passLine = cp => statChips(cp.stats);
+// Статы, что уже в строках lines (и more): свои и те, что герой целиком превращает в стат строки (turned: {какой: в какой} — броня
+// доспеха «Преобразует всю броню в уклонение» — в числе его уклонения)
+function inLines(lines, turned, more) {
+  const ids = new Set((lines || []).map(l => l.id).concat(more || []));
+  for (const [sid, to] of Object.entries(turned || {})) if (ids.has(to)) ids.add(sid);
+  return ids;
+}
 // Строка сравнения вещи из буфера с надетой — по стату билда. Колонки у всех строк карточки слота одни:
 // слева номер стата в «решают по порядку» списка слота (такой стат решает раньше остальных, сверху вниз), название,
 // «моё», число на вещи, стрелка с разницей. У стата с порогом под названием —
@@ -5894,7 +6063,9 @@ function statLine(ln) {
   // стрелка — разница чисел вещей; когда на вещи есть процент к стату героя (число и процент не сложить) или стат герою дают
   // не только эти числа (byHero: узел «+1 к уклонению за каждые 1 энергетического щита на надетом шлеме», монета «на 24%
   // больше брони от надетого нательного доспеха») — разница итога героя
-  const diff = ln.flag ? '' : (ln.pct || ln.pctNew || ln.byHero) && ln.hero !== undefined ? Math.round((ln.heroNew - ln.hero) * 10) / 10
+  // — урона (arm) — процентом, а сами числа — коротко, как в окне F2
+  const [was, will] = ln.arm ? brief(ln.now, ln['new']) : [ln.now, ln['new']];
+  const diff = ln.flag ? '' : ln.arm && ln.rel != null ? pctText(Number(ln.rel).toLocaleString(I18N.locale || undefined)) : (ln.pct || ln.pctNew || ln.byHero) && ln.hero !== undefined ? Math.round((ln.heroNew - ln.hero) * 10) / 10
     : Math.round((ln['new'] - ln.now) * 10) / 10;
   const up = ln.flag ? '▲' : '▲ +';
   // мелкая разница (меньше восьмой доли аффикса) не горит: серая стрелка, строка без цвета; так же — строка «если
@@ -5909,7 +6080,7 @@ function statLine(ln) {
   // чем в его окне, и это сказано
   // У стата без порога, который модель героя считает иначе суммы (здоровье, ЭЩ, броня, дух…), — итог героя до и после,
   // как в окне героя: с деревом, наградами и «увеличениями»
-  const runes = ln.noRunes ? (' ' + T('без рун слота')) : '';
+  const runes = ln.noRunes ? (' ' + T('без рун слота')) : ln.runes ? (' ' + T('с лучшими рунами')) : '';
   // предел: порог игры (сопротивления) или «сколько нужно» на шаге (limit: дух — по умениям, атрибуты — по требованиям)
   const lim = ln.cap != null ? ln.cap : ln.limit;
   // броня — тем, что она делает на уровне героя (задание 15, А): снижение физического урона до и после — числами окна
@@ -5926,7 +6097,7 @@ function statLine(ln) {
   const cells = '<b class="rk rk-none"></b>' +
     `<span class="ppos${rare || floor ? ' stk' : ''}">${rare ? orderMark(ln) : floor ? T('цель') : ''}</span>` +
     `<span class="pname">${esc(ln.short)}${hero}${floor ? `<span class="sth">${T('от')} ${numU(esc(ln.floor), u)}</span>` : ''}</span>` +
-    `<span class="pmine">${val(ln.now, ln.pct)}</span><span class="pbest"><span class="pact">${T('предмет')}</span> ${val(ln['new'], ln.pctNew)}</span>` +
+    `<span class="pmine">${val(was, ln.pct)}</span><span class="pbest"><span class="pact">${T('предмет')}</span> ${val(will, ln.pctNew)}</span>` +
     `<span class="pgap">${mark}</span>`;
   const cls = 'pline' + (ln.cls === 'over' ? ' st-over' : quiet ? '' : ln.delta > 0 ? ' c-up' : ln.delta < 0 ? ' c-dn' : '') +
     (ln.decides ? ' st-dec' : '');
@@ -6020,7 +6191,7 @@ function wornLine(r, how, label) {
     `title="${T('Забыть предмет: слот останется пустым')}">${T('Снять')}</button>`;
   return `<div class="wl"><span class="wlk">${esc(label || T('надето'))}</span>` +
     `<span class="wln">${esc(name)}</span>${forget}</div>` +
-    (how === 'name' ? '' : statChips(w.stats, new Set((w.lines || []).map(l => l.id)), ' wlp'));
+    (how === 'name' ? '' : statChips(w.stats, inLines(w.lines, w.turned), ' wlp'));
 }
 
 // Карточка слота. Сверху — ответ на вещь из буфера (если она идёт в этот слот). Дальше — что в слоте: база плана
@@ -6179,15 +6350,19 @@ function itemTile(r, label, o = {}) {
 // раскрывает карточку гнезда: вставленный самоцвет и его строки, «Вынуть»; пока сравнивают скопированный самоцвет —
 // блок окна сравнения этого гнезда и «Вставить» (так выбирают другое гнездо: в окне чипов гнёзд нет). Ряда нет, пока
 // герой не взял ни одного гнезда.
+// Самоцветы, которые план назвал гнезду t (V.jewelAims), кроме снятых; срок ближайшего ненайденного — на плитке, как у слота.
+const nestAims = t => (V.jewelAims || []).filter(g => g.nest === t.node && g.urgency !== 'expired');
 function jewelTile(t) {
-  const it = t.item, open = t.id === openHolder, cur = copyCur(V);
+  const it = t.item, open = t.id === openHolder, cur = copyCur(V), aim = nestAims(t).find(g => g.urgency === 'due' || g.urgency === 'overdue');
+  const urg = !aim ? '' : aim.urgency === 'due' ? ' u-due' : ' u-overdue' + (aim.late > 3 ? ' late2' : '');
+  const when = !aim ? '' : aim.urgency === 'due' ? '<span class="dl due">' + T('к концу шага') + '</span>' : `<span class="dl">${esc(lateText(aim.late))}</span>`;
   const ck = cur && cur.row === t.id ? cxKind(V.copy, cur) : '';
   const cp = copyWait({id: t.id}) ? ' cp-a-wait' : cur && cur.row === t.id ? ' cp-' + (ck ? answerWord(ck)[1] : cur.verdict) : '';
   const names = {};
   for (const ln of (it && it.lines) || []) names[ln.id] = ln.short;
   const art = it && it.icon ? `<img class="di" src="/icons/${esc(it.icon)}.webp" alt="" data-hide>` : '';
-  return `<button class="dt${it ? ' lvl' : ' emp'}${open ? ' open' : ''}${cp}" data-open="${esc(t.id)}" aria-expanded="${open}">` +
-    `<span class="dh">${art}<span class="dx"><span class="dk">${esc(T('Гнездо {0}', t.n))}</span></span></span>` +
+  return `<button class="dt${it ? ' lvl' : ' emp'}${urg}${open ? ' open' : ''}${cp}" data-open="${esc(t.id)}" aria-expanded="${open}">` +
+    `<span class="dh">${art}<span class="dx"><span class="dk">${esc(T('Гнездо {0}', t.n))}</span>${when}</span></span>` +
     `<span class="dn">${esc(it ? it.name || it.base || '' : T('пусто'))}</span>` +
     `<span class="dg">${it && it.bar ? itemBar(it.bar, names) : ''}</span></button>`;
 }
@@ -6203,7 +6378,9 @@ function jewelCard(t) {
       statChips(it.stats, new Set((it.lines || []).map(l => l.id)), ' wlp') +
       ((it.lines || []).length ? `<div class="plist">${it.lines.map(itemLine).join('')}</div>` : '')
     : `<div class="wl"><span class="wlk">${esc(T('Гнездо {0}', t.n))}</span><span class="wln">${T('гнездо пусто')}</span></div>`;
-  return `<div class="dopen" data-card="item">${cardShut('item', !!row)}<div class="hrow">${found || worn}</div></div>`;
+  const aims = nestAims(t);
+  return `<div class="dopen" data-card="item">${cardShut('item', !!row)}<div class="hrow">` +
+    (found || worn + (aims.length ? `<div class="chips">${aims.map(g => chip(g, 'where')).join('')}</div>` : '')) + '</div></div>';
 }
 function jewelRow(v) {
   const j = v.jewels;
@@ -7984,13 +8161,7 @@ const bzSlot = i => '\u0001' + i + '\u0002';
 const bzFill = (text, ...html) => esc(text).replace(/\u0001(\d)\u0002/g, (m, i) => html[+i]);
 const bzWas = (now, before) => (before != null && before !== now
   ? `<s class="bz-old" title="${esc(T('без камня'))}">${bzNum(before)}</s>` : '') + bzNum(now);
-// Фраза счёта — из двух чисел: глагол — по числу n («убьёт 1», «убьёт 21», «убьют 2» — bzSolo), «удар» и «босс» — по числу m, из
-// которого считают («1 из 1 удара», «2 из 9 ударов»). Правило числа — языка страницы (PLURALS)
-const bzSolo = n => (PLURALS[I18N.plural] || PLURALS.one_other)(n) === 0;
-const bzHits = (n, m) => (bzSolo(n) ? plural(m, 'убьёт {0} из {1} удара', 'убьёт {0} из {1} ударов', 'убьёт {0} из {1} ударов')
-  : plural(m, 'убьют {0} из {1} удара', 'убьют {0} из {1} ударов', 'убьют {0} из {1} ударов'));
-const bzHitsMay = (n, m) => (bzSolo(n) ? plural(m, 'может убить {0} из {1} удара', 'может убить {0} из {1} ударов', 'может убить {0} из {1} ударов')
-  : plural(m, 'могут убить {0} из {1} удара', 'могут убить {0} из {1} ударов', 'могут убить {0} из {1} ударов'));
+// Фразы счёта (bzSolo, bzHits, bzHitsMay) — в начале страницы, у TN: их зовёт и «Крафт»
 const bzBosses = (n, m) => (bzSolo(n)
   ? plural(m, 'с одного удара убьёт {0} из {1} босса', 'с одного удара убьёт {0} из {1} боссов', 'с одного удара убьёт {0} из {1} боссов')
   : plural(m, 'с одного удара убьют {0} из {1} босса', 'с одного удара убьют {0} из {1} боссов', 'с одного удара убьют {0} из {1} боссов'));
@@ -8138,13 +8309,14 @@ function bzSites(sites) {
 // типы урона словами сайта (колонка «Тип урона»)
 const BZ_TYPE = {physical: T('физический'), fire: T('огонь'), cold: T('холод'), lightning: T('молния'), chaos: T('хаос')};
 // --- время боя -------------------------------------------------------------------------------------------------------
-// Время боя одной атакой (задание work/damage/TASK-fight-time-2026-12-04.md; макет work/bestiary/fight-time-mock принят
-// автором: «Да, делать»). Слова автора: «будет проще понимать насколько долго мне придется рисковать 10 секунд или 2
-// минуты», «число к каждому типу атаки, если драться только ей… и брать лучший», «валидно считать что я не промахнусь и
-// буду бить не останавливаясь». Считает программа (поле time у боя; тиры — /api/bzt): бой только этой атакой, без
-// промахов и остановок, по шагам; число — быстрая граница, «от» — медленная дольше больше чем на 10%. Условие счёта — в
-// подсказке, а не строкой страницы (как у слова уровня)
-const bzTimeTip = () => T('Бой только этой атакой — без промахов и остановок; фазы и лечение босса не в счёте');
+// Время боя (задание work/damage/TASK-fight-time-2026-12-04.md; макет work/bestiary/fight-time-mock принят автором: «Да,
+// делать»). Слова автора: «будет проще понимать насколько долго мне придется рисковать 10 секунд или 2 минуты», «число к
+// каждому типу атаки, если драться только ей… и брать лучший», «буду бить не останавливаясь». Считает программа (поле time
+// у боя; тиры — /api/bzt). best — бой всем уроном героя сразу (удары и приспешники рядом, связка умений: у него нет имени)
+// или одной атакой, если урон героя — она одна; top — атаки порознь. «от» — медленная граница дольше быстрой больше чем на
+// 10%. Условие счёта — в подсказке, а не строкой страницы (как у слова уровня)
+const bzWhole = best => !!best && best.name == null;
+const bzTimeTip = whole => (whole ? T('Бой всем уроном героя сразу — без остановок; фазы и лечение босса не в счёте') : T('Бой только этой атакой — без остановок; фазы и лечение босса не в счёте'));
 // время словами страницы: до минуты — «N с» целым, до десяти минут — «N,N мин», дальше — «N мин»
 function bzDur(sec, from) {
   const t = sec < 59.5 ? T('{0} с', Math.max(1, Math.round(sec)))
@@ -8159,7 +8331,7 @@ const BZ_ODD = 1.5;
 const bzTimeShown = x => !!(x && x.time && x.time.best && x.time.best.seconds != null && (!x.map || x.time.ratio >= BZ_ODD));
 // в строке боя — после счёта: « · бой 2,5 мин»
 const bzTimeCnt = x => (bzTimeShown(x)
-  ? `<span title="${esc(bzTimeTip())}"> · ${esc(T('бой {0}', bzDur(x.time.best.seconds, x.time.best.from)))}</span>` : '');
+  ? `<span title="${esc(bzTimeTip(bzWhole(x.time.best)))}"> · ${esc(T('бой {0}', bzDur(x.time.best.seconds, x.time.best.from)))}</span>` : '');
 // «Одной атакой»: лучшие атаки (до трёх), каждая в одиночку, лучшая — жирным; имя — как его знает каталог, на языке
 // страницы. note — после тире
 function bzAttacks(list, note) {
@@ -8169,6 +8341,9 @@ function bzAttacks(list, note) {
   return `<p class="bz-def" title="${esc(bzTimeTip())}"><span class="k">${esc(T('Одной атакой'))}</span>` +
     `<span>${got.map(one).join(' · ')}${note ? ' — ' + esc(note) : ''}</span></p>`;
 }
+// то же о бое всем уроном сразу: имени у него нет, поэтому своё слово впереди
+const bzAllDamage = (best, note) => `<p class="bz-def" title="${esc(bzTimeTip(true))}"><span class="k">${esc(T('Всем уроном'))}</span>` +
+  `<span><b>${esc(bzDur(best.seconds, best.from))}</b> — ${esc(note)}</span></p>`;
 // насколько бой босса карты дольше обычного для тира: от 1,5 — «в полтора раза», от 1,9 — «вдвое» (задание); дальше — с
 // точностью до половины: «в 2,5 раза», «в 3 раза» (у пары боссов одной карты бой — оба подряд: в 2,3–3 раза дольше)
 function bzLonger(ratio, tier) {
@@ -8181,13 +8356,13 @@ function bzLonger(ratio, tier) {
     .replace('{0}', r.toLocaleString(I18N.locale || undefined)).replace('{1}', tier);
 }
 // «Через 2 уровня» (слова автора: «часто вопрос стоит ли взять еще 2 уровня чтобы взять что-то что усилит тебя или идти
-// на боса сразу»): лучшая атака героя, каким он станет по плану через два уровня, и серым — что план к тому времени
+// на боса сразу»): бой героя, каким он станет по плану через два уровня, и серым — что план к тому времени
 // добавит: узлы дерева по его порядку (одинаковые — одним названием с числом: «Характеристика» ×2), камни на уровень выше
 // (камень самой атаки — без её имени: «камень 4-го уровня»). Нет (время меняется меньше чем на 5% или плану нечего
 // добавить) — строки нет
-function bzAhead(a, best) {
+function bzAhead(a) {
   if (!a || a.seconds == null) return '';
-  const what = a.what || [], name = a.name || best.name, nodes = [];
+  const what = a.what || [], name = a.name, nodes = [];
   for (const w of what) {
     if (w.kind !== 'node') continue;
     const got = nodes.find(x => x.name === w.name);
@@ -8199,24 +8374,28 @@ function bzAhead(a, best) {
   const add = [count ? plural(count, 'узел {0}', 'узлы {0}', 'узлы {0}').replace('{0}', nodes.map(x => '«' + x.name + '»' + (x.n > 1 ? ' ×' + x.n : '')).join(', ')) : '',
     rest.join(', ')].filter(Boolean).join(' · ');
   const n = a.levels || 2;
-  return `<p class="bz-def" title="${esc(bzTimeTip())}"><span class="k">${esc(plural(n, 'Через {0} уровень', 'Через {0} уровня', 'Через {0} уровней').replace('{0}', n))}</span>` +
-    `<span><b>${esc(name)}</b> ${esc(bzDur(a.seconds, a.from))}${add ? ` <span class="pact">— ${esc(add)}</span>` : ''}</span></p>`;
+  const time = esc(bzDur(a.seconds, a.from));
+  return `<p class="bz-def" title="${esc(bzTimeTip(bzWhole(a)))}"><span class="k">${esc(plural(n, 'Через {0} уровень', 'Через {0} уровня', 'Через {0} уровней').replace('{0}', n))}</span>` +
+    `<span>${bzWhole(a) ? `<b>${time}</b>` : `<b>${esc(name)}</b> ${time}`}${add ? ` <span class="pact">— ${esc(add)}</span>` : ''}</span></p>`;
 }
-// «Не в счёте» — серым: в скольких слотах из десяти надетое программе неизвестно (копии вещи нет); с вещами бой короче
+// «Не в счёте» — серым: в скольких слотах из десяти надетое программе неизвестно (копии вещи нет); с вещами бой короче; и чьего
+// урона программа не знает (without блока: зверь, чьих ударов нет в данных)
 function bzUnknown(n) {
-  if (!n) return '';
-  const text = plural(n, '{0} слот из {1} — что в нём надето, программа не видела; с вещами бой короче',
+  const text = !n ? '' : plural(n, '{0} слот из {1} — что в нём надето, программа не видела; с вещами бой короче',
     '{0} слота из {1} — что в них надето, программа не видела; с вещами бой короче',
     '{0} слотов из {1} — что в них надето, программа не видела; с вещами бой короче').replace('{0}', n).replace('{1}', DOLL.length);
-  return `<p class="bz-def"><span class="k">${esc(T('Не в счёте'))}</span><span class="pact">${esc(text)}</span></p>`;
+  const rows = [text, V.bz && V.bz.without].filter(Boolean);
+  return rows.length ? `<p class="bz-def"><span class="k">${esc(T('Не в счёте'))}</span><span class="pact">${rows.map(esc).join('<br>')}</span></p>` : '';
 }
-// время в теле боя — под защитой босса: у босса карты, что выбивается из тира, — его лучшая атака и насколько дольше
-// обычного для тира; у остальных — три лучшие атаки, «Через 2 уровня» (у босса шага кампании) и «Не в счёте»
+// времени нет, потому что урон героя не посчитан, — почему: на месте времени
+const bzUncounted = () => (V.bz && V.bz.uncounted ? `<p class="sub">${esc(V.bz.uncounted)}</p>` : '');
+// время в теле боя — под защитой босса: у босса карты, что выбивается из тира, — его бой и насколько он дольше обычного для
+// тира; у остальных — три лучшие атаки, «Через 2 уровня» (у босса шага кампании) и «Не в счёте»
 function bzTimeRows(x) {
-  if (!bzTimeShown(x)) return '';
+  if (!bzTimeShown(x)) return x && !x.map ? bzUncounted() : '';
   const t = x.time;
-  if (x.map) return bzAttacks([t.best], bzLonger(t.ratio, x.map.tier));
-  return bzAttacks(t.top && t.top.length ? t.top : [t.best]) + bzAhead(t.ahead, t.best) + bzUnknown(V.bz && V.bz.unknownSlots);
+  if (x.map) return (bzWhole(t.best) ? bzAllDamage(t.best, bzLonger(t.ratio, x.map.tier)) : bzAttacks([t.best], bzLonger(t.ratio, x.map.tier)));
+  return bzAttacks(t.top) + bzAhead(t.ahead) + bzUnknown(V.bz && V.bz.unknownSlots);
 }
 // Тело боя — одно и то же на «Игре» и в карточке камня: где бой; записка сайта; защита босса; время боя (у боя «Игры»);
 // удары без заголовков групп
@@ -8340,8 +8519,9 @@ function bzMvPaint() {
     shot.classList.add('mv-play');
     bar.innerHTML = lp.hits.map(t => `<i style="left:${bzMvAt(t, lp.len)}"></i>`).join('') +
       `<b style="left:${bzMvAt(v.currentTime, lp.len)}"></b>`;
-    cap.innerHTML = hit.loops.map((l, i) => (l.stance ? (i === k ? `<span class="mv-cur">${esc(l.stance)}</span>` : esc(l.stance)) : ''))
-      .filter(Boolean).join(' · ');
+    // у одной стойки (фазы босса) роликов бывает несколько — имя одно
+    cap.innerHTML = [...new Set(hit.loops.map(l => l.stance).filter(Boolean))]
+      .map(s => (s === lp.stance ? `<span class="mv-cur">${esc(s)}</span>` : esc(s))).join(' · ');
     note.textContent = '';
     if (v.paused) v.play().catch(() => {});
     if (!bzMv.raf) bzMv.raf = requestAnimationFrame(bzMvTick);
@@ -8446,7 +8626,7 @@ function bzFold(id, label, x, who) {
 function bzGoals(bosses) {
   const goals = (V.bz && V.bz.goals) || {};
   const list = bosses.filter(g => Object.prototype.hasOwnProperty.call(goals, g.id));
-  return list.map(g => bzFold('g:' + g.id, T('Удары'), goals[g.id], list.length > 1 ? (goals[g.id] ? goals[g.id].name : bzShort(g.title)) : '')).join('');
+  return list.map(g => bzFold('g:' + g.id, T('Удары'), goals[g.id], list.length > 1 ? (goals[g.id] ? goals[g.id].name : bzShort(g.title).split(': ')[0]) : '')).join('');
 }
 // босс зоны, где герой сейчас, которого нет среди боссов шага (карта, зона вне плана): виден, пока герой там; в списке
 // поверх игры — только на карте эндгейма (x.goal, ovRows), босса зоны кампании там нет: он читался как цель
@@ -8476,7 +8656,7 @@ function bzZone() {
 const bzPick = new Map();      // id шага карт -> выбранная карта (её название с биомами: bzMapName)
 // карта подходит под запрос: каждое его слово — в названии или имени босса (на языке страницы и по-английски) или в биомах
 // одноимённых; скобки и запятые названия одноимённой («Засушливые равнины (Пустыня)») — не часть слов
-const bzHit = (r, q) => PICK.hit(PICK.words(String(q).replace(/[(),]/g, ' ')), r.map, r.mapEn, r.boss, r.bossEn, r.biomes);
+const bzHit = (r, q) => PICK.hit(PICK.words(String(q).replace(/[(),]/g, ' ')), r.map, r.mapEn, r.boss, r.bossEn, r.also, r.biomes);
 // название карты в поле: у одноимённых — с биомами в скобках, как в строке; у боссов одного контента карт (маяки ваал —
 // шесть боссов, у каждого своя строка) — с именем босса
 const bzMapName = r => r.map + (r.biomes && r.biomes.length ? ' (' + r.biomes.join(', ') + ')' : r.twin ? ' (' + r.boss + ')' : '');
@@ -8564,7 +8744,7 @@ function bzFound(t, ref) {
 // что-то о боссе не входя на карту»): строка «Босс карты · имя · уровень · счёт», удары, одна ступень, «Открыть на сайте» у
 // каждого босса. Уровень боя — уровень тира блока; бои карт тира — отдельным запросом (/api/bz), как у окна путевого
 // камня: их много, а смотрят одну. Новая найденная карта — складка раскрыта; свернуть — её строкой, как любую.
-const bzFights = new Map();    // признак счёта тира (sig) -> {sig, level, maps: [{map, biomes?, fight}]} (/api/bz)
+const bzFights = new Map();    // признак счёта тира (sig) -> {sig, level, maps: [{map, biomes?, fight}], hit — при каком уроне спрошены} (/api/bz)
 const bzAsk = new Set();       // за какими счетами уже пошли
 const bzSeen = new Map();      // id шага карт -> найденная карта, чья складка уже раскрывалась
 const bzTierOf = ref => (V && V.bz && V.bz.tiers && V.bz.tiers[ref]) || null;
@@ -8579,14 +8759,16 @@ function bzFoundFold(t, r, ref) {
     bzPics(r.pics, 56) + bzWhoCell(r.boss, `${bzLevel(r.lv, bzTip(t.danger.chaos, true, bzHero()), r.c)}` +
     `<span class="bz-cnt">${bzCount(r)}</span>`) + '</summary></details>';
 }
-// бои карт тира — к программе, когда пришёл новый счёт (числа героя, уровень, язык); пришли — под полями найденных карт на
+// бои карт тира — к программе, когда пришёл новый счёт (числа героя, уровень, язык) или сменился один урон героя (его признак —
+// timeSig: от него время боя; прежний бой стоит, пока новый не пришёл); пришли — под полями найденных карт на
 // месте, без перерисовки страницы (поле в работе не теряется). Не дошло — спросить снова не раньше чем через 5 с
 function bzFetch(t) {
-  if (!t || !t.sig || bzFights.has(t.sig) || bzAsk.has(t.sig)) return;
-  bzAsk.add(t.sig);
+  const hit = (V.bz && V.bz.timeSig) || '', ask = t && t.sig ? t.sig + ' ' + hit : '', old = ask && bzFights.get(t.sig);
+  if (!ask || (old && old.hit === hit) || bzAsk.has(ask)) return;
+  bzAsk.add(ask);
   fetch(langUrl('/api/bz?level=' + t.level)).then(r => (r.ok ? r.json() : null)).catch(() => null).then(x => {
-    if (!x || !x.sig) { setTimeout(() => bzAsk.delete(t.sig), 5000); return; }
-    bzFights.set(x.sig, x);
+    if (!x || !x.sig) { setTimeout(() => bzAsk.delete(ask), 5000); return; }
+    bzFights.set(x.sig, Object.assign(x, {hit}));
     while (bzFights.size > 3) bzFights.delete(bzFights.keys().next().value);
     HAND.free(() => {
       document.querySelectorAll('.bz-res[data-bzref]').forEach(res => {
@@ -8625,10 +8807,10 @@ function bzTier(c) {
 // «Тиры» на шаге карт (слова автора: «возможно стоит подумать где лучше размышлять о переходе на следующий тир или T6
 // сразу»): время боя и риск по тирам шагов карт плана рядом. Свёрнута — следующий тир против тира этого шага: «дальше T6
 // · бой 12 с вместо 8 с · убьют 54 босса вместо 37» (дальше тиров нет — тир шага одной фразой); раскрыта — строка на тир
-// (тир, где герой, — «сейчас»): уровень и состав · бой лучшей атакой (середина по боссам тира) · сколько боссов какого
+// (тир, где герой, — «сейчас»): уровень и состав · бой (середина по боссам тира) · сколько боссов какого
 // вида; под ними три лучшие атаки на тире шага и «Не в счёте». Числа времени — отдельным запросом (/api/bzt: четыре тира
 // по 85 боёв), пока не пришли — на их месте «…». Урон не посчитан — складки нет
-const bztGot = new Map();      // признак счёта (V.bz.timeSig) -> ответ /api/bzt: {sig, unknownSlots, tiers: [{tier, level, seconds, from, top}]}
+const bztGot = new Map();      // признак счёта (V.bz.timeSig) -> ответ /api/bzt: {sig, unknownSlots, whole, tiers: [{tier, level, seconds, from, top}]}
 const bztAsk = new Set();      // за какими счетами уже пошли
 function bztFetch(sig) {
   if (!sig || bztGot.has(sig) || bztAsk.has(sig)) return;
@@ -8661,7 +8843,7 @@ function bztKinds(c, m) {
 }
 function bzTiers(id) {
   const all = V.bz && V.bz.tiers, t = all && all[id], sig = V.bz && V.bz.timeSig;
-  if (!sig || !t || !t.danger) return '';
+  if (!sig || !t || !t.danger) return t && t.danger ? bzUncounted() : '';
   const got = bztGot.get(sig);
   if (!got) bztFetch(sig);
   else if (!(got.tiers || []).some(r => r.seconds != null)) return '';
@@ -8684,7 +8866,7 @@ function bzTiers(id) {
     who = 'T' + t.tier;
     cnt = [dur(t) ? T('бой {0}', dur(t)) : '', bztKinds(t.danger.c, t.danger.m)].filter(Boolean).join(' · ');
   }
-  const fid = 'tt:' + id, tip = esc(bzTimeTip());
+  const fid = 'tt:' + id, tip = esc(bzTimeTip(got && got.whole));
   const attr = `class="sec plan bz" data-bz="${esc(fid)}" data-bztt="${esc(id)}"`;
   const head = `<summary><span class="ar">▸</span><span class="sh">${esc(T('Тиры'))}</span><b class="bz-who">${esc(who)}</b>` +
     `<span class="bz-cnt" title="${tip}">${esc(cnt)}</span></summary>`;
@@ -8701,20 +8883,18 @@ function bzTiers(id) {
     bzUnknown(got ? got.unknownSlots : V.bz.unknownSlots);
   return `<details ${attr} open>${head}<div class="bz-body">${body}</div></details>`;
 }
-// окно сравнения на шаге карт: одна строка в конце строк — как изменится счёт боссов тира, если надеть («с одного удара
-// убьют 40 → 38 из 85 боссов · могут убить ещё 38 → 39»; вторая часть — когда она меняется); только когда счёт меняется.
-// Знак — по «убьёт», а не изменилось оно — по «может убить». Об отдельном боссе здесь ничего нет: сравнение решает общую
-// задачу защиты.
+// окно сравнения на шаге карт: одна строка в конце строк — боссы тира, если надеть. Число и его расшифровка — те же, что у
+// cxBoss, словами прежнего вида: «Удар босса убьёт 79 → 80%», под ней «Боссы карт T13 · наверняка 85 → 91 из 129 · могут 32 → 26».
+// Об отдельном боссе здесь ничего нет: сравнение решает общую задачу защиты.
 function bzCmp(row) {
   const x = row && row.bz;
   if (!x) return '';
-  const d = x.after.one - x.before.one || x.after.may - x.before.may, up = d < 0;
-  const may = x.after.may !== x.before.may ? ' · ' + T('могут убить ещё {0} → {1}', x.before.may, x.after.may) : '';
-  return `<div class="prow"><div class="pline ${up ? 'c-up' : 'c-dn'}"><b class="rk rk-none"></b><span class="ppos"></span>` +
-    `<span class="pname pwide">${T('Боссы карт T{0}', x.tier)}<span class="sth">${plural(x.total, 'с одного удара убьют {0} → {1} из {2} босса',
-      'с одного удара убьют {0} → {1} из {2} боссов', 'с одного удара убьют {0} → {1} из {2} боссов').replace('{0}', x.before.one).replace('{1}', x.after.one)
-      .replace('{2}', x.total)}${may}</span></span>` +
-    `<span class="pgap"><b class="${up ? 'd-up' : 'd-dn'}">${up ? '▲ −' : '▼ +'}${Math.abs(d)}</b></span></div></div>`;
+  const b = x.before, a = x.after, d = a.risk - b.risk, up = d < 0;
+  const parts = [T('Боссы карт T{0}', x.tier), a.one !== b.one ? `${T('наверняка##боссы')} ${b.one} → ${a.one} ${T('из')} ${x.total}` : '',
+    a.may !== b.may ? `${T('могут##боссы')} ${b.may} → ${a.may}${a.one !== b.one ? '' : ` ${T('из')} ${x.total}`}` : ''].filter(Boolean);
+  return `<div class="prow"><div class="pline${!d ? '' : up ? ' c-up' : ' c-dn'}"><b class="rk rk-none"></b><span class="ppos"></span>` +
+    `<span class="pname pwide">${T('Удар босса убьёт')} ${b.risk} → ${pctText(a.risk)}<span class="sth">${parts.join(' · ')}</span></span>` +
+    `<span class="pgap">${d ? `<b class="${up ? 'd-up' : 'd-dn'}">${up ? '▲ −' : '▼ +'}${pctText(Math.abs(d))}</b>` : '<span class="gnone">=</span>'}</span></div></div>`;
 }
 // список поверх игры: у строки босса — только уровень и счёт цветом уровня («смертельно · убьют 2 из 9 ударов · могут
 // убить ещё 4», «легко · не убьёт ни один из 4 ударов»); самый сильный в процентах и подробности — на странице (F7)
@@ -8862,7 +9042,7 @@ function wayMap(d, r) {
   const fight = {rows, m: r.m, resist: r.resist};
   const where = bzWhere(r.map, d.tier, d.level, r.content);
   return `<div class="bz-fr">${bzMapCells(r, bzTip(d.chaos, true, d.hero))}</div><div class="wz-fb" style="${bzCols(rows, true)}">` +
-    `${bzFightBody(where, null, fight, r.shots, r.stand, r.clips, 'w:' + bzMapName(r))}${bzSites(r.sites)}</div>`;
+    `${bzFightBody(where, {map: r.map, lead: r.lead}, fight, r.shots, r.stand, r.clips, 'w:' + bzMapName(r))}${bzSites(r.sites)}</div>`;
 }
 // под полем: выбрана карта — её удары; нет выбора — ничего. «Где безопаснее» и «Боссов: …» в карточке не нужны — они в
 // блоке боссов «Игры» (слова автора 2026-12-03: «эта часть не нужна в путеводном камне, там интересует конкретный босс…
@@ -9175,13 +9355,13 @@ function ptsUpdate(v) {
 // решило, «Надеть» и строки статов «моё против предмета» — больше ничего. Окно живёт, пока живо сравнение (минуту ведёт
 // программа); ✕, клавиша «Закрыть» в игре и Esc убирают сравнение. Нажатие на плитку слота раскрывает его карточку со всеми
 // подробностями (рецепт, руны, свойства вне билда, план) — окно тогда уходит: сравнение теперь там. После «Надеть» окно
-// ещё WORE_POP_SECONDS говорит «НАДЕТО»: клавишу в игре жмут не глядя на страницу — взгляд проверяет, что нажатие дошло.
+// ещё WORE_POP_SECONDS говорит «ГОТОВО · надето»: клавишу в игре жмут не глядя на страницу — взгляд проверяет, что нажатие дошло.
 // Отмены нет (их решение 2026-11-25): надел не то — копируют то, что надето на деле, и снова «Надеть».
 const WORE_POP_SECONDS = 2;      // было 4 — их слова 14.12: «слишком долгое, ускорить минимум в 2 раза»
-let cmpKey = null;     // что окно показывает: 'c' + время копии — сравнение, 'w' + время «Надеть» — «НАДЕТО»
+let cmpKey = null;     // что окно показывает: 'c' + время копии — сравнение, 'w' + время «Надеть» — «ГОТОВО»
 let cmpGone = null;    // то, что убрано (крестиком, клавишей, раскрытой карточкой): само не вернётся
-let cmpShown = null;   // время копии, которую окно показывало последней: «НАДЕТО» — только после неё
-let cmpAt = null;      // время копии, которую окно рисует сейчас (у «НАДЕТО» — надетой): его слышит окно над игрой
+let cmpShown = null;   // время копии, которую окно показывало последней: «ГОТОВО · надето» — только после неё
+let cmpAt = null;      // время копии, которую окно рисует сейчас (у «ГОТОВО · надето» — надетой): его слышит окно над игрой
 let cmpDrawn = '';
 let cmpTimer = null;
 function cmpClose() {
@@ -9195,7 +9375,7 @@ function cmpClose() {
 }
 // слово вердикта на кнопке слота: читать второе кольцо можно, не нажимая
 const SLOT_WORD = {better: [T('лучше'), 'b'], same: [T('так же'), 's'], worse: [T('хуже'), 'w'], empty: [T('пусто'), 'b'],
-  no: [T('нельзя'), 's'], worn: [T('надето'), 's'], unknown: ['?', 's']};
+  no: [T('нельзя'), 's'], worn: [T('надето'), 's'], other: [T('другой##оберег'), 's'], unknown: ['?', 's']};
 // Кнопки слота (у колец, рук): картинка надетого, имя слота и слово вердикта; «F2 Надеть» — справа, при любом слове, но
 // яркая только при совете строки «НАДЕТЬ»; при другом — та же кнопка, того же размера, тусклая (cpb-q, задание 49).
 // Предмет записан в другом слоте того же вида, а этот слот занят (twin) — «Надеть» нет: сервер такую запись не сделает.
@@ -9212,7 +9392,7 @@ function cxMany(cp, row) {
 function cxSlots(cp, row) {
   if (cp.charm || cp.coin) {
     // оберег и монета: ячейки — теми же кнопками, что два кольца; «F2 Надеть» яркая только при «НАДЕТЬ», иначе та же
-    // кнопка тусклая (ПОЗЖЕ, НЕ ЛУЧШЕ: F2 всё равно надевает)
+    // кнопка тусклая (ПОЗЖЕ, НЕ НУЖНО: F2 всё равно надевает)
     const wk = keyOf('wear'), ra = row.answer || {};
     const act = row.verdict === 'worn' || !row.keep ? ''
       : `<button class="cpb${ra.kind === 'wear' ? '' : ' cpb-q'}" data-wear="${esc(row.row)}" data-k="wear"${wk ? ` title="${esc(T('Или {0} в игре', wk))}"` : ''}>` +
@@ -9239,30 +9419,30 @@ function cxSlots(cp, row) {
 }
 // окно: блок ответа (cxBlock) в своей рамке — слово окна (cp.answer), остальное — строки выбранного слота
 function cmpFound(cp, row, a) {
-  const [html, cls] = cxBlock(cp, a, row.answer || {}, {row, wear: cxWear(row, a.kind === 'nowear'), slots: cxSlots(cp, row)});
+  const [html, cls] = cxBlock(cp, a, row.answer || {}, {row, wear: cxWear(row, (row.answer || {}).kind === 'no'), slots: cxSlots(cp, row)});
   return [html, 'cx ' + cls];
 }
-// Вид ответа у строки копии: найденный предмет (задание 31) — вид своей строки, рука «нельзя» — «НЕ НАДЕТЬ» (nowear);
+// Вид ответа у строки копии: найденный предмет (задание 31) — вид своей строки, рука «нельзя» — «НЕ НУЖНО» (nowear);
 // надетый (задание 35) — слово окна надетого у строки, где он надет; '' — прежний вид («?» — сравнить не с чем; при
 // надетом — другая его строка)
 function cxKind(cp, row) {
   const ra = row.answer, w = cp.answer;
   if (!ra || !w) return '';
   if (w.mode === 'worn') return ra.kind === 'worn' && answerWord(w.kind) ? w.kind : '';
-  return CX_FOUND.includes(ra.kind) ? (ra.kind === 'no' ? 'nowear' : ra.kind) : '';
+  return CX_FOUND.includes(ra.kind) ? (ra.kind === 'no' ? (ra.later ? 'keep' : 'nowear') : ra.kind) : '';
 }
 // Карточка слота (задание 31, часть В): строка найденного предмета — тот же блок, в строке карточки; слово, шанс и причина —
-// ответ своей строки (у предмета на два слота — ответ этого слота). Рука «нельзя» — «НЕ НАДЕТЬ», правило рук строкой
-// проверки надевания, как в окне. Надетый предмет (задание 35, Б) — блок окна надетого: слово, имя, «надето · слот»,
+// ответ своей строки (у предмета на два слота — ответ этого слота). Рука «нельзя» — «НЕ НУЖНО», причина — правило рук,
+// как в окне. Надетый предмет (задание 35, Б) — блок окна надетого: слово, имя, «надето · слот»,
 // средство, строки, кнопка переноса. Под блоком тихими строками — руны и гнёзда, зачарование амулета (факты о предмете, не
 // ответ: 2б п. 2); внизу — полоска минуты копии во всю ширину, как у окна. Прежний вид — '' (блока нет).
 function cxCard(cp, row) {
   const kind = cxKind(cp, row), ra = row.answer;
   if (!kind) return '';
-  const a = kind === 'nowear' ? Object.assign({}, ra, {kind, why: null}) : ra;
+  const a = ra.kind === 'no' ? Object.assign({}, ra, {kind}) : ra;
   const worn = cp.answer.mode === 'worn';
   const [html, cls] = worn ? cxWorn(cp, cp.answer, {slot: true, into: cxInto(cp, cp.answer)})
-    : cxBlock(cp, a, ra, {row, wear: cxWear(row, kind === 'nowear'), slots: cxSlots(cp, row)});
+    : cxBlock(cp, a, ra, {row, wear: cxWear(row, ra.kind === 'no'), slots: cxSlots(cp, row)});
   // у надетого руны и зачарование — после его обычного вида (holderRow); зачарование, что уйдёт, сказано блоком (метка
   // строки «уйдёт», задание 35, Д) — в тихой строке остаётся только своё зачарование предмета
   const said = (ra.offs || []).some(o => o.anoint);
@@ -9322,7 +9502,7 @@ function cmpUpdate(v) {
       cls = 'v-' + cur.verdict + (wearStop(cur) ? ' w-' + cur.wear.state : '');
     } else {
       // вещи нет места в плане (чужой класс, снятая вещь): одной строкой — почему; под ней — что на ней есть
-      html = `<div class="cph v-unknown">${copyArt(cp)}<span class="cpv">?</span><span class="cpn">${esc(cp.name || cp.base || T('предмет'))}` +
+      html = `<div class="cph v-unknown">${copyArt(cp)}<span class="cpv">${answerWord(cp.alien ? 'sell' : 'uncounted')[0]}</span><span class="cpn">${esc(cp.name || cp.base || T('предмет'))}` +
         `<span class="cpnote">${esc(cp.note || '')}</span></span></div>` + passLine(cp);
       cls = 'v-unknown';
     }
@@ -9334,14 +9514,15 @@ function cmpUpdate(v) {
     key = 'w' + w.at;
     cmpAt = cmpShown;
     html = shutBtn('data-cmpclose data-me="shut:cmp"', T('Закрыть')) +
-      `<div class="cph wore"><span class="cpv">${w.jewel ? T('ВСТАВЛЕНО') : VERDICT.worn}</span><span class="cpn">${esc(w.name || T('предмет из буфера'))}</span></div>`;
+      `<div class="cph wore"><span class="cpv">${answerWord('worn')[0]}</span><span class="cpn">${esc(w.name || T('предмет из буфера'))}` +
+      `<span class="cpnote">${w.jewel ? T('вставлено') : T('надето')}</span></span></div>`;
     cls = 'v-better';
     until = w.at + WORE_POP_SECONDS;
     life = WORE_POP_SECONDS;
   }
   if (!key) { if (cmpKey) cmpClose(); return; }
   if (key !== cmpKey) {
-    // новое окно (новая копия или «НАДЕТО») — встаёт сверху
+    // новое окно (новая копия или «ГОТОВО · надето») — встаёт сверху
     cmpKey = key;
     cmpDrawn = '';
     popOpen.cmp = Date.now();
@@ -9358,7 +9539,7 @@ function cmpUpdate(v) {
   if (bar && bar.animate && rest > 0)
     bar.animate([{width: rest / life * 100 + '%'}, {width: '0%'}], {duration: rest * 1000, fill: 'forwards'});
 }
-// Убрать окно сравнения: сравнение уходит и у программы (как ✕ в углу карточки), «НАДЕТО» — просто скрывается.
+// Убрать окно сравнения: сравнение уходит и у программы (как ✕ в углу карточки), «ГОТОВО · надето» — просто скрывается.
 function cmpDismiss() {
   if (cmpKey && cmpKey[0] === 'c' && V && V.copy) send({wear: {drop: true}}, $('#cmp .pshut') || $('#cmp'));
   cmpGone = cmpKey;
@@ -10421,7 +10602,7 @@ document.addEventListener('click', e => {
     if (cd.closest('#cmp')) { cmpGone = cmpKey; cmpClose(); popPlace(); }
     return;
   }
-  // «НАДЕТО» в окне сравнения: крестик только скрывает окно
+  // «ГОТОВО · надето» в окне сравнения: крестик только скрывает окно
   if (e.target.closest('[data-cmpclose]')) { cmpGone = cmpKey; cmpClose(); popPlace(); return; }
   const cr =e.target.closest('[data-copyrow]');
   if (cr && V && V.copy) {

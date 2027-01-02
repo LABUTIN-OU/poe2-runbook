@@ -51,10 +51,10 @@ def sample():
         'GemTags': rows(*({'Id': s} for s in ('intelligence', 'grants_active_skill', 'minion', 'support', 'spell'))),
         'GrantedEffectLabels': rows({'Id': 'MinionInfo'}, {'Id': 'Explosion'}),
         'CostTypes': rows({'Id': 'Mana'}, {'Id': 'Life'}, {'Id': 'Ward'}, {'Id': 'WardPerMinute'}),
-        'ActiveSkills': rows({'Id': 'bolt', 'Icon_DDSFile': 'Art/2DArt/SkillIcons/Bolt.dds', 'ActiveSkillTypes': [0], 'Description': None},
-                             {'Id': 'sniper', 'Icon_DDSFile': 'Art/2DArt/SkillIcons/SkelSniper.dds', 'ActiveSkillTypes': [1, 2, 3, 4],
+        'ActiveSkills': rows({'Id': 'bolt', 'Icon_DDSFile': 'Art/2DArt/SkillIcons/Bolt.dds', 'ActiveSkillTypes': [0], 'Description': None, 'WeaponRequirements': 0},
+                             {'Id': 'sniper', 'Icon_DDSFile': 'Art/2DArt/SkillIcons/SkelSniper.dds', 'ActiveSkillTypes': [1, 2, 3, 4], 'WeaponRequirements': None,
                               'Description': '[Sacrifice] a portion of your Life to recover [Ward|Runic Ward].'},
-                             {'Id': 'aura', 'Icon_DDSFile': 'Art/2DArt/SkillIcons/Aura.dds', 'ActiveSkillTypes': [5, 2, 3],
+                             {'Id': 'aura', 'Icon_DDSFile': 'Art/2DArt/SkillIcons/Aura.dds', 'ActiveSkillTypes': [5, 2, 3], 'WeaponRequirements': None,
                               'Description': 'Standing over them grants you a boost but constantly drains your [Ward|Runic Ward].'}),
         'GrantedEffectStatSets': rows(
             {'Id': 'BoltPlayer', 'Label': None, 'ImplicitStats': [3], 'ConstantStats': [4], 'ConstantStatsValues': [7]},
@@ -110,6 +110,7 @@ def sample():
         # чем бьют без камня: «Bolt» дают пара мечей и любой меч со щитом-баклером, «Skeletal Sniper» — один меч
         'ItemClasses': rows({'Id': 'Any'}, {'Id': 'Buckler'}, {'Id': 'One Hand Sword'}),
         'WieldableClasses': rows({'ItemClass': 2}, {'ItemClass': 0}, {'ItemClass': 1}),
+        'ActiveSkillWeaponRequirement': rows({'WieldableClasses': [0, 2]}),
         'CharacterMeleeSkills': rows({'MainHand': 0, 'OffHand': 0, 'SkillGems': [1, 0]}, {'MainHand': 0, 'OffHand': 1, 'SkillGems': [1]},
                                      {'MainHand': 1, 'OffHand': 2, 'SkillGems': [0]}),
         # узлы дерева: ауру дают два узла восхождения; узел без восхождения — не в счёт; у остальных умения нет
@@ -118,6 +119,12 @@ def sample():
                               {'Id': 'AscendancyWitch2Notable1', 'Ascendancy': 13, 'GrantedSkill': 2},
                               {'Id': 'AscendancyWitch2Small1', 'Ascendancy': 13, 'GrantedSkill': None},
                               {'Id': 'notable7', 'Ascendancy': None, 'GrantedSkill': 1}),
+        # монстры: приручают зверей (вид «Beast»); доля духа — 30% × корень из опыта, вниз до сотых корня. Одно имя у двух монстров — большая;
+        # с меткой NotSpectre, без имени и не зверя — не в счёт
+        'MonsterCategories': rows({'Name': 'Humanoid'}, {'Name': 'Beast'}),
+        'MonsterVarieties': rows(*(dict({'MonsterCategory': 1, 'NotSpectre': False}, Name=n, ExperienceMultiplier=x, **more) for n, x, more in (
+            ('Silverfist', 250, {}), ('Harvester', 199, {}), ('Strider', 199, {}), ('Strider', 300, {}), ('Rat', 100, {}),
+            ('Guard', 500, {'MonsterCategory': 0}), ('Lord', 900, {'NotSpectre': True}), ('Nobody', 100, {'MonsterCategory': None}), ('', 100, {})))),
     }
 
 
@@ -155,6 +162,8 @@ class SampleTables(unittest.TestCase):
             'icon_dds_file': 'Art/2DArt/SkillIcons/Bolt.dds',
             # при каком оружии умение есть само — классами рук; у умения не из этой таблицы поля нет
             'weapon_pairs': [['Any', 'Buckler'], ['One Hand Sword', 'One Hand Sword']]})
+        # чем умение бьёт (ActiveSkills.WeaponRequirements) — классами предметов; не спрашивает оружия — поля нет
+        self.assertEqual([(self.skills[k]['active_skill']).get('weapons') for k in ('BoltPlayer', 'AuraPlayer')], [['Buckler', 'One Hand Sword'], None])
         self.assertEqual(g['Metadata/Items/Gems/SkillGemSkeletalSniper']['weapon_pairs'], [['One Hand Sword', 'Any'], ['One Hand Sword', 'One Hand Sword']])
         self.assertNotIn('weapon_pairs', g['Metadata/Items/Gem/SkillGemAura'])
         aura = g['Metadata/Items/Gem/SkillGemAura']
@@ -224,6 +233,24 @@ class SampleTables(unittest.TestCase):
         self.assertEqual(out['SkillGemBolt']['skills'], ['BoltPlayer', 'BoltSecondPlayer'])
         self.assertNotIn('icon', out['SupportGemOdd'])            # ни рисунка в таблице, ни базы предмета
 
+    def test_the_beast_gem(self):
+        """Приручённый зверь занимает долю всего духа: доли — у камня, чьё умение summon_beast, и сборщик кладёт их в reserve.share."""
+        t = sample()
+        self.assertFalse([g for g in self.gems.values() if 'companions' in g])
+        t['ActiveSkills'][1]['Id'] = 'summon_beast'
+        gems, skills = dat_gems.gems_from_tables(t)
+        want = {'Harvester': 42.3, 'Rat': 30.0, 'Silverfist': 47.4, 'Strider': 51.9}
+        self.assertEqual({k.rsplit('/', 1)[1]: g['companions'] for k, g in gems.items() if 'companions' in g}, {'SkillGemSkeletalSniper': want})
+        out = build.build_gems(gems, {}, skills)
+        self.assertEqual({k: g['reserve']['share'] for k, g in out.items() if 'share' in (g.get('reserve') or {})}, {'SkillGemSkeletalSniper': want})
+        self.assertNotIn('companions', out['SkillGemSkeletalSniper'])
+        # проверка: камень зверя один, имён больше сотни, доли — от 0 до 100%
+        said = lambda *shares: [x for x in dat_gems.check_gems({str(n): dict(self.gems['Metadata/Items/Gems/SkillGemBolt'], companions=s)       # noqa: E731
+                                                                for n, s in enumerate(shares)}, self.skills) if 'звери' in x]
+        many = {str(n): 30.0 for n in range(100)}
+        self.assertEqual([len(said(*x)) for x in ((many,), (many, many), (want,), (dict(many, x=0),), (dict(many, x=100.5),))], [0, 1, 1, 1, 1])
+        self.assertTrue([x for x in dat_gems.check_gems(self.gems, self.skills) if 'звери' in x])
+
     def test_shape_and_labels(self):
         """Проверка формата refresh.py находит все поля; build_damage.set_labels читает ярлыки из записанного skills.json."""
         for name, data in (('skill_gems.json', self.gems), ('skills.json', self.skills)):
@@ -272,6 +299,10 @@ class SampleTables(unittest.TestCase):
         t = sample()
         t['CharacterMeleeSkills'][2]['OffHand'] = 3
         cases.append((t, 'вне таблицы WieldableClasses'))
+        for column, odd in (('MonsterCategory', 2), ('MonsterCategory', '1'), ('ExperienceMultiplier', -1), ('ExperienceMultiplier', None)):
+            t = sample()
+            t['MonsterVarieties'][0][column] = odd
+            cases.append((t, 'MonsterVarieties, строка 0'))
         for tables, words in cases:
             with self.assertRaises(dat_gems.GemsError) as e:
                 dat_gems.gems_from_tables(tables)
@@ -406,6 +437,14 @@ class RealTables10(unittest.TestCase):
         warrior = c['SkillGemSkeletalWarriorWeaponSkill']
         self.assertEqual((warrior['reserve'].get('free'), warrior['spirit'][:4], warrior['spirit'][-1]), (2, [60, 44, 33, 27], 16))
         self.assertEqual((c['SkillGemConvalescence']['level'], c['SkillGemConvalescence']['spirit']), (4, [30]))
+        # приручённый зверь: доля всего духа — у одного камня; числа — как пишет игра у героев poe.ninja («Reservation: 47.4% Spirit»)
+        share = {k: g['reserve']['share'] for k, g in c.items() if 'share' in (g.get('reserve') or {})}
+        self.assertEqual(list(share), ['SkillGemSummonBeast'])
+        beasts = share['SkillGemSummonBeast']
+        self.assertGreater(len(beasts), 200)
+        self.assertEqual({n: beasts[n] for n in ('Mighty Silverfist', 'Plague Harvester', 'Diretusk Boar', 'Black Strider')},
+                         {'Mighty Silverfist': 47.4, 'Plague Harvester': 42.3, 'Diretusk Boar': 39.0, 'Black Strider': 51.9})
+        self.assertEqual((c['SkillGemSummonBeast']['name'], c['SkillGemSummonBeast']['reserve']['unknown']), ('Companion: {0}', True))
         # множитель удержания: девять камней поддержки, в процентах
         self.assertEqual({g['name']: g['reserveMult'] for g in c.values() if 'reserveMult' in g}, {
             'Heightened Curse': 140, 'Hulking Minions': 130, "Catha's Brilliance": 125, 'Find Weakness': 120, "Khatal's Rejuvenation": 120,

@@ -10,6 +10,7 @@ import copy
 import os
 import sys
 import unittest
+from fractions import Fraction
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -255,6 +256,243 @@ class SpiritTest(unittest.TestCase):
             self.assertEqual(limits.skills(cat, plan)['skill-wp'], {'game': 30, 'at': 30, 'paid': 1})
             self.assertEqual(buildcheck.spirit_findings(cat, plan), [])
             self.assertEqual(limits.Prep(cat, plan, LINES, VALUES).at(1)['spirit']['value'], 30)
+
+
+class Beasts:
+    """План с двумя приручёнными зверями и каталог с их долями духа — для тестов ниже."""
+    SHARE = {'Plague Harvester': 42.3, 'Mighty Silverfist': 47.4, 'Huge Beast': 60.0}
+    BOND, KIN = 'reservation_efficiency_+%_of_companion_skills', 'keystone_2_companions'
+    TREE = {'bond': [[BOND, 33]], 'kin': [[KIN, 1]]}
+    GOALS = [{'id': 'skill-conv', 'kind': 'skill', 'title': 'Оздоровление (Convalescence)', 'need': 's0', 'gemFrom': 4},
+             {'id': 'skill-reaper', 'kind': 'skill', 'title': 'Компаньон: Чумная жнейка (Companion: Plague Harvester)', 'need': 's1', 'gemFrom': 7,
+              'spiritCost': 39},
+             {'id': 'skill-fist', 'kind': 'skill', 'title': 'Компаньон: Могучий Седой кулак (Companion: Mighty Silverfist)', 'need': 's2',
+              'gemFrom': 7, 'spiritCost': 44}]
+
+    def setUp(self):
+        self.cat = catalog()
+        self.cat['gems']['SkillGemSummonBeast'] = {
+            'name': 'Companion: {0}', 'type': 'active', 'level': 0, 'req': {'dex': 100},
+            'reserve': {'types': ['Minion', 'CreatesMinion', 'HasReservation', 'Persistent', 'Companion'], 'count': 1, 'unknown': True,
+                        'share': dict(self.SHARE)}}
+        rule = self.cat['rules']['reservation']
+        rule['efficiency'][self.BOND] = ['Companion']
+        rule['moreEfficiency'] = {self.KIN: [[30, ['Companion']], [-20, ['!Companion']]]}
+
+    def plan(self, *more, tree=('bond', 'kin'), **changes):
+        """План с двумя зверями: more — ещё цели, changes — правки целей ({id: {поле: значение или None}})."""
+        goals = [{k: v for k, v in dict(g, **(changes.get(g['id'].replace('skill-', '')) or {})).items() if v is not None} for g in self.GOALS]
+        phases = [{'id': x, 'name': x, 'nodes': [{'id': n} for n in tree]} for x in ('early', 'late')]
+        return dict(PLAN, goals=goals + list(more), tree={'phases': phases})
+
+    def prep(self, *more, **kw):
+        return limits.Prep(self.cat, self.plan(*more, **kw), LINES, self.TREE)
+
+    def said(self, lim):
+        return lim['value'], {p['goal'].replace('skill-', ''): p['spirit'] for p in lim['parts']}
+
+
+class BeastTest(Beasts, unittest.TestCase):
+    """Приручённый зверь занимает долю всего духа героя, а не число (№ 80, их случай 29.12.2026): 47,4% у «Могучего Седого кулака
+    (Mighty Silverfist)» и 42,3% у «Чумной жнейки (Plague Harvester)». С эффективностью удержания 72,9% («Верное товарищество (Trusted
+    Kinship)» и 33% малых узлов) — 27,4% и 24,5%: рядом с умением на 38 духа нужно 79, а у героя с 237 духа занято 161."""
+
+    def test_the_least_spirit_that_is_enough(self):
+        """Предел духа со зверями — наименьший дух T, которого хватает: T ≥ прочие умения + T × доли. 30 / 0,8 = 37,5, вверх — 38;
+        38 / (1 − 0,42300 / 1,729 − 0,474 / 1,729) = 78,97 — 79. Части в сумме дают его же, у зверя видна и доля."""
+        p = self.prep()
+        self.assertEqual([self.said(p.at(n)['spirit']) for n in range(3)],
+                         [(38, {'conv': 38}), (51, {'conv': 38, 'reaper': 13}), (79, {'conv': 38, 'reaper': 19, 'fist': 22})])
+        self.assertEqual({x['goal']: (x['by'], x.get('share')) for x in p.at(2)['spirit']['parts']},
+                         {'skill-conv': ('game', None), 'skill-reaper': ('game', 24.5), 'skill-fist': ('game', 27.4)})
+        # с этим духом и с любым большим хватает всем, с меньшим на единицу — нет
+        rows = [(g, (), p.cost(g, 2, ['bond', 'kin'])) for g in p.skills]
+        need = lambda spirit: p.counted(rows, ['bond', 'kin'], spirit)[0]       # noqa: E731
+        self.assertGreater(need(78), 78)
+        self.assertEqual([t for t in range(79, 400) if need(t) > t], [])
+        # узлов нет — доли целиком: 30 / (1 − 0,897) = 291,3
+        self.assertEqual(p.at(2, nodes=[])['spirit']['value'], 292)
+
+    def test_what_the_beasts_take_from_this_hero(self):
+        """У героя автора 237 духа: звери занимают 65 и 58, «Прожорливый рой» — 38 (здесь на его месте «Оздоровление»), вместе — 161."""
+        p = self.prep()
+        rows = [(g, (), p.cost(g, 2, ['bond', 'kin'])) for g in p.skills]
+        total, parts, unknown = p.counted(rows, ['bond', 'kin'], 237)
+        self.assertEqual((total, [x['spirit'] for x in parts], unknown), (161, [38, 58, 65], []))
+        # новому зверю нужно столько, сколько он займёт у этого героя; долю говорит share, у прочих умений её нет
+        conv, reaper, fist = p.skills
+        self.assertEqual([p.price(g, 7, ['bond', 'kin'], 237) for g in (conv, reaper, fist)], [38, 58, 65])
+        self.assertEqual([p.share(g, ['bond', 'kin']) for g in (conv, reaper, fist)], [None, 24.5, 27.4])
+        self.assertEqual([p.share(g, []) for g in (conv, reaper, fist)], [None, 42.3, 47.4])
+
+    def test_what_the_window_names_when_there_is_not_enough(self):
+        """Зверя, которого ещё нет, F2 оценивает по герою: 30 духа заняты, и чтобы он встал, нужно 52 — тогда он займёт 22. Доля
+        нынешних 40 — 17: герой прибавил бы их и всё равно остался бы без зверя."""
+        p = self.prep(tree=())
+        view = {'holders': [{'id': 'skill:skill-conv', 'base': {'have': {'title': '1'}}}]}
+        says = lambda spirit, row='skill-reaper': p.joins([], view, {'id': 'skill:' + row}, 7, spirit)      # noqa: E731
+        self.assertEqual([says(n) for n in (0, 30, 40, 51, 52, 300)], [22, 22, 22, 22, 0, 0])
+        # звери вместе занимают весь дух — встать не сможет никогда: называем долю нынешнего
+        view['holders'].append({'id': 'skill:skill-fist', 'base': {'have': {'title': '1'}}})
+        p.gem['skill-reaper']['reserve']['share']['Plague Harvester'] = 60.0
+        self.assertEqual(says(100), 60)
+
+    def test_the_number_of_the_author_does_not_matter(self):
+        """Число, вписанное рукой, план хранит, но доля игры важнее: что бы ни было вписано, ответ один, и поля «Дух» у зверя нет."""
+        want = self.said(self.prep().at(2)['spirit'])
+        for cost in (None, 0, 5, 300):
+            p = self.prep(reaper={'spiritCost': cost}, fist={'spiritCost': cost})
+            self.assertEqual(self.said(p.at(2)['spirit']), want, cost)
+            self.assertEqual({k: v for k, v in limits.skills(self.cat, p.plan).items() if k != 'skill-conv'},
+                             {'skill-reaper': {'game': None, 'share': 42.3}, 'skill-fist': {'game': None, 'share': 47.4}}, cost)
+            self.assertEqual(buildcheck.spirit_findings(self.cat, p.plan), [], cost)
+
+    def test_a_beast_the_game_data_do_not_know(self):
+        """Доля не известна — всё как было: число автора, а без него предел не известен и «Умения» просят его вписать."""
+        title = 'Компаньон: Свой зверь (Companion: Homebrew Beast)'
+        p = self.prep(fist={'title': title})
+        s = p.at(2)['spirit']
+        self.assertEqual(next((x['by'], x['base'] if 'base' in x else x['spirit']) for x in s['parts'] if x['goal'] == 'skill-fist'), ('author', 44))
+        self.assertEqual(s['value'], 109)               # (38 + 44) / (1 − 0,24465) = 108,6
+        self.assertEqual(limits.skills(self.cat, p.plan)['skill-fist'], {'game': None, 'field': True, 'need': False})
+        p = self.prep(fist={'title': title, 'spiritCost': None})
+        self.assertEqual((p.at(2)['spirit']['value'], [x['goal'] for x in p.at(2)['spirit']['unknown']]), (None, ['skill-fist']))
+        self.assertEqual(limits.skills(self.cat, p.plan)['skill-fist'], {'game': None, 'field': True, 'need': True})
+        # каталог прежней версии долей не знает ни у кого
+        del self.cat['gems']['SkillGemSummonBeast']['reserve']['share']
+        self.assertEqual(self.said(self.prep().at(2)['spirit']), (38 + 39 + 44, {'conv': 38, 'reaper': 39, 'fist': 44}))
+
+    def test_beasts_that_take_everything(self):
+        """Доли вместе — весь дух или больше: сколько его ни дай, не хватит. Предела числом нет, но это не «цена не известна»."""
+        huge = {'id': 'skill-huge', 'kind': 'skill', 'title': 'Компаньон: Громада (Companion: Huge Beast)', 'need': 's2', 'gemFrom': 7}
+        p = self.prep(huge, tree=())
+        s = p.at(2)['spirit']
+        self.assertEqual((s['value'], s['unknown'], [x.get('share') for x in s['parts']]), (None, [], [None, 42.3, 47.4, 60.0]))
+        self.assertIsNone(limits.value({'spirit': s}, 'spirit'))
+        # у героя, чей дух известен, — сколько займут: 30 + 149,7% от 100
+        rows = [(g, (), p.cost(g, 2, [])) for g in p.skills]
+        self.assertEqual(p.counted(rows, [], 100)[0], 180)
+
+    def test_supports_of_a_beast(self):
+        """Камень поддержки, что сам занимает дух, прибавляет число, а камень с множителем удержания увеличивает и долю."""
+        self.cat['gems'].update({'Hulk': {'name': 'Hulking Minions', 'type': 'support', 'level': 1, 'req': {}, 'reserveMult': 130}})
+        sup = lambda gid, title: {'id': gid, 'kind': 'support', 'title': title, 'for': 'skill-fist', 'need': 's2'}     # noqa: E731
+        p = self.prep(sup('sup-clear', 'Ясность I (Clarity I)'), sup('sup-hulk', 'Громадные приспешники (Hulking Minions)'))
+        total, parts, _ = p.counted([(p.skills[2], p.supports_at(p.skills[2], 2), p.cost(p.skills[2], 2, []))], [], 100)
+        # (47,4% + 10) × 1,3 от 100 духа — 74,62, вверх; прибавку множителя несёт сам камень
+        self.assertEqual((total, [(x['goal'], x.get('share')) for x in parts]),
+                         (75, [('skill-fist', 47.4), ('sup-clear', None), ('sup-hulk', 14.2)]))
+
+    def test_whole(self):
+        """Счёт по долям сам по себе: наименьший дух — ровно тот, с которого хватает, каким бы ни был состав."""
+        half = Fraction(1, 2)
+        self.assertEqual(limits.whole([(1, [38]), (1, [0])], [[0], [half]]), (76, [[38], [38]]))
+        self.assertEqual(limits.whole([(1, [38]), (1, [0])], [[0], [half]], 100), (88, [[38], [50]]))
+        self.assertEqual(limits.whole([(1, [38]), (1, [0])], [[0], [Fraction(1)]]), (None, [[38], [0]]))
+        for flat in (0, 1, 30, Fraction(75, 2), Fraction(1001, 10)):
+            for part in (Fraction(1, 7), Fraction(423, 1729), Fraction(897, 1000), Fraction(99, 100)):
+                rows, shares = [(1, [Fraction(flat)]), (1, [0])], [[0], [part]]
+                total, ints = limits.whole(rows, shares)
+                self.assertEqual((sum(map(sum, ints)), limits.whole(rows, shares, total)[0]), (total, total), (flat, part))
+                if total:
+                    self.assertGreater(limits.whole(rows, shares, total - 1)[0], total - 1, (flat, part))
+
+
+class ComingTest(Beasts, unittest.TestCase):
+    """Шаг впереди: дух его умений — у героя, который к нему дошёл (Prep.coming). Второго зверя план зовёт уже с «Верным товариществом», а
+    сейчас узла у героя нет: по нынешним узлам предел просил бы 292 духа, хотя к тому шагу хватит 79."""
+    QUEST = {'id': 'quest', 'title': 'Задание: +2 очка', 'need': 's1', 'reward': 'passive_points'}
+
+    def walk(self, zones, *more, **kw):
+        p = self.prep(*more, **kw)
+        p.zone = zones
+        return p
+
+    def test_the_tree_grows_on_the_way(self):
+        p = self.walk([10, 11, 12, 12, 12, 12], tree=('a', 'bond', 'kin', 'z'))
+        self.assertEqual([p.points(n) for n in (0, 1, 2)], [9, 10, 11])
+        # с шага s0 до s2 прибавится два очка: у героя взят «a» — дальше по дереву «bond» и «kin»; снятый со своего плана узел остаётся
+        self.assertEqual(p.coming(2, ['a'], 0), ['a', 'bond', 'kin'])
+        self.assertEqual(p.coming(2, ['own'], 0), ['own', 'a', 'bond'])
+        a = p.ahead(0, nodes=['a'])['spirit']
+        self.assertEqual((a['value'], a['step']), (79, 's2'))
+        # на самом шаге — только взятые: там предел предупреждает о том, что есть сейчас
+        self.assertEqual(p.at(2, nodes=['a'])['spirit']['value'], 292)
+        self.assertEqual(p.ahead(2, nodes=['a'])['spirit']['value'], 292)
+
+    def test_not_all_the_tree_at_once(self):
+        """Дерево этапа целиком взять нельзя: «Верное товарищество» остальным умениям духа прибавляет, а до него ещё далеко."""
+        p = self.walk([10, 10, 10, 10, 10, 10], reaper={'need': 's5'}, fist={'need': 's5'})
+        self.assertEqual(p.coming(1, [], 0), [])
+        self.assertEqual(p.ahead(0, nodes=[])['spirit']['value'], 30)
+        self.assertEqual(p.at(1)['spirit']['value'], 38)                 # по плану — дерево этапа целиком, как у «Этапов»
+
+    def test_points_of_quests(self):
+        """Очки за задания маршрута — по два, с шага, к которому план их делает; уровень зон не известен — очков за уровни нет."""
+        p = self.walk([5, 5, 5, 5, 5, 5], self.QUEST, tree=('a', 'bond', 'kin'))
+        self.assertEqual([p.points(n) for n in (0, 1, 2)], [4, 6, 6])
+        self.assertEqual(p.coming(2, ['a'], 0), ['a', 'bond', 'kin'])
+        p = self.walk([None] * 6, tree=('a', 'bond', 'kin'))
+        self.assertEqual((p.points(0), p.points(5), p.points(99), p.coming(2, ['a'], 0)), (0, 0, 0, ['a']))
+
+
+class SwapTest(unittest.TestCase):
+    """Шаг, на котором план одно умение снимает, а другое ставит (№ 68, их случай 27.12.2026: «Кет · Чумная жнейка» — 165 духа вместо 126):
+    вместе старое и новое не стоят, предел — больший из двух наборов."""
+
+    def setUp(self):
+        self.cat = catalog()
+
+    def spirit(self, pos, *more, **changes):
+        plan = plan_with(**dict({'skill-kelari': {'spiritCost': 0}, 'skill-spectre': {'spiritCost': 0}}, **changes))
+        s = limits.Prep(self.cat, dict(plan, goals=plan['goals'] + list(more)), LINES, VALUES).at(pos)['spirit']
+        return s['value'], sorted(p['goal'] for p in s['parts'] if p['spirit'])
+
+    def test_the_larger_of_the_two(self):
+        # к s2 снайпер занимает 50, «Оздоровление» с «Ясностью I» — 40: снайпера снимают на том же шаге — 50, а не 90
+        self.assertEqual(self.spirit(2), (90, ['skill-conv', 'skill-sniper', 'sup-clarity']))
+        self.assertEqual(self.spirit(2, **{'skill-sniper': {'until': 's2'}}), (50, ['skill-sniper']))
+        # новое дороже старого — его набор
+        self.assertEqual(self.spirit(2, **{'skill-sniper': {'until': 's2'}, 'sup-clarity': {'title': 'Ясность II (Clarity II)'},
+                                           'skill-conv': {'title': 'Чары: 60 (Costly)', 'spiritCost': 60}}), (80, ['skill-conv', 'sup-clarity']))
+
+    def test_what_stays_is_in_both(self):
+        stay = {'id': 'skill-stay', 'kind': 'skill', 'title': 'Чары: 7 (Steady)', 'need': 's0', 'spiritCost': 7}
+        self.assertEqual(self.spirit(2, stay, **{'skill-sniper': {'until': 's2'}}), (57, ['skill-sniper', 'skill-stay']))
+        self.assertEqual(self.spirit(3, stay, **{'skill-sniper': {'until': 's2'}}), (47, ['skill-conv', 'skill-stay', 'sup-clarity']))
+        # на s3 снайпера (45) сменяет Келари (60), «Оздоровление» с «Ясностью» (40) остаётся
+        self.assertEqual(self.spirit(3, **{'skill-sniper': {'until': 's3'}, 'skill-kelari': {'spiritCost': 60}}), (100, [
+            'skill-conv', 'skill-kelari', 'sup-clarity']))
+
+    def test_only_taken_off_or_only_put(self):
+        """На шаге только снимают или только ставят — в счёт всё, как раньше: пока не снято, оно занимает."""
+        early = {'skill-kelari': {'need': 's1', 'spiritCost': 60}}
+        self.assertEqual(self.spirit(3, **dict(early, **{'skill-sniper': {'until': 's3'}})), (145, [
+            'skill-conv', 'skill-kelari', 'skill-sniper', 'sup-clarity']))
+        self.assertEqual(self.spirit(3, **{'skill-kelari': {'spiritCost': 60}})[0], 145)
+
+    def test_a_support_of_the_skill_that_leaves(self):
+        """«Ясность II» план вставляет в «Оздоровление» на том же шаге, где снимает его само: сменить она никого не может, в счёт — как
+        раньше, вместе с умением."""
+        self.assertEqual(self.spirit(4), (45 + 30 + 20, ['skill-conv', 'skill-sniper', 'sup-clarity2']))
+
+    def test_a_support_gem_instead_of_another(self):
+        """То же с камнями поддержки, что сами занимают дух: одну «Ясность» снимают, другую на том же шаге вставляют — в другое гнездо."""
+        gone = {'sup-clarity': {'until': 's3', 'part': None}, 'sup-clarity2': {'need': 's3', 'part': None}}
+        self.assertEqual(self.spirit(3, **gone), (45 + 30 + 20, ['skill-conv', 'skill-sniper', 'sup-clarity2']))
+        self.assertEqual(self.spirit(3, **{'sup-clarity': {'part': None}, 'sup-clarity2': {'need': 's3', 'part': None}})[0], 45 + 30 + 30)
+
+    def test_unknown_in_either_set(self):
+        """Цены нет у снимаемого или у нового — предел шага не известен, как и был."""
+        for gid, field in (('skill-sniper', 'until'), ('skill-new', 'need')):
+            odd = {'id': 'skill-odd', 'kind': 'skill', 'title': 'Призрак: Подвижник (Spectre: Powered Zealot)', 'need': 's0', field: 's2', 'gemFrom': 7}
+            self.assertIsNone(self.spirit(2, odd, **({'skill-sniper': {'until': 's2'}} if field == 'need' else {}))[0], gid)
+
+    def test_for_items_too(self):
+        """Предел для оценки (ahead) до такого шага — без лишнего: 90 требует снайпер на s1, а не 50 + 30 + 10 на s2."""
+        plan = plan_with(**{'skill-sniper': {'until': 's2'}, 'sup-clarity': {'title': 'Ясность II (Clarity II)'}})
+        a = limits.Prep(self.cat, plan, LINES, VALUES).ahead(2)['spirit']
+        self.assertEqual((a['value'], a['step']), (50, 's2'))
 
 
 class RequireTest(unittest.TestCase):

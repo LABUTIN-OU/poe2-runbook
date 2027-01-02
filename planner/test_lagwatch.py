@@ -15,6 +15,8 @@ import sys
 import threading
 import time
 import unittest
+import weakref
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lagwatch  # noqa: E402
@@ -101,6 +103,153 @@ class LagwatchTest(unittest.TestCase):
         self.assertTrue(any(x.startswith('gc: full collection ') and x.endswith(', memory 512 MB') for x in lines), lines)
         self.assertGreaterEqual(dog.gc_all[0], 1)
         self.assertGreaterEqual(dog.stats['gc'][0], 1)
+
+    def test_new_objects_are_walked_once_and_put_aside(self):
+        """31.12.2026, «Закрыть» ждала несколько секунд: память программы 1,4 ГБ, полные сборки по 1,1–2,3 с, и каждая заново шла по тем же
+        миллионам объектов. Набралась порция новых — сторож обходит её один раз и откладывает; своя сборка в счёт строк не идёт."""
+        self.addCleanup(gc.unfreeze)
+        gc.unfreeze()
+        dog, lines = self.dog()
+        dog.memory = None
+        gc.callbacks.append(dog._gc)
+        few = [[i] for i in range(1000)]
+        dog._collector(0.0)
+        self.assertGreaterEqual(len(gc.get_objects()), len(few))     # мало нового — сборщик живёт сам
+        on = gc.isenabled()
+        gc.disable()                                                  # как во время счёта (craftpath.quiet): сборок нет
+        try:
+            load = [[i] for i in range(lagwatch.PORTION + 1000)]
+            dog._collector(0.0)
+        finally:
+            (gc.enable if on else gc.disable)()
+        self.assertLess(len(gc.get_objects()), 100000)
+        self.assertGreaterEqual(gc.get_freeze_count(), len(load))
+        self.assertEqual((len(dog._gcs), lines), (0, []))
+
+    def test_what_outlived_a_long_collection_is_not_walked_again(self):
+        """Короткая сборка ничего не откладывает; после долгой порог сборщика — с начала: сборка по пустым спискам."""
+        for took, frozen in ((lagwatch.KEEP - 0.01, 0), (lagwatch.KEEP + 0.9, 1)):
+            dog, _lines = self.dog()
+            dog.memory, did = None, []
+            fake = mock.Mock(freeze=lambda: did.append('отложено'), collect=lambda *a: did.append(a), get_count=lambda: (10, 0, 0))
+            with mock.patch.object(lagwatch, 'gc', fake), mock.patch.object(lagwatch.time, 'perf_counter', side_effect=[0.0, took]):
+                dog._gc('start', {'generation': 2})
+                dog._gc('stop', {'generation': 2})
+                self.assertEqual(did, ['отложено'] * frozen, took)
+                dog._collector(0.0)
+                self.assertEqual(did, ['отложено', (0,), 'отложено', ()] if frozen else [], took)
+                dog._collector(0.1)
+                self.assertEqual(len(did), 4 * frozen, took)          # и только раз
+
+    def walk(self, start=1000):
+        """Сторож с подставными памятью, сборщиком и часами: (сторож, что делал сборщик, память, условия)."""
+        dog, _lines = self.dog()
+        did, mem, at = [], [start], {'idle': 0.0, 'free': lagwatch.ROOM, 'on': True, 'back': 0}
+
+        def collect(*_a):
+            did.append('сборка')
+            mem[0] -= at['back']                    # столько памяти сборка вернула
+        dog.memory, dog.idle, dog.free = (lambda: mem[0]), (lambda: at['idle']), (lambda: at['free'])
+        fake = mock.Mock(callbacks=[], isenabled=lambda: at['on'], get_count=lambda: (10, 0, 0), unfreeze=lambda: did.append('всё'), collect=collect)
+        patch = mock.patch.object(lagwatch, 'gc', fake)
+        patch.start()
+        self.addCleanup(patch.stop)
+        dog._base = start
+        return dog, did, mem, at
+
+    def test_everything_is_walked_only_when_the_player_is_away(self):
+        """Среди отложенного есть мусор, и убирает его одна сборка по всему. Она держит всю программу — у автора 31.12.2026, 14:10, девятнадцать
+        секунд между двумя F2, — поэтому идёт только без игрока: сколько бы памяти ни набралось и как бы мало её ни осталось."""
+        grown, much, away, room = lagwatch.GROWN, lagwatch.MUCH, lagwatch.AWAY_S + 1, lagwatch.ROOM
+        for start, grew, idle, on, free, runs in (
+                (100, much, away, True, room, 1), (100, much - 1, away, True, room, 0), (100, much, 1.0, True, room, 0), (100, much, None, True, room, 0),
+                (100, much, away, False, room, 0), (100, grown, away, True, room, 0), (100, much, away, True, None, 1), (100, grown, away, True, None, 0),
+                (100, grown, away, True, room - 1, 1), (100, grown - 1, away, True, room - 1, 0), (100, grown, 1.0, True, room - 1, 0),
+                (100, much * 4, 1.0, True, 100, 0), (100, much * 4, None, True, 0, 0),
+                (lagwatch.HEAVY, much, away, True, room, 0), (lagwatch.HEAVY, much, lagwatch.AWAY_S * 4, True, room, 1)):
+            what = (start, grew, idle, on, free)
+            dog, did, mem, at = self.walk(start)
+            at.update(idle=idle, on=on, free=free, back=grew)
+            mem[0] += grew
+            dog._collector(100.0)
+            self.assertEqual(did, ['всё', 'сборка'] * runs, what)
+            dog._collector(100.0 + lagwatch.LOOK / 2)             # память смотрим не чаще, чем раз в LOOK
+            self.assertEqual(len(did), 2 * runs, what)
+
+    def test_a_walk_that_gave_little_back_is_not_repeated_soon(self):
+        """31.12.2026, 14:10: сборка по всему шла 19 с и вернула 183 МБ из 4381 — росла сама программа. Следующая ждёт вдвое большего роста, а
+        вернёт много — счёт с начала."""
+        dog, did, mem, at = self.walk(100)
+        at.update(idle=lagwatch.AWAY_S * 5, back=10)
+        now, sizes = 0.0, []
+        for _n in range(4):
+            before = dog._base
+            while len(did) == 2 * len(sizes):
+                now += lagwatch.LOOK + 1
+                mem[0] += 100
+                dog._collector(now)
+            sizes.append(mem[0] + 10 - before)
+        self.assertEqual(sizes, [lagwatch.MUCH * k for k in (1, 2, 4, 8)])
+        at['back'] = lagwatch.MUCH * 8
+        mem[0] += lagwatch.MUCH * 8
+        dog._collector(now + lagwatch.LOOK * 2)
+        self.assertEqual((len(did), dog._times), (10, 1))
+
+    def test_the_time_without_keys_and_mouse_is_known_on_windows(self):
+        got = lagwatch.idle_s()
+        if sys.platform == 'win32':
+            self.assertGreaterEqual(got, 0)
+        else:
+            self.assertIsNone(got)
+
+    def test_the_free_memory_of_the_computer_is_known_on_windows(self):
+        got = lagwatch.free_mb()
+        if sys.platform == 'win32':
+            self.assertGreater(got, 0)
+        else:
+            self.assertIsNone(got)
+
+    def test_a_look_at_the_threads_holds_nothing_of_theirs(self):
+        """Сторож смотрит, где потоки, десять раз в секунду. Что функция держала в своих переменных, уходит вместе с нею, а не ждёт уборки: среди
+        кадров есть и кадр самого сторожа, и словарь кадров в его переменной — кольцо (до 01.01.2027 так копилось по гигабайту за вечер)."""
+        class Big(list):
+            pass
+        dog, _lines = self.dog()
+        alive, go, step = [], [True], threading.Event()
+
+        def count():
+            big = Big([0] * 10)
+            alive.append(weakref.ref(big))
+            n = len(alive)
+            while go[0] and not (step.is_set() and n == len(alive)):
+                sum(range(200))
+            step.clear()
+
+        def counting():
+            while go[0]:
+                count()
+        th = threading.Thread(target=counting, name='busy-two')
+        on = gc.isenabled()
+        gc.disable()
+        try:
+            th.start()
+            for n in range(1, 21):
+                deadline = time.monotonic() + 30
+                while len(alive) < n or step.is_set():
+                    self.assertLess(time.monotonic(), deadline)
+                    time.sleep(0.001)
+                dog.tick()              # поток — посреди функции
+                step.set()              # и она кончается
+        finally:
+            go[0] = False
+            step.set()
+            th.join(30)
+            dog._last = {}
+            left = sum(r() is not None for r in alive)
+            if on:
+                gc.enable()
+        self.assertGreaterEqual(len(alive), 20)
+        self.assertEqual(left, 0)
 
     def test_health_line_counts_the_period_and_starts_a_new_one(self):
         dog, lines = self.dog(health=2.0)

@@ -9,6 +9,7 @@
 import copy
 import functools
 import json
+import math
 import os
 import re
 import sys
@@ -152,6 +153,47 @@ class ModelTest(unittest.TestCase):
         ctx = heromodel.context(self.cat, values, [], [], level=10, given={'spirit': 40})
         self.assertEqual(heromodel.totals(self.cat, ctx, [])['spirit']['total'], 40)
 
+    def test_lines_that_take_turns_count_what_is_always_there(self):
+        """«Если недавно вы получали удар» и «если не получали» — герой всегда в одном из двух состояний: в счёт идёт меньшая из сумм. Пара
+        узлов «+100% / −30%» и «−30% / +100%» — +70%; строка только об одном состоянии — ничего; один узел пары — его минус."""
+        self.cat['stats']['stats']['armour']['either'] = [['ar_if_hit'], ['ar_if_not']]
+        values = {'flee': [['ar_if_hit', 100], ['ar_if_not', -30]], 'plan': [['ar_if_hit', -30], ['ar_if_not', 100]],
+                  'hit': [['armour_pct', 20], ['ar_if_hit', 40]], 'calm': [['ar_if_not', 25]]}
+        for nodes, inc in ((('flee', 'plan'), 70), (('hit',), 20), (('calm',), 0), (('hit', 'calm'), 45), (('flee',), -30), (('plan',), -30),
+                           (('flee', 'plan', 'calm'), 70), (('flee', 'plan', 'hit', 'calm'), 115), ((), 0)):
+            with self.subTest(nodes=nodes):
+                got = heromodel.totals(self.cat, heromodel.context(self.cat, values, nodes, [], level=10), [])['armour']
+                self.assertEqual((got['inc'], got['mult']), (inc, 1 + inc / 100))
+
+    def test_a_companion_beside_the_hero(self):
+        """«20% увеличение брони …, пока рядом компаньон»: итог стата прежний, near — во сколько раз он больше рядом с компаньоном: процент
+        складывается с прочими. Компаньона у героя нет или стата нет — нет и near."""
+        self.cat['stats']['stats']['armour']['near'] = self.cat['stats']['stats']['es']['near'] = ['def_near']
+        values = {'n1': [['armour_pct', 100]], 'n2': [['def_near', 20]], 'n3': [['def_near', 10]]}
+        items = [(self.p(test_herostats.body(armour=300)), 'Body Armour')]
+        for companion, near in ((True, 2.3 / 2), (False, None)):
+            got = heromodel.totals(self.cat, heromodel.context(self.cat, values, ['n1', 'n2', 'n3'], [], level=10, companion=companion), items)
+            self.assertEqual((got['armour']['total'], got['armour'].get('near'), got['es'].get('near')), (600, near, None))
+
+    def test_stages_that_a_hit_takes_away(self):
+        """«Танцующий с ветром»: 10% «больше» за ступень, их 3, ступень — за 1,18 секунды, а удар снимает все. Окно персонажа пишет число со
+        всеми; удар босса застаёт на герое 2,25 ступени, обычного монстра — 1,44: итог и near — с ними."""
+        boss, crowd = (sum(math.exp(-n * 1.18 / gap) for n in (1, 2, 3)) for gap in (8.0, 3.0))
+        self.assertEqual((round(boss, 2), round(crowd, 2)), (2.25, 1.44))
+        self.cat['stats']['stats']['armour']['near'] = ['def_near']
+        values, items = {'n1': [['armour_pct', 100]], 'n2': [['def_near', 30]]}, [(self.p(test_herostats.body(armour=300)), 'Body Armour')]
+        for beside in (False, True):
+            ctx = heromodel.context(self.cat, values, ['n1', 'n2'], [], level=10, companion=beside, stages=[('armour', 10, 3, 1.18)])
+            got = heromodel.totals(self.cat, ctx, items)
+            k = 2.3 / 2 if beside else 1
+            self.assertEqual(got['armour']['total'], math.floor(600 * (1 + boss / 10) + 0.5))
+            self.assertAlmostEqual(got['armour']['near'], k * (1 + crowd / 10) / (1 + boss / 10))
+            self.assertEqual((heromodel.seen(got['armour']), heromodel.shown(got)), (round(600 * k * 1.3), (('armour', round(600 * k * 1.3)),)))
+        # ступеней нет — всё как было, и число окна то же, что в счёте
+        plain = heromodel.totals(self.cat, heromodel.context(self.cat, values, ['n1'], [], level=10), items)
+        self.assertEqual((plain['armour']['total'], heromodel.seen(plain['armour']), heromodel.shown(plain)), (600, 600, ()))
+        self.assertIsNone(heromodel.seen(None))
+
     def test_increase_of_one_item_and_the_cap(self):
         """«… с надетого щита» — процент к собственному числу щита, он складывается с общими, а не множит их (игроки сверяли с
         окном героя, форум игры, темы 3706571 и 3865720); прибавка к максимуму сопротивления поднимает порог; штраф актов
@@ -274,6 +316,26 @@ class ItemNumberTest(unittest.TestCase):
         # ставка — сколько стата даёт единица числа, без округления: по ней сравнение берёт меру лучшего аффикса
         self.assertEqual([heromodel.rate({'per': per}, v) for per, v in ((1, 1), (8, 1), (8, 2), ('x', 8), ('x', 0), ('%', 50))],
                          [1, 0.125, 0.25, 0.125, 0, 0.5])
+
+    def test_a_converted_number_takes_the_percents_of_the_new_stat(self):
+        """«Преобразует всю броню в уклонение»: броня вещи становится уклонением такой, какой на ней написана, и растёт от процентов к
+        уклонению — и общих, и «от нательного доспеха», «вдвое больше от шлема», — а от процентов к броне уже нет (справка игры, «Stat
+        Conversion»). Прибавка «20% брони — ещё и уклонением» — так же, только броня остаётся."""
+        st = self.cat['stats']['stats']
+        st['armour']['convertAll'], st['evasion']['gain'], st['evasion']['from'] = {'evasion': ['ar_to_ev']}, {'armour': ['ar_as_ev']}, {'Body Armour': ['body_ev_pct']}
+        worn = [(vest(ar=600, ev=500), 'Body Armour'), (hat(ar=100), 'Helmet')]
+        tree = {'n': [['ev_pct', 50], ['body_ev_pct', 100], ['armour_pct', 80], ['body_more', 50]]}
+        for more, armour, flat, total, turns in (
+                ({}, 1800, 507, 1261, None),                                                       # броня (600 × 1,5 + 100) × 1,8; уклонение 507 × 1,5 + 500
+                ({'t': [['ar_to_ev', 1]]}, 0, 1207, 2911, {'Body Armour': 600, 'Helmet': 100}),       # 1207 × 1,5 + (500 + 600)
+                ({'t': [['ar_to_ev', 1]], 'd': [['ev_doubled', 1]]}, 0, 1307, 3061, {'Body Armour': 600, 'Helmet': 100}),
+                ({'g': [['ar_as_ev', 20]]}, 1800, 647, 1591, {'Body Armour': 120, 'Helmet': 20})):  # 647 × 1,5 + (500 + 120)
+            with self.subTest(more=list(more)):
+                t = self.totals(dict(tree, **more), worn)
+                self.assertEqual((t['armour']['total'], t['evasion']['flat'], t['evasion']['total'], t['evasion'].get('turns')), (armour, flat, total, turns))
+                ctx = heromodel.context(self.cat, dict(tree, **more), ['n', *more], [], level=10)
+                one = heromodel.totals(self.cat, ctx, [(self.p(txt), cls) for txt, cls in worn], False, only={'evasion'})['evasion']
+                self.assertEqual((one['total'], one['whole'], one.get('turns')), (total, t['evasion']['whole'], turns))
 
     def test_a_line_on_the_item_itself(self):
         """Строка такого рода бывает и на самом предмете (руна «+1 к максимуму здоровья за каждые 8 брони на надетом шлеме»): она не
@@ -601,7 +663,6 @@ NOT_COUNTED = {
     'accuracy_rating_+_per_evasion_rating_on_helmet': 'меткости среди статов нет',
     'add_%_base_armour_on_equipment_to_stun_threshold': 'порога оглушения среди статов нет',
     'base_body_armour_permyriad_to_gain_as_physical_thorns_damage': 'урона шипами среди статов нет',
-    'block_chance_from_equipped_shield_is_%': 'шанса блока среди статов нет',
     'armour_from_equipped_boots_+%_final_while_totem_active': 'только пока стоит тотем: окно героя без тотема этого не пишет',
     'focus_mod_effect_+%': 'доля бонусов фокуса при посохе — правило рук (hands.json)',
     'keystone_arcane_archery': 'доля бонусов жезла при луке — правило рук (hands.json)',
@@ -727,6 +788,17 @@ class TreeValuesTest(unittest.TestCase):
         self.assertTrue(got)
         self.assertEqual({sid: sorted(v) for sid, v in got.items() if max(v) > 25}, {})
 
+    def test_the_pair_of_evasion_nodes_is_seventy_percent(self):
+        """«Стратегия бегства (Escape Strategy)» и «Тщательное планирование (Careful Consideration)» вместе — +70% уклонения, бьют героя
+        или нет: дерево и таблица статов игры."""
+        cat, values, said = gamedata.load(ROOT / 'catalog' / 'data'), static('treevalues.json'), static('treestats.json')
+        if not cat or not values:
+            self.skipTest('нет каталога или файла чисел дерева')
+        both = sorted(n for n, rows in values.items() if {g for g, _v in rows} == {i for ids in cat['stats']['stats']['evasion']['either'] for i in ids})
+        self.assertEqual([len(said[n]) for n in both], [2, 2])
+        inc = lambda nodes: heromodel.totals(cat, heromodel.context(cat, values, nodes, [], level=80), [])['evasion']['inc']      # noqa: E731
+        self.assertEqual((inc(both), inc(both[:1]), inc(both[1:]), inc(())), (70, -30, -30, 0))
+
     def test_layers_of_the_stat_table_are_game_stats(self):
         """Каждое свойство слоёв таблицы статов каталога есть в описаниях свойств игры (дерево и общие); у правила «от числа на
         надетом предмете» число (или несколько — они складываются) — стат, который предмет несёт, его требование или сам предмет, у правила «от стата героя» — стат,
@@ -740,6 +812,7 @@ class TreeValuesTest(unittest.TestCase):
         layers = itemstats.LAYERS + itemstats.KEYED
         ids = [i for s in table.values() for i in itemstats.game_ids({f: s[f] for f in layers if f in s})]
         ids += [i for s in table.values() for f in ('pure', 'pct') for i in s.get(f) or ()]
+        ids += [i for s in table.values() for side in list(s.get('either') or ()) + [s.get('near') or ()] for i in side]
         ids += list(bonuses) + list(taken) + list(extra['passives']) + [r['gives'] for r in extra['passives'].values() if 'gives' in r]
         rules, by_hero = ([(i, r) for s in table.values() for i, r in (s.get(f) or {}).items()] for f in ('byItem', 'byHero'))
         self.assertTrue(rules and by_hero)
@@ -756,9 +829,16 @@ class TreeValuesTest(unittest.TestCase):
         self.assertEqual([(sid, to) for sid, s in table.items() for f in itemstats.LINKS for to in s.get(f) or () if to not in table], [])
         self.assertEqual([(sid, i) for sid, s in table.items() for i in s.get('pure') or ()
                           if i not in s.get('ids', []) + s.get('capUp', []) + list(s.get('byItem') or ())], [])
-        self.assertEqual([(i, r) for i, r in taken.items() if r['as'] not in ('bypass', 'reserved', 'esCap', 'esGone', 'crit', 'more', 'moreDot',
-                                                                             'armour', 'armourCap', 'noRes', 'turn', 'bypassDot', 'armourGone')
-                          or ('from' in r) != (r['as'] == 'turn') or ('to' in r) != (r['as'] in ('turn', 'noRes'))], [])
+        self.assertEqual([(i, r) for i, r in taken.items() if r['as'] not in ('bypass', 'reserved', 'mana', 'esCap', 'esGone', 'crit', 'more', 'moreDot',
+                                                                             'armour', 'armourCap', 'noRes', 'turn', 'bypassDot', 'armourGone',
+                                                                             'soak', 'less', 'rolls', 'avoid', 'evadeCap', 'deflect', 'deflectInc',
+                                                                             'deflectMore', 'ci', 'blocked', 'blockLuck')
+                          or ('from' in r) != (r['as'] == 'turn') or ('to' in r) != (r['as'] in ('turn', 'noRes', 'soak', 'rolls'))
+                          or ('of' in r) != (r['as'] in ('soak', 'deflect'))], [])
+        # чем гасят и из чего отклоняют — числа героя, что гасят и бросают — виды урона
+        self.assertEqual({r['of'] for r in taken.values() if 'of' in r}, {'armour', 'evasion', 'es', 'ward'})
+        kinds = {'physical', 'fire', 'cold', 'lightning', 'chaos'}
+        self.assertEqual([i for i, r in taken.items() if r['as'] in ('soak', 'rolls') and not set(r['to']) <= kinds], [])
         cat = gamedata.load(ROOT / 'catalog' / 'data')
         if cat:
             classes = {b['class'] for b in cat['bases'].values()}

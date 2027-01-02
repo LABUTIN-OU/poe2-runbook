@@ -1,0 +1,288 @@
+{
+ "format": 1,
+ "game": "1.0.1.2.2",
+ "bundle": "perennialkingstage2",
+ "pages": [
+  "jamanra-the-abomination",
+  "jamanra-the-abomination-map"
+ ],
+ "accepted": {
+  "date": "2027-01-01",
+  "game": "1.0.1.2.2"
+ },
+ "frame": {
+  "side": 480,
+  "bg": "#1b1e21",
+  "glow": {
+   "rgb": [
+    127,
+    178,
+    255
+   ],
+   "alpha": 0.07,
+   "to": 0.8
+  }
+ },
+ "files": {
+  "av1": "{file}.av1.mp4",
+  "h264": "{file}.h264.mp4"
+ },
+ "stances": [
+  {
+   "key": "main",
+   "names": {
+    "ru": "",
+    "en": "",
+    "de": "",
+    "es": "",
+    "fr": "",
+    "pt": "",
+    "ja": "",
+    "ko": "",
+    "th": "",
+    "tr": ""
+   }
+  }
+ ],
+ "hits": {
+  "axe-cleave": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "axe-obsidian_axe_01",
+     "len": 2.8,
+     "hits": [
+      1.85
+     ]
+    }
+   ]
+  },
+  "basic-lightning-zap": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-attack_01_01",
+     "len": 1.6,
+     "hits": [
+      0.732,
+      0.932
+     ]
+    },
+    {
+     "stance": "main",
+     "file": "main-attack_02_01",
+     "len": 1.6,
+     "hits": [
+      0.732,
+      0.932
+     ]
+    }
+   ]
+  },
+  "beacon-lightning-bolt": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "bolt-beacon_lightning_bolt_01-rest",
+     "len": 4.1,
+     "hits": [
+      2.872
+     ]
+    }
+   ]
+  },
+  "beacon-orbit": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "orbit-beacon_orbit_start_01-rest-beacon_orbit_recall_01",
+     "len": 6.7,
+     "hits": []
+    }
+   ]
+  },
+  "beacon-spear": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "throw-beacon_control_start_01-beacon_control_loop_01-beacon_control_end_01",
+     "len": 6.7,
+     "hits": [
+      2.233,
+      2.859,
+      3.44,
+      4.057,
+      4.708
+     ]
+    },
+    {
+     "stance": "main",
+     "file": "throw-beacon_spear_throw_01",
+     "len": 1.8,
+     "hits": [
+      1.0
+     ]
+    },
+    {
+     "stance": "main",
+     "file": "throw-beacon_spear_throw_02",
+     "len": 1.8,
+     "hits": [
+      0.999
+     ]
+    }
+   ]
+  },
+  "beacon-spray": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "spray-beacon_spray_01",
+     "len": 5.4,
+     "hits": [
+      2.1,
+      2.25,
+      2.4,
+      2.55,
+      2.7,
+      2.85,
+      3.0,
+      3.15,
+      3.3,
+      3.45,
+      3.6,
+      3.75,
+      3.9,
+      4.05,
+      4.2,
+      4.35,
+      4.5
+     ]
+    }
+   ]
+  },
+  "glass-spear-multi-toss": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "spears-obsidian_multi_spear_01-rest",
+     "len": 6.933,
+     "hits": [
+      2.85,
+      3.09,
+      3.33,
+      3.57
+     ]
+    }
+   ]
+  },
+  "glass-spear-toss": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "toss-obsidian_spear_01",
+     "len": 2.633,
+     "hits": [
+      1.769
+     ]
+    }
+   ]
+  },
+  "glass-sword-fence": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "fence-obsidian_sword_throw_01-rest",
+     "len": 4.933,
+     "hits": [
+      2.421
+     ]
+    }
+   ]
+  },
+  "glass-sword-slam": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "slam-obsidian_sword_large_01",
+     "len": 3.2,
+     "hits": [
+      2.482
+     ]
+    }
+   ]
+  },
+  "obsidian-minigun": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "portal-obsidian_minigun_01-rest",
+     "len": 5.4,
+     "hits": [
+      2.256
+     ]
+    }
+   ]
+  },
+  "obsidian-storm": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "storm-obsidian_storms_01-rest",
+     "len": 5.967,
+     "hits": [
+      2.7
+     ]
+    }
+   ]
+  },
+  "obsidian-storm-contact-damage": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "storm-obsidian_storms_01-rest",
+     "len": 5.967,
+     "hits": [
+      3.472
+     ]
+    }
+   ]
+  },
+  "sand-whip": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-sand_whip_01",
+     "len": 1.5,
+     "hits": [
+      0.92
+     ]
+    }
+   ]
+  },
+  "sandnado-lightning-damage": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "sand-tornado_summon_01-rest",
+     "len": 5.567,
+     "hits": [
+      2.863
+     ]
+    }
+   ]
+  },
+  "sandnado-phys-damage": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "sand-tornado_summon_01-rest",
+     "len": 5.567,
+     "hits": [
+      2.863
+     ]
+    }
+   ]
+  }
+ }
+}

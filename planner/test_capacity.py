@@ -112,6 +112,28 @@ class PlanCheckTest(unittest.TestCase):
         cat, plan = state(second_wind('w1', 'I', 'b'), second_wind('w2', 'II', 'b'))
         self.assertEqual([(g['id'], lo, hi) for g, _, lo, hi in attrneed.supports_in_use(cat, plan)], [('w2', 1, 4)])
 
+    def test_a_skill_leaves_its_places_to_the_one_that_comes_instead(self):
+        # № 68: на шаге «Лес» снимают газовую гранату с её камнем ловкости, а бомбе вставляют два. Вместе эти три камня не стоят: нужно
+        # 10 ловкости, а не 15, и до этого шага так же. У героя с деревом «Раннее» — 12: замечаний нет, прежде их было два
+        cat, plan = state(sup('g1', 'Пронзание I (Pierce I)', 'a', skill='skill-gas'), sup('p2', 'Пронзание II (Pierce II)', 'b'),
+                          sup('p3', 'Пронзание III (Pierce III)', 'b'),
+                          change=lambda raw: raw['tree']['phases'][0]['nodes'][2].update(attr='dex'))
+        need = {r['goal']: (r['at'], r['need'], r['atStep']) for r in attrneed.sources(cat, plan)[0] if r['goal'] in ('g1', 'p2', 'p3')}
+        self.assertEqual(need, {'g1': (0, {'dex': 5}, {}), 'p2': (1, {'dex': 10}, {}), 'p3': (1, {'dex': 10}, {})})
+        self.assertEqual([f for f in attrneed.check(cat, plan, ta.LINES, ta.GEO)[0] if f['goal'] in need], [])
+        prep = limits.Prep(cat, plan, ta.LINES, {})
+        count = lambda pos: next((p['n'] for p in prep.require(pos, [])['dex']['parts'] if p['by'] == 'support'), 0)      # noqa: E731
+        self.assertEqual([count(pos) for pos in (0, 1, 2)], [1, 2, 2])
+        # гранату не снимают — в «Лесу» стоят все три
+        cat, plan = state(sup('g1', 'Пронзание I (Pierce I)', 'a', skill='skill-gas'), sup('p2', 'Пронзание II (Pierce II)', 'b'),
+                          sup('p3', 'Пронзание III (Pierce III)', 'b'), change=lambda raw: raw['goals'][9].pop('until'))
+        self.assertEqual(next(r['need'] for r in attrneed.sources(cat, plan)[0] if r['goal'] == 'p2'), {'dex': 15})
+        # у снимаемого камней больше, чем у нового, — нужны места снимаемого: они заняты, пока его не сняли
+        cat, plan = state(sup('g1', 'Пронзание I (Pierce I)', 'a', skill='skill-gas'), sup('g2', 'Пронзание II (Pierce II)', 'a', skill='skill-gas'),
+                          sup('p3', 'Пронзание III (Pierce III)', 'b'))
+        prep = limits.Prep(cat, plan, ta.LINES, {})
+        self.assertEqual([count(pos) for pos in (0, 1, 2)], [2, 2, 1])
+
     def test_a_support_taken_out_frees_its_place_for_the_others(self):
         # Три камня ловкости с «Берега», «Пронзание I» вынимают после «Леса» («Снять»). На «Берегу» у героя 19 (класс 7 +
         # дерево «Раннее» 7 + лук 5) — троим хватает (15). С «Пустыни» новый этап, дерево «Позднее» здесь без ловкости — у
@@ -203,7 +225,7 @@ class WearTest(unittest.TestCase):
         cat = catalogue()
         self.assertEqual(attrneed.view_sockets(cat, self.VIEW), {'dex': 2, 'str': 1})
         self.assertEqual(wearcheck.support_needs(cat, self.VIEW),
-                         [('камни поддержки этого атрибута: 2', {'dex': 10}), ('камни поддержки этого атрибута: 1', {'str': 5})])
+                         [('камень поддержки', {'dex': 10}), ('камень поддержки', {'str': 5})])
         # лишний камень игра отключает молча: отмеченный камень — не доказательство, что атрибута хватает
         self.assertEqual([need for _, need in wearcheck.gem_proofs(cat, {'goals': []}, self.VIEW) if 'dex' in need], [])
         self.assertEqual(attrneed.view_granted({'itemSkills': [{'title': 'Снаряд хаоса (Chaos Bolt)', 'level': 3}]}),
@@ -222,7 +244,7 @@ class WearTest(unittest.TestCase):
         # кольцо с ловкостью меняют на кольцо без неё: вставленным камням не хватит
         out = wearcheck.judge(b, {}, {}, {'dex': 4}, sups, 20, names={'dex': 'ловкость'})
         self.assertEqual(out['state'], 'drop')
-        self.assertIn('камни поддержки этого атрибута: 2', out['lines'][0])
+        self.assertEqual(out['lines'], ['перестанет работать «камень поддержки»: ловкость 10, останется 7'])
         # без кольца ловкости по счёту 7 < 10: строка о камнях поддержки; пока очки дерева свободны — нет
         b2 = wearcheck.bounds(tree, {}, {})
         dex = next(a for a in wearcheck.hero_view(dict(state, b=b2))['attrs'] if a['id'] == 'dex')

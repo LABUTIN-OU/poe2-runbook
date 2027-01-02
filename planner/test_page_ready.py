@@ -136,12 +136,13 @@ class Pages(unittest.TestCase):
         build['slots'].append({'id': 'body', 'name': 'Нательный доспех', 'classes': ['Body Armours']})
         wand = next(g for g in build['goals'] if g['id'] == 'wand')
         build['goals'].append(dict(wand, id='plate', slot='body', title='Полные латы (Full Plate)'))
-        # этапы нового вида: у каждого всё своё, списки статов — группами. У слота список длинный: на «Этапах» он открыт сразу
+        # этапы нового вида: у каждого всё своё, списки статов — группами
         first = build['stages'][0]
         for x in build['stages']:
             x.update({k: x.get(k, first[k]) for k in ('tree', 'atlas', 'kind')}, stats={'order': x.get('stats', [])})
         own = ['life', 'armour', 'evasion', 'es', 'mana', 'str', 'dex', 'int', 'res_fire', 'res_cold', 'res_lightning', 'res_chaos']
         first['slotStats'] = {'body': {'order': own}}
+        build['seek'] = [{'slot': 'body', 'stats': own[:-1]}, {'slot': 'body', 'from': 'trial', 'stats': ['life']}, {'slot': 'hero', 'stats': ['es', 'own_stat']}]
         return route, build, groups
 
     @classmethod
@@ -329,7 +330,7 @@ class ReadyTest(Pages):
 
     def test_every_tab_is_unfolded_before_it_is_left(self):
         """Вкладка редактора раскрыта вся, пока проверка на ней: нажата каждая кнопка, которая только показывает (VIEW_ONLY
-        страницы), — карточки, списки слотов, каждая версия каждого дерева. Уводят со вкладки последние нажатия проверки
+        страницы), — карточки, каждая версия каждого дерева. Уводят со вкладки последние нажатия проверки
         враждебными планами, а проверка языка с неё не уходит. Правка вкладки — в EditTest: она добавляет новые карточки."""
         page = (hp.HERE / 'static' / 'admin.html').read_text(encoding='utf-8')
         note = """(async kind => {
@@ -360,12 +361,10 @@ class ReadyTest(Pages):
                                      ['data-plancopy='] if (mod, tab) == (lp, 'build') else [])
                     if tab == 'tree':
                         self.assertGreater(len([x for x in pressed if x.startswith('data-tver')]), 4)
+                    if tab == 'items':
+                        self.assertLessEqual({'data-smore=hero', 'data-smore=body'}, set(pressed))
                     if tab == 'stages':
-                        # кнопка «редактор» стоит в карточке этапа первой, и на «Этапах» есть что раскрыть после неё
                         self.assertTrue([x for x in met if x.startswith('data-treeopen')])
-                        self.assertTrue([x for x in pressed if x.startswith('data-sso')])
-                        # кнопка своего списка слота закрывает его: строки внутри раскрыты раньше
-                        self.assertTrue([x for x in pressed if x.startswith('data-stopen=start:body:')])
                         self.assertEqual(bool(left), mod is hp)
                     if mod is lp:
                         self.assertEqual((left, last), ([], tab))
@@ -373,14 +372,14 @@ class ReadyTest(Pages):
     def test_view_left_too_early(self):
         """Нажатие увело с вкладки раньше, чем на ней раскрыто всё: вид не готов, а не «чисто»."""
         page = """(async kind => {
-          document.addEventListener('click', e => { if (e.target.closest('[data-sso]')) document.querySelector('[data-tab="tree"]').click(); });
+          document.addEventListener('click', e => { if (e.target.closest('[data-smore]')) document.querySelector('[data-tab="tree"]').click(); });
           await (%s)(kind);
         })"""
         self.door.close()
         for mod in (hp, lp):
-            res, late = self.look(mod, 'admin#stages', '/admin#stages', 'admin', actions=page % self.presses(mod))
+            res, late = self.look(mod, 'admin#items', '/admin#items', 'admin', actions=page % self.presses(mod))
             self.assertTrue(late, mod.__name__)
-            self.assertRegex(res['late'], 'со вкладки stages увело нажатие data-sso')
+            self.assertRegex(res['late'], 'со вкладки items увело нажатие data-smore')
 
     def test_words_between_presses_are_read(self):
         """Проверка языка: нажатие убрало со страницы то, что на ней стояло, — прочитано и оно."""
@@ -1228,19 +1227,20 @@ class EditTest(Pages):
         self.assertIn('восхождения «Qzz» нет в данных дерева игры', self.read('tree'))
 
     def test_list_of_every_slot_is_opened(self):
-        """Список предметов у каждого слота свой, статов — тоже, зон — у каждого акта: испробован один, а раскрыт каждый."""
+        """Список предметов у каждого слота свой, «Ищем» — у каждого места и периода, зон — у каждого акта: испробован один, а раскрыт каждый."""
         look = """
           if (seen.on) return;
           seen.on = [1];
           for (const [type, name] of [['focusin', 'open'], ['input', 'typed']]) {
             document.addEventListener(type, e => add(name, (e.target.dataset || {}).pick || ''), true);
           }"""
-        for tab, lists in (('items', {'nb:wand', 'nb:plate'}), ('route', {'zone:beach', 'zone:clearfell'}),
-                           ('stages', {'own:0|weapon', 'own:0|helmet', 'own:0|body'})):
+        for tab, kinds in (('items', ({'nb:wand', 'nb:plate'}, {'seek:hero|', 'seek:helmet|', 'seek:body|', 'seek:body|trial', 'seek:boots|'})),
+                           ('route', ({'zone:beach', 'zone:clearfell'},))):
             self.mine.take()
             met = self.met(lp, 'admin#' + tab, 'edit', look)
-            self.assertLessEqual(lists, set(met['open']))
-            self.assertEqual(len(lists & set(met['typed'])), 1, met['typed'])
+            for lists in kinds:
+                self.assertLessEqual(lists, set(met['open']))
+                self.assertEqual(len(lists & set(met['typed'])), 1, met['typed'])
 
     def test_what_the_edit_shows(self):
         """Прочитано то, чего без правки на странице нет: ответы списков, отказы, вторые вопросы, карточка узла, замечания о плане,
@@ -1411,12 +1411,22 @@ class RunTest(unittest.TestCase):
                  'craft:rare': ('zzyzx', 'к максимуму здоровья', 'сферы\nсущности\nочернение'), 'ov=answer:rare': ('zzyzx',),
                  'craft:unique': ('чёрное пламя|blackflame',), 'ov=answer:exalt': ('exalted orb',),
                  'craft:ring': ('ждёт раскрытия', 'дальше: колодец душ'), 'ov=answer:quiver': ('колчаны наденутся только с: луки',),
-                 'ov=answer:core': (r'здоровье \+\d',), 'ov=answer:storm': (r'молния \+\d+%',),
-                 'ov=answer:white': ('программа не считает',), 'ov=answer:chaos': (r'заметно усилит с шансом \d+%',),
+                 'ov=answer:core': (r'здоровье \d+ → \d',), 'ov=answer:storm': (r'молния \d+ → \d+%',),
+                 'ov=answer:omen': ('программа не считает',), 'ov=answer:chaos': (r'заметно усилит с шансом \d+(,\d)?%',),
+                 # скипетр во второй руке у этого героя есть, но новый белый слабее его скелетами: ответ — «мало», а не «нечего считать»
+                 'ov=answer:white': (r'надетому почти не поможет: заметно усилит с шансом \d+(,\d)?%', 'новая белая база'),
                  'play:maps': ('боссы карт t', 'карта или босс', 'ничего не нашлось'), 'ov=answer:maps': ('боссы карт t',),
                  'edit#route': ('такой зоны нет', '(?m)^сохранено: маршрут$'),
                  'menu:new': ('новый герой — по какому плану', 'нет героя\nвернуть')}
-        code, got, said = self.run_check(lp, list(words), '--data-root', str(ROOT), '--client', 'en', '--langs', 'ru', '--upto', 'clearfell')
+
+        def shield(route, build):
+            # на картах дерево плана снимает здоровье, а доспеху план велит щит первым, и брони ему хватает: роба лучше лат, и её строки, с
+            # боссами карт, — в окне
+            tree = build['tree']['phases']
+            node = {'id': 'passive_keystone_chaos_inoculation', 'name': 'Chaos Inoculation'}
+            tree.append({'id': 'late', 'name': 'Карты', 'nodes': tree[0]['nodes'] + [node]})
+            build['stages'][-1].update(tree='late', slotStats={'body': {'order': ['es', {'id': 'armour', 'cap': 1}]}})
+        code, got, said = self.run_check(lp, list(words), '--data-root', str(ROOT), '--client', 'en', '--langs', 'ru', '--upto', 'clearfell', edit=shield)
         self.assertNotEqual(code, 2, said)
         names = [v[0] for v in lp.VIEWS if v[0] in words]
         text = {v: '\n'.join(x for _, x, *_ in lp.chunks(r)).casefold() for v, r in zip(names, got, strict=True)}
@@ -1442,7 +1452,7 @@ class RunTest(unittest.TestCase):
             ('Увеличенная область I', 'Magnified Area I')))]
         words = {'play:skills': ('инфекция', r'искра\s+снять', 'вытягивание маны', 'нет в плане', 'такого камня нет', 'стоит. нажмите, когда вынете'),
                  'ov=list:skills': ('искра', 'снять · '), 'ov=gem:links': ('инфекция', r'\+ увеличенная область i\b'),
-                 'ov=gem:uncut': ('инфекция', r'1\s→\s14'), 'ov=gem:support': ('у умений плана нет свободного гнезда',),
+                 'ov=gem:uncut': ('инфекция', r'1\s→\s14'), 'ov=gem:support': ('ждёт свободное гнездо у умений плана',),
                  'ov=gem:spirit': ('нет умения под такой камень',)}
         code, got, said = self.run_check(lp, list(words), '--data-root', str(ROOT), '--client', 'en', '--langs', 'ru', '--upto', 'clearfell',
                                          goals=goals)
@@ -1492,7 +1502,7 @@ class RunTest(unittest.TestCase):
                  # строка плитки; «гнездо 1 · …» — подсказка гнезда на карте дерева
                  'play:worn': (r'гнездо 1\s*zzyzx', 'гнездо 1 · zzyzx', 'вынуть', r'ячейка 1\s*тающий оберег', 'снять', r'ячейка 2\s*пусто', 'ячейка пуста'),
                  'ov=answer:jewel': (r'вставлено\W+гнездо 1',), 'ov=answer:charm': (r'надето\W+ячейка 1',),
-                 'ov=answer:jewel-other': ('вставленн',), 'ov=answer:charm-other': ('в пустую ячейку 2',),
+                 'ov=answer:jewel-other': (r'вместо\W+zzyzx\W+гнездо 1',), 'ov=answer:charm-other': ('в пустую ячейку 2',),
                  'ov=answer:charm-same': ('такой же в ячейке 1 лучше',), 'ov=answer:jewel-free': ('в пустое гнездо 2',),
                  'ov=answer:charm-full': ('пустой ячейки нет',), 'ov=answer:belt-less': (r'уйдёт: .* · ячейка 2',),
                  'play:maps': (r'гнездо 2\s*пусто', 'гнездо пусто', r'ячейка 2\s*(silver charm|серебряный оберег)')}

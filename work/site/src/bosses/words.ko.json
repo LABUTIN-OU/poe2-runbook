@@ -39,6 +39,8 @@
   "interlude_1": "첫 번째",
   "interlude_2": "두 번째",
   "interlude_3": "세 번째",
+  "fight_quest": "퀘스트 전투",
+  "fight_repeat": "재도전",
   "cond_armour": "방어도 없음",
   "cond_res": "저항 {n}%",
   "t_physical": "물리",
@@ -99,6 +101,7 @@
   "bio_none": "없음",
   "bio_offatlas": "아틀라스에 없음",
   "versions": "버전",
+  "phases": "단계",
   "res_none": "없음",
   "pct": "{n}%",
   "hero": "영웅",
@@ -147,6 +150,7 @@
   "asinia.maps_h": "지도에서",
   "asinia.maps": "같은 아시니아가 {maps} 지도에 {name}라는 이름으로 나옵니다. 패턴은 같고, 피해량과 생명력은 지도 레벨에 따릅니다.",
   "kulemak.eyebrow": "심연 · 최종 보스",
+  "damage.changed": "2026년 12월 30일에 게임에서 이 보스의 피해량이 변경되었지만 얼마나 바뀌었는지는 밝히지 않았습니다. 아래 수치는 그 전에 계산한 것이므로 공격이 더 강할 수 있습니다.",
   "kulemak.lead": "4연전이며, 전투마다 더 강해집니다.",
   "kulemak.green": "녹색 베기",
   "kulemak.mine": "지뢰",
@@ -154,6 +158,7 @@
   "kulemak.beam": "눈에서 쏘는 삼중 광선",
   "kulemak.beam.hear": "광선을 쏘기 전에 쿨레막이 ‘영원한 슬픔’이나 ‘끝없는 증오’에 대해 말합니다.",
   "kulemak.beam.note": "감전을 유발합니다: 첫 명중 이후로는 이어지는 명중이 모두 더 아픕니다.",
+  "brambleghast.hammer.note": "덩굴 두 개가 거의 동시에 같은 곳을 내리칩니다: 둘 다 맞으면 피해가 두 배가 됩니다.",
   "kulemak.tele": "순간이동 강타",
   "kulemak.cleave2": "강화된 이중 베기",
   "kulemak.cold": "냉기 베기",
@@ -175,6 +180,9 @@
   "essie.statue.note": "양옆에 생기는 보라색 띠입니다. 발작이 끝난 뒤 폭발하고, 그 뒤 20초 동안 카오스 피해를 줍니다.",
   "veil.name": "장막의 군주",
   "yama.doubles": "야마의 분신",
-  "yama.doubles.hear": "강타 전에 야마가 ‘야마는 네 운명 안다!’ 또는 ‘넌 자격이 없다!’라고 외칩니다."
+  "yama.doubles.hear": "강타 전에 야마가 ‘야마는 네 운명 안다!’ 또는 ‘넌 자격이 없다!’라고 외칩니다.",
+  "geonor.count": "백작",
+  "geonor.wolf": "늑대 형상의 백작",
+  "geonor.putrid": "악취 나는 늑대"
  }
 }

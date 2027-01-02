@@ -1,0 +1,335 @@
+{
+ "bundle": "precursorcentipede1",
+ "accepted": {"date": "2026-12-31", "game": "1.0.1.2.2"},
+ "about": "Отделитель Предтеч. Удары разобраны по файлам игры 1.0.1.2.2: действия PrecursorCentipede1.act, события PrecursorCentipede1.ao, строки умений монстра.",
+ "stances": [
+  {
+   "key": "main",
+   "names": {}
+  }
+ ],
+ "share": 100,
+ "size": true,
+ "stride": true,
+ "cloth": 1,
+ "parts": {
+  "rest": [
+   "idle_01",
+   0,
+   1.5
+  ]
+ },
+ "hits": {
+  "melee-at-animation-speed-fire": {
+   "clips": [
+    "attack_01",
+    "attack_02"
+   ],
+   "events": [
+    "meleenova"
+   ],
+   "why": "Действие MeleeFire в файле действий: две анимации."
+  },
+  "fire-melee-explosion": {
+   "clips": [
+    "attack_01",
+    "attack_02"
+   ],
+   "events": [
+    "meleenova"
+   ],
+   "why": "Своего действия у удара нет: взрыв ставит сам удар клешнями, событие meleenova."
+  },
+  "fire-combo": {
+   "clips": [
+    "idle_relaxed_02",
+    "idle_relaxed_03"
+   ],
+   "events": [
+    "contact"
+   ],
+   "why": "Действия Flurry и OffMelee: серия и она же зеркально. Урон числа — у третьего удара, событие contact."
+  },
+  "fire-melee-flame-wave": {
+   "clips": [
+    "idle_relaxed_02",
+    "idle_relaxed_03"
+   ],
+   "events": [
+    "flamewave"
+   ],
+   "why": "Своего действия у удара нет: огненные волны пускает серия, два события flamewave."
+  },
+  "fire-cyclone": {
+   "clips": [
+    "idle_relaxed_01"
+   ],
+   "why": "Действие GroundSlam. Вторая строка (GroundSlamOffhand) — то же движение."
+  },
+  "cyclone-proj": {
+   "clips": [
+    "idle_relaxed_01"
+   ],
+   "events": [
+    "proj"
+   ],
+   "why": "Своего действия у снарядов нет: их бросает вихрь, 39 событий proj через 0,05 с."
+  },
+  "cyclone-explosion": {
+   "clips": [
+    "idle_relaxed_01"
+   ],
+   "events": [
+    "explosion"
+   ],
+   "after": 2.4,
+   "why": "Событие explosion ставит под ним заряд, взрывается он через 2,4 с (delayed_blast.ao)."
+  },
+  "burning-ground": {
+   "clips": [
+    [
+     "boss_run_start_01",
+     "run_01",
+     "run_end_02"
+    ]
+   ],
+   "events": [
+    "ground"
+   ],
+   "why": "Огонь на полу он оставляет, пока катится: событие ground каждые 0,125 с в run_01."
+  },
+  "fire-proj": {
+   "clips": [
+    "storm_ball_01",
+    "storm_ball_02",
+    "storm_ball_03"
+   ],
+   "events": [
+    "contact"
+   ],
+   "why": "Три строки умения — три анимации: один, два и четыре снаряда."
+  }
+ },
+ "effects": {
+  "recipe": 4,
+  "acts": true,
+  "worn": {
+   "state": "damage_0",
+   "values": {
+    "Cent_heatDriver": 0.5
+   },
+   "why": "Трещины тела раскаляются, пока он теряет здоровье: сценарий ведёт число от 0 у целого до 1 (состояния damage_0…4). Взята середина боя."
+  },
+  "dust": {
+   "times": 1,
+   "hue": [
+    0.74,
+    1.0,
+    1.25
+   ],
+   "why": "Свет арены (UniqueReactor01.env): у героя 0,76 0,85 1,00 силой 1,42, карта света места та же, что у Фикса и Файи (G4-12-2v2_diffuse), только повёрнута: её доля взята средней."
+  },
+  "floor": {
+   "times": 1,
+   "why": "Пол арены — тёмный камень, как в кадре."
+  },
+  "hits": {
+   "attack_01": [
+    {
+     "event": "meleenova",
+     "skill": "GSCentipedeReactorGuardianFireMeleeExplosion",
+     "mark": true,
+     "why": "Взрыв у клешней: строка GeometryAttack 11811 — basic_aoe.ao. На записи Wh8cbHzpX3Q — 45,75 и 46,28 с."
+    }
+   ],
+   "attack_02": [
+    {
+     "event": "meleenova",
+     "skill": "GSCentipedeReactorGuardianFireMeleeExplosion",
+     "mark": true,
+     "why": "Взрыв у клешней: строка GeometryAttack 11811 — basic_aoe.ao. На записи Wh8cbHzpX3Q — 45,75 и 46,28 с."
+    }
+   ],
+   "run_end_02": [
+    {
+     "event": "meleenova",
+     "skill": "GSCentipedeReactorGuardianFireMeleeExplosion",
+     "mark": true,
+     "why": "Взрыв у клешней: строка GeometryAttack 11811 — basic_aoe.ao. На записи Wh8cbHzpX3Q — 45,75 и 46,28 с."
+    }
+   ],
+   "idle_relaxed_02": [
+    {
+     "event": "flamewave",
+     "skill": "GSCentipedeReactorGuardianFireMeleeFlameWave",
+     "mark": true,
+     "why": "Огненная волна от него в сторону взмаха: строка GeometryAttack 11799 — wave_blast.ao."
+    },
+    {
+     "event": "contact",
+     "skill": "GSCentipedeReactorGuardianFireComboExplosion",
+     "mark": true,
+     "why": "Третий удар серии: строка GeometryAttack 11679 — combo_aoe.ao."
+    }
+   ],
+   "idle_relaxed_03": [
+    {
+     "event": "flamewave",
+     "skill": "GSCentipedeReactorGuardianFireMeleeFlameWave",
+     "mark": true,
+     "why": "Огненная волна от него в сторону взмаха: строка GeometryAttack 11799 — wave_blast.ao."
+    },
+    {
+     "event": "contact",
+     "skill": "GSCentipedeReactorGuardianFireComboExplosion",
+     "mark": true,
+     "why": "Третий удар серии: строка GeometryAttack 11679 — combo_aoe.ao."
+    }
+   ],
+   "idle_relaxed_01": [
+    {
+     "event": "explosion",
+     "skill": "GSCentipedeReactorGuardianCycloneExplosion",
+     "mark": true,
+     "why": "Заряд под ним: строка GeometryAttack 11677 — delayed_blast.ao, взрывается через 2,4 с. На записи Wh8cbHzpX3Q — 13,4–14,2 с."
+    },
+    {
+     "event": "proj",
+     "skill": "MPSCentipedeReactorGuardianCycloneProj",
+     "why": "Огни вихря, 900 в секунду, на одной высоте (projectiles_travel_at_fixed_height): место и сторону каждого пишет событие."
+    }
+   ],
+   "run_01": [
+    {
+     "event": "ground",
+     "ao": "Metadata/Effects/Spells/monsters_effects/Endgame_FOUR/Precursor_Reactor_Guardian_01/burning_ground.ao",
+     "places": "trail",
+     "take": "turn",
+     "clips": [
+      "fadein",
+      "loop"
+     ],
+     "why": "Огонь остаётся на полу 30 с (base_skill_effect_duration), строка GroundEffects 68."
+    }
+   ],
+   "storm_ball_01": [
+    {
+     "event": "contact",
+     "skill": "GPSCentipedeReactorGuardianFireProj",
+     "reach": 800,
+     "land": [
+      "GSCentipedeReactorGuardianFireProjImpact"
+     ],
+     "why": "Огненный шар, 1500 в секунду (строка Projectiles 2094), и взрыв там, где он упал (GeometryAttack 11773)."
+    }
+   ],
+   "storm_ball_02": [
+    {
+     "event": "contact",
+     "skill": "GPSCentipedeReactorGuardianFireProj",
+     "reach": 800,
+     "land": [
+      "GSCentipedeReactorGuardianFireProjImpact"
+     ],
+     "why": "Огненный шар, 1500 в секунду (строка Projectiles 2094), и взрыв там, где он упал (GeometryAttack 11773)."
+    }
+   ],
+   "storm_ball_03": [
+    {
+     "event": "contact",
+     "skill": "GPSCentipedeReactorGuardianFireProj",
+     "reach": 800,
+     "land": [
+      "GSCentipedeReactorGuardianFireProjImpact"
+     ],
+     "why": "Огненный шар, 1500 в секунду (строка Projectiles 2094), и взрыв там, где он упал (GeometryAttack 11773)."
+    }
+   ]
+  },
+  "places": {
+   "charge": {
+    "at": [
+     [
+      0,
+      0
+     ]
+    ],
+    "hold": 780,
+    "why": "Взрыв вихря: радиус удара в таблице игры 750 (GeometryAttack), пламя на записи Wh8cbHzpX3Q ещё чуть шире. Держит его только share 100: при 97 пять мест среди трёх сотен поз не в счёт."
+   },
+   "combo": {
+    "at": [
+     [
+      83,
+      -328
+     ],
+     [
+      -83,
+      -328
+     ]
+    ],
+    "hold": 370,
+    "why": "Последний взрыв серии и его зеркало: радиус удара 326, пламя выходит за него."
+   },
+   "pincers": {
+    "at": [
+     [
+      13,
+      -374
+     ],
+     [
+      -13,
+      -374
+     ]
+    ],
+    "hold": 235,
+    "why": "Взрыв у клешней: радиус удара 217, пламя выходит за него."
+   },
+   "trail": {
+    "at": [
+     [
+      0,
+      -110
+     ],
+     [
+      0,
+      -219
+     ],
+     [
+      0,
+      -328
+     ],
+     [
+      0,
+      -438
+     ],
+     [
+      0,
+      -548
+     ],
+     [
+      0,
+      -657
+     ],
+     [
+      0,
+      -766
+     ],
+     [
+      0,
+      -876
+     ],
+     [
+      0,
+      -986
+     ],
+     [
+      0,
+      -1095
+     ]
+    ],
+    "why": "Где он катится в миг каждого события ground: 876 в секунду (movement_speed 292 × рост)."
+   }
+  }
+ }
+}

@@ -393,6 +393,30 @@ class CarriersTest(unittest.TestCase):
         # готовый стат: его слой more — узлы восхождения, аффиксом их нет
         self.assertFalse([a for f in table['life'].values() for a in f['affix'] if a.get('more')])
 
+    @unittest.skipUnless(pinned.new_world(), pinned.NEW_WORLD)
+    def test_a_line_of_two_numbers_is_measured_by_its_middle(self):
+        """«Добавляет от 3 до 9 урона»: ступень, встроенное свойство и вставка дают стату середину строки, как и сам предмет, —
+        у «от 1–4 до 60–71» лучший аффикс 37,5, а не 4. И у «Крафта»: диапазон и порог ступени — той же мерой."""
+        keys = [' '.join(sid.format(x) for x in ('minimum', 'maximum')) for sid in (
+            'attack_{0}_added_physical_damage', 'attack_{0}_added_lightning_damage',
+            'allies_in_presence_attack_{0}_added_lightning_damage')]
+        phys, light, allies = refs = [gamedata.prop_id(current(), k) for k in keys]
+        cat, problems = gamedata.with_stats(current(), [], refs)
+        self.assertEqual(problems, [])
+        table = slotstats.carriers(cat, [('ring', 'Кольцо', 'Ring'), ('weapon', 'Оружие', 'Sceptre')])
+        top = lambda sid, slot: slotstats.best_step(table[sid][slot]['affix'][0])[1:]      # noqa: E731
+        self.assertEqual((top(phys, 'ring'), top(light, 'ring'), top(allies, 'weapon')), ([17, 25.5], [30.5, 37.5], [30.5, 37.5]))
+        self.assertIn([2.5, 2.5], [x['vals'] for x in table[phys]['ring']['implicit'] if x['base'] == 'Iron Ring'])
+        # свойство с одним числом — как было: числа ступеней каталога
+        life = next(a for a in table['life']['ring']['affix'] if not a['hybrid'])
+        fam = next(f for f in cat['mods'].values() if f['type'] == life['type'] and f['stats'] == ['base_maximum_life'])
+        self.assertTrue({tuple(x[1:]) for x in life['steps']} <= {tuple(m['vals'][0]) for m in fam['mods']})
+        game = craftplan.Game(cat, 'ru')
+        page = craftplan.page_of(cat, game.base('Iron Ring'))
+        self.assertEqual(max(game.span(m, light) for m in page['normal'] if game.gives(m, light)), (30.5, 37.5))
+        self.assertTrue(any(game.gives(m, light, 30) for m in page['normal']))
+        self.assertFalse(any(game.gives(m, light, 31) for m in page['normal']))
+
 
 class ServerTest(unittest.TestCase):
     """Через программу: файл билда с двумя ключами тройки читается целиком, запись пишет три; id — одним."""

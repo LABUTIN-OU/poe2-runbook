@@ -1,0 +1,207 @@
+{
+ "format": 1,
+ "game": "1.0.1.2.2",
+ "bundle": "geneticsscientistfemale",
+ "pages": [
+  "phya"
+ ],
+ "accepted": {
+  "date": "2026-12-31",
+  "game": "1.0.1.2.2"
+ },
+ "frame": {
+  "side": 480,
+  "bg": "#1b1e21",
+  "glow": {
+   "rgb": [
+    127,
+    178,
+    255
+   ],
+   "alpha": 0.07,
+   "to": 0.8
+  }
+ },
+ "files": {
+  "av1": "{file}.av1.mp4",
+  "h264": "{file}.h264.mp4"
+ },
+ "stances": [
+  {
+   "key": "main",
+   "names": {
+    "ru": "",
+    "en": "",
+    "de": "",
+    "es": "",
+    "fr": "",
+    "pt": "",
+    "ja": "",
+    "ko": "",
+    "th": "",
+    "tr": ""
+   }
+  }
+ ],
+ "hits": {
+  "basic-proj": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-attack_01",
+     "len": 1.167,
+     "hits": [
+      0.4
+     ]
+    },
+    {
+     "stance": "main",
+     "file": "main-attack_02",
+     "len": 1.167,
+     "hits": [
+      0.4
+     ]
+    }
+   ]
+  },
+  "cascade-blast": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-super_nova_02",
+     "len": 7.0,
+     "hits": [
+      4.8,
+      5.0,
+      5.2,
+      5.4,
+      5.6,
+      5.8
+     ]
+    },
+    {
+     "stance": "main",
+     "file": "turret-buildup_01",
+     "len": 4.0,
+     "hits": [
+      1.13
+     ]
+    }
+   ]
+  },
+  "cold-ground": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-criss_cross_01-rest",
+     "len": 10.033,
+     "hits": [
+      5.4
+     ]
+    }
+   ]
+  },
+  "enrage-dash": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-enraged_dash_start_01-enraged_dash_01-enraged_dash_end_01",
+     "len": 7.3,
+     "hits": [
+      2.686
+     ]
+    }
+   ]
+  },
+  "eye-laser": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-eye_laser_01",
+     "len": 3.0,
+     "hits": [
+      1.263
+     ]
+    }
+   ]
+  },
+  "gravity-slam": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-enrage_01-breath",
+     "len": 3.033,
+     "hits": [
+      1.237
+     ]
+    },
+    {
+     "stance": "main",
+     "file": "main-submerge_01-rest-rest-submerge_mirror_02-breath",
+     "len": 7.533,
+     "hits": [
+      5.054
+     ]
+    }
+   ]
+  },
+  "orb-nova": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "device-work",
+     "len": 3.0,
+     "hits": [
+      1.0
+     ]
+    }
+   ]
+  },
+  "orbit": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-summon_blackhole_02-rest",
+     "len": 5.633,
+     "hits": [
+      1.726,
+      2.907
+     ]
+    },
+    {
+     "stance": "main",
+     "file": "turret-idle_01",
+     "len": 4.0,
+     "hits": [
+      0.05,
+      1.23
+     ]
+    }
+   ]
+  },
+  "raining-proj": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-criss_cross_01-rest",
+     "len": 10.033,
+     "hits": [
+      5.4
+     ]
+    }
+   ]
+  },
+  "v-beam": {
+   "loops": [
+    {
+     "stance": "main",
+     "file": "main-scorching_ray_start_01-scorching_ray_01-scorching_ray_end_01",
+     "len": 6.033,
+     "hits": [
+      2.968
+     ]
+    }
+   ]
+  }
+ }
+}

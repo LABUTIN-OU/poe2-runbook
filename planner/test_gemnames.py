@@ -244,6 +244,13 @@ class RealNames(unittest.TestCase):
                          ['sup-crater', 'sup-greatwolf-s-bane', 'sup-magnified-area', 'sup-crater'])
         self.assertEqual(pics('skill', 'Contagion for bosses', 'Инфекция', 'Моё (Mine)', '', gemIcon='skill-crater') +
                          pics('support', 'Цепь I', 'Моё умение', gemIcon='sup-crater') + pics('boss', 'Кратер (Crater)'), [None] * 7)
+        # камень с монстром внутри — картинкой заготовки игры: у «Чумной жнейки» автора её не было, и место картинки мигало (30.12.2026)
+        self.assertEqual(pics('skill', 'Компаньон: Чумная жнейка (Companion: Plague Harvester)', 'Companion: Mighty Silverfist', 'Companion: ',
+                              'Призрак: Заряженный подвижник (Spectre: Powered Zealot)', 'Plague Harvester'),
+                         ['skill-companion-0', 'skill-companion-0', None, 'skill-spectre-0', None])
+        zealot = {'id': 'g', 'kind': 'skill', 'title': 'Призрак: Заряженный подвижник (Spectre: Powered Zealot)'}
+        self.assertEqual([gamedata.with_facts(CAT, {'goals': [dict(zealot)]}, have)['goals'][0]['gemIcon']
+                          for have in ((), {'skill-spectre-powered-zealot', 'skill-spectre-0'})], ['skill-spectre-0', 'skill-spectre-powered-zealot'])
         # камень умения в гнезде мета-умения — картинкой умения
         meta = {'id': 'm', 'kind': 'skill', 'title': gamedata.skill_title(CAT, 'Blasphemy')}
         curse = {'id': 'c', 'kind': 'support', 'for': 'm', 'title': gamedata.skill_title(CAT, 'Temporal Chains')}

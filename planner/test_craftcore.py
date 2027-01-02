@@ -42,8 +42,8 @@ LION = '''Класс предмета: Кольца
 '''
 
 
-def helmet(mods, ilvl=70):
-    return item_text('Шлемы', 'Волшебный', 'Тиара волшебника', props=['Энергетический щит: 90'], mods=mods, ilvl=ilvl)
+def helmet(mods, ilvl=70, base='Тиара волшебника', es=90):
+    return item_text('Шлемы', 'Волшебный', base, props=['Энергетический щит: %d' % es], mods=mods, ilvl=ilvl)
 
 
 def sceptre(mods, spirit, ilvl=70):
@@ -61,6 +61,12 @@ class CoreCase(test_craftdesk.DeskCase):
             kw.pop('grow', None)
             return craftdesk.Desk(*self.app._desk_args[lang], lang=lang, **kw).core
 
+    def counted(self, **kw):
+        """Ядро героя, чей урон программа посчитала: только ему зовут шаги, что у вещи что-то забирают (craftcore.TAKES)."""
+        core = self.core(**kw)
+        core.may_take = lambda: True
+        return core
+
     def item(self, text):
         self.assertTrue(self.app.take_copy(text, ts=200.0), text)
         return dict(self.app.copied)
@@ -76,8 +82,9 @@ class AnswerTableTest(CoreCase):
             ('шлем +2 и мана', 'helmet', helmet([mod_text(c, 'IncreasedMana7', 85),
                                                   mod_text(c, 'GlobalMinionSpellSkillGemLevel2')]),
              {'kind': 'next', 'act': 'essence'}),
-            # синий шлем без ключа с меткостью на стоящем префиксе — база с потерянным местом: не вкладывать
-            ('шлем с меткостью', 'helmet', helmet([mod_text(c, 'IncreasedAccuracy5', 135)]),
+            # синий шлем без ключа с меткостью на стоящем префиксе — база с потерянным местом: не вкладывать. База — та, что падает
+            # сейчас (97 энергощита): у «Тиары волшебника» (90) первым назвали бы её саму — сущность щита умножает и разницу баз
+            ('шлем с меткостью', 'helmet', helmet([mod_text(c, 'IncreasedAccuracy5', 135)], base='Чародейская тиара', es=97),
              {'kind': 'keep', 'loss': 0}),
             # синий скипетр: дух старше, чем на надетом (28%), ключа нет — база: дешёвая Сфера усиления раньше сущности
             ('скипетр дух T3', 'weapon', sceptre([mod_text(c, 'LocalIncreasedSpiritPercent6', 52)], 152),
@@ -90,11 +97,11 @@ class AnswerTableTest(CoreCase):
              {'kind': 'yes', 'act': 'catch'}),
             # синее Радужное кольцо льва: сила занимает стоящий суффикс; с сущностью оно даёт не больше, чем чистое
             # Радужное (суффикс свободен, своё свойство — серединой броска 7–10, решение 4) — «Не вкладывать · лишнее:
-            # «+19 к силе»» (вердикт автора 30.11 на его герое: «Да, не вкладывать»). Здесь бросок 8% — не выше середины;
-            # у героя проверок (все сопротивления −60) бросок 10% чистую базу обгоняет — тогда в работу
+            # «+19 к силе»» (вердикт автора 30.11 на его герое: «Да, не вкладывать»). Бросок 8% — не выше середины, а 10% —
+            # на полтора процента: живучести героя это не меняет
             ('кольцо льва, бросок 8%', 'ring', LION.replace('+10(7-10)%', '+8(7-10)%'),
              {'kind': 'keep', 'loss': 0, 'why': 'лишнее: «+19 к силе»'}),
-            ('кольцо льва, бросок 10%', 'ring', LION, {'kind': 'next'}),
+            ('кольцо льва, бросок 10%', 'ring', LION, {'kind': 'keep', 'loss': 0, 'why': 'лишнее: «+19 к силе»'}),
         ]
         for title, slot, text, want in cases:
             with self.subTest(title):
@@ -114,7 +121,7 @@ class AnswerTableTest(CoreCase):
                 if 'why' in want:
                     # слова ответа — те же, что в окне: одна причина, первая потеря
                     line = core.d.answer(slot, key, self.app.copied, 'unknown')
-                    self.assertEqual((str(line['answer']), str(line['why'])), ('Не вкладывать', want['why']), title)
+                    self.assertEqual((str(line['answer']), str(line['why'])), ('Готово', want['why']), title)
 
 
 class OrderTest(CoreCase):
@@ -291,13 +298,13 @@ class Task16Test(CoreCase):
         self.assertTrue(core.sells('ring', key, g['new']))
         a = core.answer('ring', key, x)
         self.assertFalse([s for s in a.get('steps') or () if s['act'] == 'essence'])
-        self.assertEqual(self.window(core, 'ring', x)[0], 'Продать')
+        self.assertEqual(self.window(core, 'ring', x)[0], 'Не нужно')
 
     def test_keep_word_never_keeps_a_weak_base(self):
         """Задание 23, поправка К1: мерка «оставить» (Desk.keep_word) на базе слабее той, что падает сейчас
         (Core.base_weak), «оставить» не говорит, даже если после своей сущности предмет лучше надетого после его шага, —
         перчатки «Затейливые» при «Богатых» (задание 16) и доспех на «Костяном облачении» (база 16-го уровня, случай
-        состояния автора): «Продать», причина — «не лучше надетого» и слова о базе. То же слово — у блока о крафте."""
+        состояния автора): «Продать», причина — «хуже надетого» и слова о базе. То же слово — у блока о крафте."""
         self.wear_gloves()
         core = self.core()
         d = core.d
@@ -310,15 +317,14 @@ class Task16Test(CoreCase):
             self.assertEqual((got['keep'], got['weak'] is not None), (False, True), slot)
             self.assertIsNotNone(core.base_weak(slot, key, x, core.sure(slot, key, x)[0], core.bar(slot, key, x)), slot)
             answer, why = self.window(core, slot, x)
-            self.assertEqual((answer, why), ('Продать', str(d.sell_why(slot, x, got))), slot)
-            self.assertTrue(why.startswith('не лучше надетого · '), why)
+            self.assertEqual((answer, why), ('Не нужно', 'хуже надетого · ' + str(d.sell_why(slot, key, x, got))), slot)
         # база не слабее (названная «Богатые»): мерка прежняя — верная сущность к «лучше надетого» даёт «Оставить»
         named = core.white('Opulent Gloves', 72)
         self.assertIsNone(d.keep_word('gloves', d.keys['gloves'], named)['weak'])
 
     def test_white_on_a_weak_base_sells_and_the_named_base_keeps_its_sure_path(self):
         """(2) Белая на базе слабее падающей — «Продать · мерка базы» (поправка 1: сущность на ней не советуется; задание
-        23, поправка К1: мерка keep_word «оставить» на такой базе не говорит, причина — «не лучше надетого» и мерка базы);
+        23, поправка К1: мерка keep_word «оставить» на такой базе не говорит, причина — «хуже надетого» и мерка базы);
         белая названной базы — верный путь «Сфера превращения → сущность»; после Сферы превращения легла лишняя строка —
         синему не «Продать», а этот шаг (поправка 2); на слабой базе тот же синий — «Продать»."""
         self.wear_gloves()
@@ -326,18 +332,18 @@ class Task16Test(CoreCase):
         key = core.d.keys['gloves']
         weak = core.white('Intricate Gloves', 72)
         # задание 23, поправка К1: белая на базе слабее падающей — «Продать» и мерка базы
-        self.assertEqual(self.window(core, 'gloves', weak), ('Продать', 'не лучше надетого · энергощит голой базы 27 против 48 у базы, что падает сейчас'))
+        self.assertEqual(self.window(core, 'gloves', weak), ('Не нужно', 'хуже надетого · энергощит голой базы 27 против 48 у базы, что падает сейчас'))
         named = core.white('Opulent Gloves', 72)
         a = core.answer('gloves', key, named)
         self.assertEqual((a['step']['act'], a['step']['then']['act']), ('transmute', 'essence'))
-        self.assertEqual(self.window(core, 'gloves', named), ('Оставить', 'сейчас не лучше надетого · с сущностью — лучше'))
+        self.assertEqual(self.window(core, 'gloves', named), ('Улучшить', 'сейчас хуже надетого · с сущностью — лучше'))
         life = lambda w: next(r for r in core.pool(w, 'P') if r['id'] == 'IncreasedLife1')     # noqa: E731
         blue = core.outcome(named, life(named))
         self.assertEqual(core.versus('gloves', key, blue, core.worn_of(key)), 'worse')
-        self.assertEqual(self.window(core, 'gloves', blue), ('Оставить', 'сейчас не лучше надетого · с сущностью — лучше'))
+        self.assertEqual(self.window(core, 'gloves', blue), ('Улучшить', 'сейчас хуже надетого · с сущностью — лучше'))
         a = core.answer('gloves', key, blue)
         self.assertEqual((a['step']['act'], a.get('sureUp'), core.sells('gloves', key, blue)), ('essence', True, False))
-        self.assertEqual(self.window(core, 'gloves', core.outcome(weak, life(weak)))[0], 'Продать')
+        self.assertEqual(self.window(core, 'gloves', core.outcome(weak, life(weak)))[0], 'Не нужно')
 
     def test_chance_aim_is_no_junk_at_its_low_roll(self):
         """(3) Цель шага на удачу у предмета в работе — строка, что нижним числом ступени не мусор: энергощит +8–14 на
@@ -365,7 +371,7 @@ class Task16Test(CoreCase):
         self.assertEqual(weak['base_en'], 'Opulent Gloves')
         self.assertEqual(core.versus('gloves', key, x_sure, weak, direct=True), 'worse')
         # задание 23, поправка К1: база слабее падающей — «оставить» нет, «Продать» и мерка базы
-        self.assertEqual(self.window(core, 'gloves', x), ('Продать', 'не лучше надетого · энергощит голой базы 27 против 48 у базы, что падает сейчас'))
+        self.assertEqual(self.window(core, 'gloves', x), ('Не нужно', 'хуже надетого · энергощит голой базы 27 против 48 у базы, что падает сейчас'))
 
     def test_in_work_on_a_weaker_base_keeps_only_cheap_steps(self):
         """(5) В работе, а база слабее падающей: у жёлтого шаги — кость и Сферы возвышения (редкие) — «Не вкладывать ·
@@ -376,19 +382,19 @@ class Task16Test(CoreCase):
         key = core.d.keys['gloves']
         c = self.cat
         rare = self.item(item_text('Перчатки', 'Редкий', 'Проба', 'Сшитые перчатки', props=['Энергетический щит: 18'],
-                                   mods=[mod_text(c, 'FireResist3'), mod_text(c, 'ColdResist3')], ilvl=72))
+                                   mods=[mod_text(c, 'FireResist4'), mod_text(c, 'ColdResist4')], ilvl=72))
         a = core.answer('gloves', key, rare)
         self.assertEqual((a['kind'], a.get('inWork'), a['weak']['base_en']), ('keep', True, 'Opulent Gloves'))
         a = core.d.answer('gloves', key, rare, 'better')
-        self.assertEqual((str(a['answer']), str(a['why'])), ('Не вкладывать', 'энергощит голой базы 18 против 48 у базы, что падает сейчас'))
+        self.assertEqual((str(a['answer']), str(a['why'])), ('Готово', 'энергощит голой базы 18 против 48 у базы, что падает сейчас'))
         blue = self.item(item_text('Перчатки', 'Волшебный', 'Сшитые перчатки', props=['Энергетический щит: 18'],
-                                   mods=[mod_text(c, 'FireResist1')], ilvl=72))
+                                   mods=[mod_text(c, 'ColdResist2')], ilvl=72))
         a = core.answer('gloves', key, blue)
         self.assertEqual((a['step']['stage'], a['weakWork']['base_en']), ('cheap', 'Opulent Gloves'))
         self.assertFalse([s for s in a['steps'] if s['act'] == 'essence' or (s.get('then') or {}).get('act') == 'essence'])
         # задание 23, поправка К1: на базе слабее падающей «оставить» нет — «Продать» и слова о базе
         self.assertEqual(self.window(core, 'gloves', blue),
-                         ('Продать', 'не лучше надетого · энергощит голой базы 18 против 48 у базы, что падает сейчас'))
+                         ('Не нужно', 'хуже надетого · энергощит голой базы 18 против 48 у базы, что падает сейчас'))
 
     def test_item_after_essence_is_rare_at_the_low_roll(self):
         """(7) Предмет после верного шага сущностью — каким его получит игрок: жёлтый, строка сущности — нижним числом
@@ -398,6 +404,9 @@ class Task16Test(CoreCase):
         w = core.white('Opulent Gloves', 72)
         rec, g = core.essence('gloves', key, w)
         new = core.after_essence(w, rec)
+        # верный шаг ответа о находке (sure) целей не несёт, а путь «дальше» идёт от того же предмета
+        self.assertEqual(craftcore.sig(core.after_item(w, {'act': 'essence', 'rec': rec, 'sure': True})), craftcore.sig(new))
+        self.assertIsNone(core.after_item(w, {'act': 'exalt'}))
         self.assertEqual((new['rarity'], new.get('advanced')), ('rare', True))
         self.assertEqual([v for vals in new['mods'][-1]['values'] for v in vals], [lo for _s, lo, _hi in rec['st']])
         self.assertEqual(craftcore.sig(g['new']), craftcore.sig(new))
@@ -407,8 +416,51 @@ class Task16Test(CoreCase):
         близость рода к плановому словами строки «База»: белое Одеяние паломника (AR/ES) при плановом ES."""
         core = self.core()
         w = core.white('Pilgrim Vestments', 72)
-        # задание 23, поправка К1: «не лучше надетого» и слова о базе прежние
-        self.assertEqual(self.window(core, 'body', w), ('Продать', 'не лучше надетого · база дальше от плановой: AR/ES · по плану ES'))
+        # задание 23, поправка К1: «хуже надетого» и слова о базе прежние
+        self.assertEqual(self.window(core, 'body', w), ('Не нужно', 'хуже надетого · база дальше от плановой: AR/ES · по плану ES'))
+
+
+class RiskTest(CoreCase):
+    """Слова автора 30.12.2026 («потратить сферу отмены, чтобы ухудшить урон?»): шаг, после которого вещь может стать хуже нынешней,
+    зовут, только когда в среднем он делает героя сильнее на herostats.WON процентов."""
+    HELM = item_text('Шлемы', 'Редкий', 'Проба', 'Тиара волшебника', props=['Энергетический щит: 90'], ilvl=70, mods=[
+        '{ Очернённое Суффикс "Проба" (Уровень: 1) }', 'Регенерация 8(6.1-9) здоровья в секунду'])
+
+    def test_five_percent_on_average_or_never_worse(self):
+        worth = craftcore.worth_risk
+        # скипетр автора: снять «24% крит. урона» и бросить кость снова — в среднем +1%
+        self.assertFalse(worth([(0.21, 7, False), (0.26, 1.5, False), (0.07, 0, False), (0.46, -2, True)]))
+        self.assertTrue(worth([(0.6, 12, False), (0.4, -3, True)]))         # в среднем +6%
+        self.assertTrue(worth([(0.5, 3, False), (0.5, 0, False)]))          # хуже не станет ни при одном исходе
+        self.assertFalse(worth([(1.0, 0, True)]))                           # ничего не прибавит, а нужное уйдёт
+        self.assertFalse(worth([]))
+
+    def test_the_answer_drops_a_step_that_spoils(self):
+        """Кость легла мимо списка слота: снять её зовут, когда уходит то, что герою не нужно; нужна она — цепочка идёт до конца."""
+        core = self.counted()
+        key, item = core.d.keys['helmet'], self.item(self.HELM)
+        clear = next(s for s in core.steps('helmet', key, item, item, True) if s['act'] == 'clear')
+        self.assertEqual(core.risks('helmet', key, item, clear), [(1.0, 0, False)])
+        self.assertIn(clear, core._sound('helmet', key, item, [clear]))
+        outs = core.risks('helmet', key, item, dict(clear, lost=['damage']))
+        self.assertAlmostEqual(sum(w for w, _x, _bad in outs), 1.0, places=6)
+        self.assertTrue(any(bad for _w, x, bad in outs if not x))
+        for seen, stays in (([(0.5, 4, False), (0.5, -2, True)], False), ([(0.7, 9, False), (0.3, -2, True)], True), (None, False)):
+            with mock.patch.object(craftcore.Core, 'risks', lambda *_a, seen=seen: seen):
+                self.assertEqual(bool(core._sound('helmet', key, item, [clear])), stays, seen)
+        bone = {'act': 'bone', 'reveal': True}          # этот только добавляет: чего он стоит, решают не здесь
+        with mock.patch.object(craftcore.Core, 'risks', lambda *_a: None):
+            self.assertEqual(core._sound('helmet', key, item, [bone]), [bone])
+
+    def test_nothing_is_taken_off_before_the_damage_is_known(self):
+        """Скипетр автора, 30.12, 21:12: счёт урона не успел, итог — одна выживаемость, и окно звало снять «24% крит. урона союзников» с «хуже не
+        станет». Без посчитанного урона такого шага нет ни в ответе, ни среди шагов; счёт пути (raw) собирает вещь с белой базы — там он есть."""
+        core = self.core()
+        key, item = core.d.keys['helmet'], self.item(self.HELM)
+        acts = lambda core, **k: {s['act'] for s in core.steps('helmet', key, item, item, True, **k)}        # noqa: E731
+        self.assertEqual((core.priced, acts(core) & craftcore.TAKES, acts(core, raw=True) & craftcore.TAKES), (False, set(), {'clear'}))
+        self.assertFalse({s['act'] for s in core.answer('helmet', key, item).get('steps') or ()} & craftcore.TAKES)
+        self.assertEqual(acts(self.counted()) & craftcore.TAKES, {'clear'})
 
 
 class LinesNotBaseTest(CoreCase):
@@ -418,6 +470,9 @@ class LinesNotBaseTest(CoreCase):
     stages = test_craftdesk.LIST_STAGES
 
     def test_a_line_that_took_the_essence_family_keeps_the_sure_step(self):
+        # надетый держит столько же (меньше щита, но есть броня), и решает его холод
+        self.wear(item_text('Нательные доспехи', 'Редкий', 'Проба', 'Ратное облачение', props=['Броня: 150', 'Энергетический щит: 165'],
+                            mods=[mod_text(self.cat, m) for m in ('IncreasedLife5', 'ColdResist2')], ilvl=70))
         core = self.core()
         key = core.d.keys['body']
         w = core.white('Vile Robe', 72)
@@ -436,8 +491,8 @@ class LinesNotBaseTest(CoreCase):
         worn = core.worn_of(key)
         self.assertEqual(core.versus('body', key, blue, worn), 'worse')
         a = core.d.answer('body', key, blue, 'worse')
-        # задание 23: ответ «Оставить» — мерой окна (keep_word), его словами
-        self.assertEqual((str(a['answer']), str(a['why'])), ('Оставить', 'сейчас не лучше надетого · с сущностью — лучше'))
+        # задание 23: ответ «Улучшить» — мерой окна (keep_word), его словами
+        self.assertEqual((str(a['answer']), str(a['why'])), ('Улучшить', 'сейчас хуже надетого · с сущностью — лучше'))
         self.assertEqual(core.answer('body', key, blue)['step']['act'], 'essence')
         self.assertFalse(core.sells('body', key, blue))
 
@@ -611,7 +666,9 @@ class JewelTest(CoreCase):
         c = self.cat
         junk = [mod_text(c, 'JewelSpellDamage'), mod_text(c, 'JewelCurseArea')]
         item = self.worn_jewel(jewel(junk + [mod_text(c, 'JewelCastSpeed'), mod_text(c, 'JewelMinionResistances')]))
-        core = self.core()
+        self.assertIsNone(self.core().sure_emotion('jewel', 'jewel/', item))            # урон героя не посчитан: что она отнимет, не видно
+        self.assertFalse([s for s in self.core().answer('jewel', 'jewel/', item).get('steps') or () if s['act'] == 'emotion'])
+        core = self.counted()
         a = core.answer('jewel', 'jewel/', item)
         emo = [s for s in a['steps'] if s['act'] == 'emotion']
         self.assertEqual([s['tool'] for s in emo], [['Diluted Liquid Ire']])
@@ -628,11 +685,11 @@ class JewelTest(CoreCase):
         # энергощит уже на предмете — шага эмоции нет
         has = self.worn_jewel(jewel([mod_text(c, 'JewelEnergyShield'), mod_text(c, 'JewelCurseArea'),
                                      mod_text(c, 'JewelCastSpeed'), mod_text(c, 'JewelMinionResistances')]))
-        self.assertFalse([s for s in (self.core().answer('jewel', 'jewel/', has).get('steps') or ()) if s['act'] == 'emotion'])
+        self.assertFalse([s for s in (self.counted().answer('jewel', 'jewel/', has).get('steps') or ()) if s['act'] == 'emotion'])
         # свободный префикс — что уйдёт, не известно: шага эмоции нет (есть череп и Сфера возвышения)
         room = self.worn_jewel(jewel([mod_text(c, 'JewelCurseArea'), mod_text(c, 'JewelCastSpeed'),
                                       mod_text(c, 'JewelMinionResistances')]))
-        steps = self.core().answer('jewel', 'jewel/', room).get('steps') or ()
+        steps = self.counted().answer('jewel', 'jewel/', room).get('steps') or ()
         self.assertFalse([s for s in steps if s['act'] == 'emotion'])
         self.assertTrue([s for s in steps if s['act'] in ('bone', 'exalt')])
 
@@ -646,7 +703,7 @@ class JewelTest(CoreCase):
             fam, tier = next((f, m) for f in c['mods'].values() for m in f['mods'] if m['id'] == mod)
             return itemstats.game_line(c, fam['lines'][0], sum(tier['vals'][0]) // 2, lang)
         for lang in ('ru', 'en'):
-            steps = self.core(lang=lang).answer('jewel', 'jewel/', item)['steps']
+            steps = self.counted(lang=lang).answer('jewel', 'jewel/', item)['steps']
             self.assertEqual(sorted(next(s for s in steps if s['act'] == 'emotion')['remove']), sorted(line(x, lang) for x in junk), lang)
 
     def test_every_step_chance_is_an_estimate(self):

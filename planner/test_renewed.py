@@ -326,6 +326,20 @@ class WornTest(unittest.TestCase):
             self.assertTrue(self.app.take_copy(RING_NOW, ts=200.0 + n))
             self.assertEqual(self.answer(), was)
 
+    def test_the_worn_ring_changed_in_the_game_is_worn(self):
+        """Игрок улучшил надетое в игре — сферой, руной, качеством: прежнего кольца больше нет, и окно говорит о нём как о надетом, а не «НЕ
+        НУЖНО» (31.12.2026: шлем автора после деталей доспеха). Запись новая, время надевания прежнее, в файл — раз."""
+        self.assertTrue(self.app.take_copy(RING, ts=100.0))
+        self.assertTrue(self.app.wear({'row': 'slot:ring1:'}))
+        at = self.app.run.worn['ring1/']['at']
+        for n, text in enumerate((RING.replace('+25(20-30)%', '+29(20-30)%'), RING.replace('14(13-17)%', '17(13-17)%'))):
+            self.assertTrue(self.app.take_copy(text, ts=200.0 + n))
+            self.assertEqual(self.answer()[0], 'worn')
+            self.assertEqual([r['verdict'] for r in self.app.view()['copy']['rows'] if r['slot'] == 'ring1'], ['worn'])
+            self.assertEqual((self.app.run.worn['ring1/']['at'], itemcopy.parse(text)['mods'][n]['lines']), (at, self.app.run.worn['ring1/']['item']['mods'][n]['lines']))
+        self.app._copy_mono = time.monotonic() - 2 * server.PATH_QUIET
+        self.assertEqual([self.app.fresh_due(), self.app.fresh_due()], [True, False])
+
     def test_the_worn_ring_is_worn_and_its_record_takes_the_new_text(self):
         self.assertTrue(self.app.take_copy(RING, ts=100.0))
         self.assertTrue(self.app.wear({'row': 'slot:ring1:'}))
@@ -343,7 +357,7 @@ class WornTest(unittest.TestCase):
         self.assertEqual((list(kept), kept['ring1/']['at'], kept['ring1/']['item']['mods'][1]['lines']),
                          (['ring1/'], at, ['14(15-18)% увеличение урона от холода']))
         # другое кольцо — не надетое: запись прежняя
-        self.assertTrue(self.app.take_copy(RING_NOW.replace('14(15-18)%', '16(15-18)%'), ts=300.0))
+        self.assertTrue(self.app.take_copy(RING_NOW.replace('14(15-18)%', '16(15-18)%').replace('Вихрь скорби', 'Вихрь страха'), ts=300.0))
         self.assertNotEqual({r['slot']: r['verdict'] for r in self.app.view()['copy']['rows']}['ring1'], 'worn')
         self.assertEqual(self.app.run.worn['ring1/']['item']['mods'][1]['lines'], ['14(15-18)% увеличение урона от холода'])
 

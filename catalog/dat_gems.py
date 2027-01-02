@@ -30,9 +30,13 @@ skill_gems.json — {путь камня: запись}: строка табли
                               второй], …] (CharacterMeleeSkills: MainHand и OffHand → WieldableClasses → ItemClasses.Id; «Any» —
                               любой). «Parry» дают щит [«Any», «Buckler»] и пара мечей [«One Hand Sword», «One Hand Sword»], а
                               один меч — нет. Умения в этой таблице нет — нет и поля
+  companions                  своё поле у камня приручённого зверя («Companion: {0}» — умение ActiveSkills.Id = BEAST_SKILL): какую долю
+                              всего духа героя удерживает зверь, в процентах, — {имя монстра: доля} (companions): «Mighty Silverfist» — 47.4
 skills.json — {GrantedEffects.Id: запись}: все строки GrantedEffects (и умения монстров: ярлыки наборов статов умений
 приспешников читает build_damage), ключи по sorted().
   active_skill.id, types      ActiveSkills.Id и ActiveSkillType.Id по ActiveSkills.ActiveSkillTypes
+  active_skill.weapons        своё поле: классы предметов, с которыми умение бьёт (ActiveSkills.WeaponRequirements →
+                              ActiveSkillWeaponRequirement.WieldableClasses → ItemClasses.Id); нет поля — оружия умение не спрашивает
                               (GrantedEffects.ActiveSkill; нет умения — нет active_skill: так у камней поддержки). По id
                               сборщик знает имя умения на языках клиента (build.name_item_skills)
   support_gem                 у поддержки (GrantedEffects.IsSupport) — какие умения она поддерживает: allowed_types и
@@ -94,6 +98,7 @@ import collections
 import gzip
 import hashlib
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -114,19 +119,24 @@ TABLES = {
     'GrantedEffectStatSets': ('Id', 'Label', 'ImplicitStats', 'ConstantStats', 'ConstantStatsValues'),
     'GrantedEffectStatSetsPerLevel': ('StatSet', 'GemLevel', 'AdditionalStats', 'AdditionalStatsValues'),
     'GrantedEffectLabels': ('Id',),
-    'ActiveSkills': ('Id', 'Icon_DDSFile', 'ActiveSkillTypes', 'Description'),
+    'ActiveSkills': ('Id', 'Icon_DDSFile', 'ActiveSkillTypes', 'Description', 'WeaponRequirements'),
+    'ActiveSkillWeaponRequirement': ('WieldableClasses',),
     'ActiveSkillType': ('Id',),
     'Stats': ('Id',),
     'PassiveSkills': ('Id', 'Ascendancy', 'GrantedSkill'),
     'CharacterMeleeSkills': ('MainHand', 'OffHand', 'SkillGems'),
     'WieldableClasses': ('ItemClass',),
     'ItemClasses': ('Id',),
+    'MonsterVarieties': ('Name', 'MonsterCategory', 'ExperienceMultiplier', 'NotSpectre'),
+    'MonsterCategories': ('Name',),
 }
 GEM_TYPES = {0: 'active', 1: 'support', 2: 'spirit'}          # SkillGems.GemType -> слово repoe-fork
 COLOURS = {1: 'r', 2: 'g', 3: 'b', 4: 'w'}                    # SkillGems.GemColour -> цвет repoe-fork
 ATTRS = (('strength', 'StrengthRequirementPercent'), ('dexterity', 'DexterityRequirementPercent'),
          ('intelligence', 'IntelligenceRequirementPercent'))
 SUPPORT = 1
+BEAST_SKILL = 'summon_beast'                                  # ActiveSkills.Id умения приручённого зверя («Companion: {0}»)
+BEAST = 'Beast'                                               # MonsterCategories.Name: приручают только зверей
 # поля, которые читает сборщик: по ним сверка с выгрузкой repoe-fork (diff_gems, diff_skills)
 GEM_FIELDS = ('name', 'gem_type', 'color', 'crafting_level', 'requirement_weights', 'tags', 'grants_skills',
               'icon_dds_file')
@@ -201,6 +211,26 @@ def read_tables(folder):
     return out
 
 
+def companions(monsters, categories):
+    """Какую долю всего духа удерживает приручённый зверь: {имя монстра: процентов}. Числом её в таблицах нет: игра берёт её от опыта
+    монстра (MonsterVarieties.ExperienceMultiplier, 100 — обычный монстр) — 30% × корень из него, корень вниз до сотых. Так считает и
+    Path of Building (companionReservation в src/Data/Spectres.lua); 29.12.2026 сошлись все 611 его записей и строка игры «Reservation:
+    N% Spirit» у 31 зверя героев poe.ninja — в том числе у восьми, которых у Path of Building нет. Одним именем игра зовёт и нескольких
+    («Black Strider» — 42.3 и 51.9): берём большую долю — «хватит» при нехватке хуже лишних единиц. Монстры с меткой NotSpectre — не в
+    счёт: приручёнными их у героев не видели."""
+    out = {}
+    for r in monsters:
+        k, x = r['MonsterCategory'], r['ExperienceMultiplier']
+        if k is None or r['NotSpectre'] or not r['Name']:
+            continue
+        if not (_int(k) and 0 <= k < len(categories) and _int(x) and x >= 0):
+            raise GemsError('MonsterVarieties, строка %d: вид монстра %r, опыт %r — столбцы прочитаны со сдвигом (схема dat-schema '
+                            'отстала от патча)' % (r['_index'], k, x))
+        if categories[k]['Name'] == BEAST:
+            out[r['Name']] = max(out.get(r['Name'], 0), 3 * math.isqrt(100 * x) / 10)
+    return {name: out[name] for name in sorted(out)}
+
+
 def gems_from_tables(t):
     """(skill_gems, skills) — словари как в выгрузке repoe-fork, из строк таблиц t ({таблица: строки}). Ссылка вне таблицы
     или незнакомый тип камня — GemsError: столбцы прочитаны со сдвигом (схема dat-schema отстала от патча)."""
@@ -240,7 +270,7 @@ def gems_from_tables(t):
         for k in r['SkillGems']:
             pairs[k].append(two)
 
-    gems = {}
+    gems, beasts = {}, companions(t['MonsterVarieties'], t['MonsterCategories'])
     for r in t['SkillGems']:
         where = 'SkillGems, строка %d' % r['_index']
         if r['BaseItemType'] is None:
@@ -251,7 +281,7 @@ def gems_from_tables(t):
                             'новый тип камня' % (where, base['Id'], r['GemType'], sorted(GEM_TYPES)))
         effects = refs('GemEffects', r['GemEffects'], where + ', GemEffects')
         first = effects[0] if effects else None
-        tags, granted, icon = [], [], None
+        tags, granted, icon, tamed = [], [], None, False
         if first is not None:
             fw = 'GemEffects, строка %d' % first['_index']
             tags = [x['Id'] for x in refs('GemTags', first['GemTags'], fw + ', GemTags')]
@@ -260,7 +290,8 @@ def gems_from_tables(t):
             granted = ([main['Id']] if main else []) + [
                 x['Id'] for x in refs('GrantedEffects', first['AdditionalGrantedEffects'], fw + ', AdditionalGrantedEffects')]
             if r['GemType'] != SUPPORT and main is not None and main['ActiveSkill'] is not None:
-                icon = ref('ActiveSkills', main['ActiveSkill'], 'GrantedEffects %s, ActiveSkill' % main['Id'])['Icon_DDSFile']
+                skill = ref('ActiveSkills', main['ActiveSkill'], 'GrantedEffects %s, ActiveSkill' % main['Id'])
+                icon, tamed = skill['Icon_DDSFile'], skill['Id'] == BEAST_SKILL
         if r['GemType'] == SUPPORT:
             icon = support_icon.get(r['_index'])
         gems[base['Id']] = {
@@ -275,6 +306,8 @@ def gems_from_tables(t):
             gems[base['Id']]['categories'] = sorted(support_kinds[r['_index']])
         if r['_index'] in pairs:
             gems[base['Id']]['weapon_pairs'] = sorted(pairs[r['_index']])
+        if tamed:
+            gems[base['Id']]['companions'] = beasts
 
     levels = collections.defaultdict(dict)                    # строка GrantedEffects -> {уровень: резерв}
     times = collections.defaultdict(int)                      # строка GrantedEffects -> наибольший множитель удержания
@@ -326,6 +359,11 @@ def gems_from_tables(t):
             act = ref('ActiveSkills', r['ActiveSkill'], where + ', ActiveSkill')
             rec['active_skill'] = {'id': act['Id'], 'types': [x['Id'] for x in refs(
                 'ActiveSkillType', act['ActiveSkillTypes'], 'ActiveSkills, строка %d, ActiveSkillTypes' % act['_index'])]}
+            if act['WeaponRequirements'] is not None:
+                aw = 'ActiveSkills, строка %d, WeaponRequirements' % act['_index']
+                arms = ref('ActiveSkillWeaponRequirement', act['WeaponRequirements'], aw)
+                rec['active_skill']['weapons'] = sorted({ref('ItemClasses', w['ItemClass'], aw)['Id'] for w in refs(
+                    'WieldableClasses', arms['WieldableClasses'], aw)})
         if r['IsSupport']:
             rec['support_gem'] = {
                 name: [x['Id'] for x in refs('ActiveSkillType', r[col] or [], where + ', ' + col)] or None
@@ -419,6 +457,10 @@ def check_gems(gems, skills):
     if any(not 0 < v <= 1000 for v in odd) or len(odd) * 10 > sum('support_gem' in s for s in skills.values()):
         out.append('множитель удержания не 100 у %d поддержек (от %s до %s) — столбец ReservationMultiplier прочитан не так'
                    % (len(odd), min(odd), max(odd)))
+    tamed = [g['companions'] for g in recs if 'companions' in g]
+    if len(tamed) != 1 or len(tamed[0]) < 100 or not all(0 < x <= 100 for x in tamed[0].values()):
+        out.append('приручённые звери: камней %d, имён %s — ждём один камень, больше сотни имён и доли духа от 0 до 100%%'
+                   % (len(tamed), [len(x) for x in tamed]))
     sets = [ss for s in skills.values() for ss in s.get('stat_sets') or ()]
     if sum(1 for ss in sets if ss.get('label')) < 50:
         out.append('ярлыков наборов статов меньше 50')

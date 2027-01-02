@@ -17,7 +17,9 @@ empty.with — что во второй руке при пустой основ�
 обереги»), opens — класс, чьи места такое свойство всё же не закрывает (предмет с наградой за каждый надетый оберег), rarity —
 класс и единственная редкость, какую с ним носят («Можно использовать только обычный нательный доспех»), only — единственная
 рука, в которой его держат, mixes — классы, что встают в места друг друга («Флаконы здоровья и маны можно разместить в любой
-ячейке»), needs — чего требуют предметы и камни умений («Утраивает требования к характеристикам у боевого оружия»).
+ячейке»), needs — чего требуют предметы и камни умений («Утраивает требования к характеристикам у боевого оружия»), bans — какие
+умения выключает предмет («Не может использовать атаки снарядами»): skills — их имена с классами оружия, которым они бьют, local —
+выключены только атаки самим этим предметом.
 
 Имён классов в коде нет — всё в таблице. Класс в руках без правила (новый класс игры) — ответ «unknown» с просьбой
 проверить в игре, а не молчаливое «можно»; проверка каталога такой класс называет.
@@ -293,8 +295,9 @@ class Rules:
 
     def fit(self, hand, item, worn):
         """Встанет ли item в руку hand (MAIN / OFF), когда в руках worn = {MAIN: предмет или None, OFF: …}:
-        {'state': ok | swap | no | unknown, 'code', 'about', 'gone' — предмет, который уйдёт (у swap), 'other' —
-        предмет другой руки, 'hand', 'otherHand'}. None — правил рук нет."""
+        {'state': ok | swap | no | unknown, 'code', 'about', 'gone' — предмет, который уйдёт (у swap; у ok — он сам: его
+        перекладывают из другой руки, и та остаётся пустой), 'other' — предмет другой руки, 'hand', 'otherHand'}. None — правил
+        рук нет."""
         if not self.on or hand not in (MAIN, OFF):
             return None
         other = OFF if hand == MAIN else MAIN
@@ -306,7 +309,7 @@ class Rules:
         ok, code, about = self.pair(main, off)
         out = {'hand': hand, 'otherHand': other, 'other': o}
         if ok:
-            return dict(out, state='ok')
+            return dict(out, state='ok', **({'gone': item} if moved else {}))
         if code == 'unknown':
             return dict(out, state='unknown', code=code, about=about)
         if hand == MAIN and o is not None and self.pair(item, None)[0]:
@@ -314,6 +317,14 @@ class Rules:
         if moved and code == 'to-main':
             code = 'there'      # это тот предмет, что в основной: во вторую его не переложить — основная опустеет
         return dict(out, state='no', code=code, about=about)
+
+    def shifts(self, item, worn):
+        """Новое оружие item — в основную руку, а то, что в ней (worn — как у fit), — во вторую: такая пара в игре бывает, а
+        наоборот нет. Скипетр рядом с копьём держат только во второй; второй кинжал встанет туда и сам — перекладывать
+        ради него нечего."""
+        had = (worn or {}).get(MAIN)
+        return (self.on and had is not None and not same_item(had, item) and self.pair(item, had)[0]
+                and self.pair(had, item)[1] not in (None, 'unknown'))
 
     def takes(self, hand, cls, worn):
         """Класс cls встанет в руку hand при том, что надето, и другая рука останется (крафт ищет только такое)."""
@@ -401,6 +412,28 @@ def own(cat, item, field):
     rows = saying(cat, field) if isinstance(item, dict) else ()
     on = active(cat, items=[item]) if rows else ()
     return [e for e in rows if e.get('id') in on]
+
+
+def bans_on(cat, items):
+    """Запреты на умения, которые несут предметы items строками своих свойств (правило bans таблицы рук): [(предмет, исключение)]."""
+    return [(it, e) for it in items for e in own(cat, it, 'bans')] if saying(cat, 'bans') else []
+
+
+def banned(en, bans):
+    """Первый из запретов bans — [(предмет или его класс, исключение)] — на умение en (английское имя): (предмет, исключение); None —
+    умению ничто не мешает. Запрет «этим оружием» (local) — только об умениях, что бьют оружием такого класса: щит при копье, на котором «Не
+    может использовать атаки снарядами», бросают по-прежнему."""
+    for x, e in bans:
+        arms = (e['bans'].get('skills') or {}).get(en)
+        if arms is not None and (not e['bans'].get('local') or cls_of(x) in arms):
+            return x, e
+    return None
+
+
+def ban_line(e):
+    """Запрет строкой игры — на языке страницы (i18n.GameLine): «Не может использовать атаки снарядами»."""
+    import i18n
+    return i18n.GameLine(e['bans'].get('said') or {'en': (e.get('lines') or [''])[0]})
 
 
 def shuts(cat, sid, item, kinds):
@@ -655,6 +688,11 @@ def class_word(cat, cls):
 
 
 RE_SPACE = re.compile(r'\s+')
+
+
+def moved_words(cat, item):
+    """Переезд строкой под шапкой окна: надетое в основной руке item перекладывают во вторую (Rules.shifts)."""
+    return tr('во вторую руку: %s') % item_name(cat, item)
 
 
 def words(rules, fit, item, slot_names=None):

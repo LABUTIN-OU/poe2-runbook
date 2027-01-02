@@ -19,7 +19,8 @@
     if (more && more.content) rows = rows.concat([].slice.call(more.content.querySelectorAll('.bc')));
     rows.forEach(function (el, i) {
       items.push({el: el, order: i, href: el.getAttribute('href'), name: norm(el.getAttribute('data-name')),
-                  en: norm(el.getAttribute('data-en')), place: norm(el.getAttribute('data-place'))});
+                  // data-also — имена других фаз босса: «Жеонор, порочный волк» находит графа
+                  en: norm([el.getAttribute('data-en'), el.getAttribute('data-also')].join('|')), place: norm(el.getAttribute('data-place'))});
     });
   }
 

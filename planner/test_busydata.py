@@ -925,6 +925,25 @@ class PagesTest(Program):
             self.assertEqual((self.get('/treestats.de.json')[0], self.said_about(app)), (503, [SAID % 'treestats.de.json']))
 
     @WINDOWS
+    def test_pictures_and_clips(self):
+        """Картинку или ролик держит другая программа — «спроси ещё раз»: «такого нет» страница запоминает и больше картинку не просит."""
+        icons, clips = self.root / 'icons', self.root / 'clips'
+        files = {'/icons/skill-companion-0.webp': icons / 'skill-companion-0.webp', '/clips/miller/slam.mp4': clips / 'miller' / 'slam.mp4'}
+        for path in files.values():
+            path.parent.mkdir(parents=True)
+            path.write_bytes(b'RIFF')
+        app = self.run_program()
+        app.icons_dir, app.clips_dir = icons, clips
+        self.serve(app)
+        for ask, path in files.items():
+            with self.subTest(ask):
+                with held(path):
+                    self.assertEqual(self.get(ask)[0], 503)
+                self.assertEqual(self.get(ask), (200, b'RIFF'))
+                path.unlink()
+                self.assertEqual(self.get(ask)[0], 404)
+
+    @WINDOWS
     def test_names_and_texts(self):
         """Ответ, посчитанный без занятого файла, страница не получает, пока его ждут; не дождались — получает какой есть."""
         asked = {'/tree.json?lang=de': lambda x: x.get('here'), '/api/build?lang=de': lambda x: x.get('title'),

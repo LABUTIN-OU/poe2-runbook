@@ -18,6 +18,7 @@
   * файлы — по папке программы: библиотеки (.dll, .pyd), данные пакетов;
   * чей модуль или файл — по списку файлов (RECORD) пакетов окружения сборки, у setuptools — и его вложенных пакетов
     (setuptools/_vendor); файлы самого Python — по его папке (sys.base_prefix); свои модули — по planner/*.py;
+  * счёт урона героя (папка pob, её делает pobcore.py) — по имени файла (POB), его части — по оглавлению его архива;
   * установщик Inno Setup — когда сборка его делает (--inno): его программа удаления ставится в папку программы.
 
 Сборка останавливается, если
@@ -34,6 +35,7 @@ import os
 import platform
 import re
 import sys
+import zipfile
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -42,7 +44,7 @@ PROJECT = HERE.parent
 TEXTS = HERE / 'licenses'           # тексты лицензий, которых нет в самих пакетах
 OUT_MD = 'THIRD-PARTY.md'
 OUT_JSON = 'third-party.json'
-OWN_DATA = ('static', 'lang', 'catalog', 'knowledge', 'plans', OUT_JSON)      # своё в _internal (и данные игры)
+OWN_DATA = ('static', 'lang', 'catalog', 'knowledge', 'plans', 'pobhost.lua', OUT_JSON)      # своё в _internal (и данные игры)
 OWN_ROOT = ('LICENSE', 'NOTICE.md', OUT_MD, 'PoE2Runbook.exe')
 
 # Запись о каждом компоненте, который может попасть в сборку: лицензия (SPDX), страница проекта; meta — как лицензию
@@ -85,7 +87,17 @@ LICENSES = {
                          url='https://www.nuget.org/packages/Microsoft.Web.WebView2', text=['Microsoft.Web.WebView2.txt'],
                          version='1.0.3856.49'),
     'inno-setup': dict(name='Inno Setup', licence='Inno Setup License', url='https://jrsoftware.org/isinfo.php'),
+    # счёт урона героя (папка pob): тексты — из LICENSE.md его выпуска
+    'path-of-building': dict(name='Path of Building (PoE2)', licence='MIT', text=['PathOfBuilding.txt'], version='0.28.0',
+                             url='https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2'),
+    'luajit': dict(name='LuaJIT', licence='MIT', url='https://luajit.org', text=['LuaJIT.txt'], version='2.1.1784580905'),
+    'luautf8': dict(name='luautf8', licence='MIT', url='https://github.com/starwing/luautf8', text=['luautf8.txt']),
 }
+
+# Чей файл в папке pob и что лежит в архиве счёта кроме него самого (src/): часть, её лицензия, где она в архиве
+POB = {'core.zip': 'path-of-building', 'core.sha256': 'path-of-building', 'lua51.dll': 'luajit', 'lua-utf8.dll': 'luautf8'}
+POB_PARTS = [('dkjson', 'MIT', 'runtime/lua/dkjson.lua'), ('sha1.lua', 'MIT', 'runtime/lua/sha1/')]
+POB_OWN = ('src/', 'runtime/lua/xml.lua', 'LICENSE.md')
 
 # Части Python, у которых своя лицензия: по каким файлам их видно в сборке. Тексты их лицензий — в лицензии Python
 # (LICENSE.txt его папки) и в его документации («Licenses and Acknowledgements for Incorporated Software»).
@@ -217,6 +229,21 @@ class Index:
         return self.files.get(rel.replace('\\', '/').lower())
 
 
+def core_names(core):
+    """Файлы архива счёта урона."""
+    with zipfile.ZipFile(core) as z:
+        return z.namelist()
+
+
+def pob_version(key, folder):
+    """Версия счёта — из комментария его архива (pobcore.py), LuaJIT — из самой библиотеки; luautf8 о себе не говорит."""
+    if key == 'path-of-building':
+        with zipfile.ZipFile(folder / 'core.zip') as z:
+            return z.comment.decode('ascii', 'replace').rpartition(' ')[2]
+    m = re.search(rb'LuaJIT (\d[\w.]*)', (folder / 'lua51.dll').read_bytes()) if key == 'luajit' else None
+    return m.group(1).decode('ascii') if m else ''
+
+
 def scan(app, own_modules, inno=None):
     """Что в папке программы и чьё оно. Ответ: {ключ компонента: {'dist': …, 'parts': {…}}}; ничьё — Stop."""
     app = Path(app)
@@ -281,6 +308,15 @@ def scan(app, own_modules, inno=None):
         if top in OWN_DATA:
             continue
         name = p.name.lower()
+        if top == 'pob' and rel == 'pob/' + p.name and p.name in POB:
+            take(POB[p.name])
+            for n in core_names(p) if p.suffix == '.zip' else ():
+                part = next((x[0] for x in POB_PARTS if n.startswith(x[2])), None)
+                if part:
+                    take(POB[p.name], part=part)
+                elif not n.startswith(POB_OWN):
+                    unknown.append('file _internal/%s: %s' % (rel, n))
+            continue
         if WEBVIEW2_FILES.fullmatch(name):
             take('webview2-sdk')
             continue
@@ -420,6 +456,10 @@ def collect(app, own_modules, inno=None):
             core = next(iter(sorted(internal.rglob('Microsoft.Web.WebView2.Core.dll'))), None)
             item['version'] = file_version(core) if core else ''
             texts = own_texts(rec)
+        elif key in POB.values():
+            item['version'] = pob_version(key, internal / 'pob')
+            texts = own_texts(rec)
+            item['parts'] = [{'name': n, 'version': '', 'licence': lic} for n, lic, _at in POB_PARTS if n in c['parts']]
         elif key == 'inno-setup':
             item['version'] = inno_version(inno)
             lic = Path(inno).resolve().parent / 'license.txt'
@@ -447,8 +487,8 @@ def collect(app, own_modules, inno=None):
         comps.append(item)
     if problems:
         raise Stop('\n  '.join(['third-party notices:'] + problems))
-    order = {k: i for i, k in enumerate(['python', 'pywebview', 'webview2-sdk', 'pythonnet', 'clr-loader', 'bottle',
-                                         'proxy-tools', 'cffi', 'pycparser', 'packaging', 'setuptools', 'typing-extensions',
+    order = {k: i for i, k in enumerate(['python', 'path-of-building', 'luajit', 'luautf8', 'pywebview', 'webview2-sdk',
+                                         'pythonnet', 'clr-loader', 'bottle', 'proxy-tools', 'cffi', 'pycparser', 'packaging', 'setuptools', 'typing-extensions',
                                          'pyinstaller', 'inno-setup'])}
     top = sorted((c for c in comps if not c['in']), key=lambda c: (order.get(c['key'], 99), c['name'].lower()))
     for c in sorted((c for c in comps if c['in']), key=lambda c: c['name'].lower()):

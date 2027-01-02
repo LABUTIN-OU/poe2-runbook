@@ -6,6 +6,7 @@
 Запуск: python -m unittest planner.test_wearcheck"""
 import json
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -13,13 +14,22 @@ from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import i18n  # noqa: E402
 import itemcopy  # noqa: E402
 import itemstats  # noqa: E402
 import test_itemstats  # noqa: E402
 import treegeo  # noqa: E402
 import wearcheck  # noqa: E402
+from i18n import tr  # noqa: E402
 
 NAMES = {'str': 'сила', 'dex': 'ловкость', 'int': 'интеллект'}
+
+
+def lacking(lacks=None, stops=(), level=None):
+    """Чего не хватает в ответе judge: {атрибут: сколько} (число точное — им и закроют), что перестанет работать, с какого уровня."""
+    return {'lacking': {'level': level, 'lacks': {a: (n, n) for a, n in (lacks or {}).items()}, 'stops': list(stops)}}
+
+
 # что дают узлы дерева и где они стоят: s — старт класса, g1…g4 — «Характеристика», j — гнездо самоцвета
 LINES = {'n1': ['+10 to Strength'], 'g1': ['+5 to any Attribute'], 'g2': ['+5 to any Attribute'], 'g3': ['+5 to any Attribute'],
          'g4': ['+5 to any Attribute'], 'n2': ['10% increased Intelligence'], 'AscendancyX1': ['+6 to all Attributes'],
@@ -60,6 +70,7 @@ class TreeTest(unittest.TestCase):
         # игрок назвал сам: узел вне плана считается; назначенное планом заменяется его словом
         got = wearcheck.tree_state(LINES, GEO, events, VERSION, 'инт', {'g3': 'dex', 'g1': 'int'})
         self.assertEqual((got['flat'], got['nodes'], got['unset']), ({'str': 16, 'dex': 11, 'int': 16}, {'str': 0, 'dex': 1, 'int': 2}, []))
+        self.assertEqual(got['own'], {'dex': 1, 'int': 1})           # и сколько их назвал он сам: эти узлы — не догадка
         # плана дерева нет вовсе — узлы «Характеристика» не считаются, пока игрок их не назовёт
         got = wearcheck.tree_state(LINES, GEO, events)
         self.assertEqual((got['flat'], got['unset']), ({'str': 16, 'dex': 6, 'int': 6}, ['g1', 'g2', 'g3']))
@@ -110,11 +121,67 @@ class BoundsTest(unittest.TestCase):
         self.assertEqual(b['conflict'], {})
         self.assertEqual({a: (x['value'], x['lo'], x['hi']) for a, x in b['attrs'].items()},
                          {'str': (34, 34, 34), 'dex': (7, 7, 7), 'int': (20, 20, 20)})
-        # что не посчитано, сказано словами
+        # что не посчитано, сказано словами, а сверху неизвестно
         b = wearcheck.bounds(tree(unset=['g3', 'g4'], notes=['узел дерева не учтён: …']), gear, {}, blind=['Кольцо 1', 'Пояс'])
+        self.assertEqual({a: (x['lo'], x['hi']) for a, x in b['attrs'].items()}, {'str': (34, None), 'dex': (7, None), 'int': (20, None)})
         self.assertEqual(b['notes'], ['узел дерева не учтён: …',
                                       'узлов «Характеристика» вне плана без названного атрибута: 2 — не посчитаны',
                                       'надетое не запомнено и не посчитано: Кольцо 1, Пояс'])
+
+    def spans(self, *args, **more):
+        return {a: (x['value'], x['lo'], x['hi']) for a, x in wearcheck.bounds(*args, **more)['attrs'].items()}
+
+    def test_a_node_outside_the_plan_may_be_any_attribute(self):
+        """Узел взят мимо плана: в число он не идёт, но +5 он кому-то дал. Сколько у героя — «от … до …», а не число по счёту."""
+        two = tree(unset=['g3', 'g4'])
+        self.assertEqual(self.spans(two, {}, {}), {'str': (22, 22, 32), 'dex': (7, 7, 17), 'int': (20, 20, 30)})
+        # повышение атрибута действует и на них: (20 + 10) × 1,2
+        self.assertEqual(self.spans(dict(two, inc={'str': 0, 'dex': 0, 'int': 20}), {}, {})['int'], (24, 24, 36))
+        # камень просит 12 ловкости и работает: один из двух узлов — наверняка ловкость, силе и интеллекту остаётся один
+        self.assertEqual(self.spans(two, {}, {'dex': (12, 'Камень')}), {'str': (22, 22, 27), 'dex': (7, 12, 17), 'int': (20, 20, 25)})
+        # перекачка: что отмечено, не работает — узлы всё равно чьи угодно
+        self.assertEqual(self.spans(two, {}, {'dex': (12, 'Камень')}, free=5)['dex'], (7, 7, 17))
+
+    def test_the_count_disagrees_by_the_nodes_of_the_plan(self):
+        """№ 103, герой 65 уровня: узлы все из плана, а «Вестник чумы» просит 92 ловкости при 86 по счёту — два узла план после взятия
+        назначил другому. Больше 106 ловкости у него быть не может: узлов столько нет, — а силы и интеллекта меньше, чем по счёту."""
+        hero = tree(base={'str': 7, 'dex': 11, 'int': 11}, flat={'str': 15, 'dex': 60, 'int': 40}, nodes={'str': 3, 'dex': 10, 'int': 6})
+        gear = {'gloves/': {'dex': 15}, 'boots/': {'int': 15}}
+        proof = {'dex': (92, 'Вестник чумы'), 'int': (57, 'Удар гадюки')}
+        self.assertEqual(self.spans(hero, gear, proof), {'str': (22, 12, 22), 'dex': (86, 92, 106), 'int': (66, 61, 66)})
+        b = wearcheck.bounds(hero, gear, proof)
+        self.assertEqual(b['conflict'], {'dex': (92, 'Вестник чумы')})
+        ask = lambda need, old=None: wearcheck.judge(b, need, {}, old or {}, [('Вестник чумы', {'dex': 92}), ('Удар гадюки', {'int': 57})], names=NAMES)  # noqa: E731
+        self.assertEqual(ask({'dex': 92}), {'state': 'ok', 'lines': []})
+        self.assertEqual(ask({'dex': 100})['lines'], ['ловкость: нужно 100, у героя 92–106'])
+        self.assertEqual(ask({'dex': 107}), {'state': 'no', 'lines': ['ловкость: нужно 107, у героя не больше 106'],
+                                             'lacking': {'level': None, 'lacks': {'dex': (1, 15)}, 'stops': []}})
+        self.assertEqual(ask({}, {'dex': 15})['lines'], ['перестанет работать «Вестник чумы»: ловкость 92, останется не больше 91'])
+        # 66 интеллекта по счёту, а на деле может быть и 61: об этом сказано, а не промолчано
+        self.assertEqual(ask({'int': 64}), {'state': 'check', 'lines': ['интеллект: нужно 64, у героя 61–66']})
+        # узлы, которые назвал сам игрок, — не догадка: их двигать нельзя
+        self.assertEqual(self.spans(dict(hero, own={'str': 3, 'int': 6}), gear, proof, held={'dex': 48, 'int': 48})['dex'], (86, 86, None))
+
+    def test_a_marked_gem_may_not_work(self):
+        """31.12.2026, герой автора: кольцо с интеллектом снято, по счёту его 104, а «Подношение боли» отмечено с требованием 116. Узлами трёх
+        недостающих не набрать — камень просто не работает, и 116 интеллекта у героя нет. Надетое — другое: его игра не дала бы надеть."""
+        hero = tree(base={'str': 7, 'dex': 11, 'int': 11}, flat={'str': 49, 'dex': 124, 'int': 93}, nodes={'str': 1, 'dex': 10, 'int': 12})
+        proof = {'str': (45, 'Щит'), 'dex': (126, 'Метка'), 'int': (116, 'Подношение боли')}
+        self.assertEqual(self.spans(hero, {}, proof, held={'str': 45, 'dex': 121, 'int': 48}),
+                         {'str': (56, 56, 56), 'dex': (135, 135, 135), 'int': (104, 104, None)})
+        self.assertEqual(self.spans(hero, {}, proof, held={'str': 45, 'dex': 121, 'int': 116})['int'], (104, 116, None))
+
+    def test_the_game_tells_the_attribute(self):
+        """Слово игры из текста копии: «94 (unmet) Сила» — силы меньше 94, без пометки — не меньше. Оно вернее счёта."""
+        said = lambda **got: dict({'least': {}, 'most': {}}, **got)          # noqa: E731
+        two = tree(unset=['g3', 'g4'])
+        self.assertEqual(self.spans(two, {}, {}, said=said(least={'dex': 12}, most={'str': 25})), {'str': (22, 22, 24), 'dex': (7, 12, 17), 'int': (20, 20, 25)})
+        # счёт с этим спорит: столько узлами не набрать — верят игре, а сверху неизвестно
+        self.assertEqual(self.spans(two, {}, {}, said=said(least={'dex': 40}))['dex'], (7, 40, None))
+        # по счёту силы 22, а игра говорит «меньше 20»: узел, что план назначил силе, — чужой
+        self.assertEqual(self.spans(tree(), {}, {}, said=said(most={'str': 20})), {'str': (22, 7, 19), 'dex': (7, 7, 12), 'int': (20, 20, 25)})
+        # сама игра говорит, что столько нет, — значит, отмеченный камень не работает
+        self.assertEqual(self.spans(tree(), {}, {'str': (30, 'Камень')}, said=said(most={'str': 25})), {'str': (22, 22, 22), 'dex': (7, 7, 7), 'int': (20, 20, 20)})
 
 
 class JudgeTest(unittest.TestCase):
@@ -128,14 +195,14 @@ class JudgeTest(unittest.TestCase):
 
     def test_own_requirements(self):
         self.assertEqual(self.judge({'level': 12, 'str': 34}), {'state': 'ok', 'lines': []})
-        self.assertEqual(self.judge({'level': 12, 'str': 36}), {'state': 'no', 'lines': ['сила: нужно 36, у героя 34']})
-        self.assertEqual(self.judge({'level': 20, 'int': 20}, hero_level=18), {'state': 'no', 'lines': ['с 20 уровня героя (сейчас 18)']})
+        self.assertEqual(self.judge({'level': 12, 'str': 36}), {'state': 'no', 'lines': ['сила: нужно 36, у героя 34'], **lacking({'str': 2})})
+        self.assertEqual(self.judge({'level': 20, 'int': 20}, hero_level=18), {'state': 'no', 'lines': ['с 20 уровня героя (сейчас 18)'], **lacking(level=20)})
         self.assertEqual(self.judge({'level': 20, 'dex': 13, 'str': 36}, hero_level=30),
-                         {'state': 'no', 'lines': ['сила: нужно 36, у героя 34', 'ловкость: нужно 13, у героя 7']})
+                         {'state': 'no', 'lines': ['сила: нужно 36, у героя 34', 'ловкость: нужно 13, у героя 7'], **lacking({'str': 2, 'dex': 6})})
         # собственный бонус вещи в счёт её требования не идёт — но сказано, когда дело только в нём
         self.assertEqual(self.judge({'str': 40}, own={'str': 10}),
                          {'state': 'check', 'lines': ['сила: нужно 40 — хватит только с её собственным бонусом +10']})
-        self.assertEqual(self.judge({'str': 50}, own={'str': 10}), {'state': 'no', 'lines': ['сила: нужно 50, у героя 44']})
+        self.assertEqual(self.judge({'str': 50}, own={'str': 10}), {'state': 'no', 'lines': ['сила: нужно 50, у героя 44'], **lacking({'str': 6})})
 
     def test_what_stops_working_after_the_swap(self):
         # новая вещь даёт столько же или больше — надетому ничего не грозит
@@ -143,13 +210,21 @@ class JudgeTest(unittest.TestCase):
         self.assertEqual(self.judge({}, own={'str': 20}, old={'str': 12}), {'state': 'ok', 'lines': []})
         # отнимает 12 силы: останется 22, сапогам нужно 30
         self.assertEqual(self.judge({}, old={'str': 12}),
-                         {'state': 'drop', 'lines': ['перестанет работать «Стальные поножи»: сила 30, останется 22']})
+                         {'state': 'drop', 'lines': ['перестанет работать «Стальные поножи»: сила 30, останется 22'], **lacking({'str': 8}, ['Стальные поножи'])})
         self.assertEqual(self.judge({}, own={'str': 6}, old={'str': 12})['lines'], ['перестанет работать «Стальные поножи»: сила 30, останется 28'])
         self.assertEqual(self.judge({}, own={'str': 8}, old={'str': 12}), {'state': 'ok', 'lines': []})
         # спрашивают у самого требовательного; кому атрибут не нужен, тот не в счёт
         self.assertEqual(self.judge({}, old={'str': 12}, others=[('Щит', {'str': 19}), ('Кольцо', {})]), {'state': 'ok', 'lines': []})
         self.assertEqual(self.judge({}, old={'int': 8}, others=[('Камень · 4 ур.', {'int': 21}), ('Тиара', {'int': 16})]),
-                         {'state': 'drop', 'lines': ['перестанет работать «Камень · 4 ур.»: интеллект 21, останется 20']})
+                         {'state': 'drop', 'lines': ['перестанет работать «Камень · 4 ур.»: интеллект 21, останется 20'], **lacking({'int': 1}, ['Камень · 4 ур.'])})
+
+    def test_what_stops_is_named_for_the_reason(self):
+        """Для причины слова (craftdesk.differs_by): камень умения — без уровня, лишний камень поддержки — последним, одно и то же — раз."""
+        gem = tr('%s · камень %d ур.') % ('Подношение боли (Pain Offering)', 16)
+        sup = tr('камень поддержки')
+        self.assertEqual(wearcheck._stop_words([sup, gem, gem], {sup}), 'перестанет работать «Подношение боли (Pain Offering)», камень поддержки')
+        self.assertEqual(i18n.to(wearcheck._stop_words([gem], {sup}), 'en'), '“Подношение боли (Pain Offering)” will stop working')
+        self.assertEqual(wearcheck._stop_words(['Стальные поножи'], ()), 'перестанет работать «Стальные поножи»')
 
     def test_when_the_count_disagrees_with_what_is_worn(self):
         # по счёту сила 34, а надетое требует 40: дальше известно только «не меньше 40»
@@ -161,13 +236,21 @@ class JudgeTest(unittest.TestCase):
 
     def test_the_game_itself_knows_best(self):
         # игра написала, что вещью пользоваться нельзя: это ответ, даже когда причина не видна
-        self.assertEqual(self.judge({'str': 30}, unusable=True), {'state': 'no', 'lines': ['игра пишет: этим предметом пользоваться нельзя']})
-        self.assertEqual(self.judge({'str': 36}, unusable=True), {'state': 'no', 'lines': ['сила: нужно 36, у героя 34']})
-        # клиент такую строку пишет, а у этой вещи её нет — значит, надеть можно: о её требованиях молчим,
-        # но о том, что после замены перестанет работать, — нет
-        self.assertEqual(self.judge({'level': 90, 'str': 36}, hero_level=18, told=True), {'state': 'ok', 'lines': []})
-        self.assertEqual(self.judge({'str': 36}, old={'str': 12}, told=True)['lines'],
-                         ['перестанет работать «Стальные поножи»: сила 30, останется 22'])
+        self.assertEqual(self.judge({'str': 30}, unusable=True), {'state': 'no', 'lines': ['игра пишет: этим предметом пользоваться нельзя'], **lacking()})
+        self.assertEqual(self.judge({'str': 36}, unusable=True), {'state': 'no', 'lines': ['сила: нужно 36, у героя 34'], **lacking({'str': 2})})
+
+    def test_what_is_not_known_is_said_as_a_range(self):
+        """Один узел взят мимо плана: сила 34–39. Это не «не хватает»: слово не откладывает вещь, а числа говорит строка под ним."""
+        self.b = wearcheck.bounds(tree(unset=['g3']), {'amulet/': {'str': 12}, 'ring1/': {'int': 8}}, {'str': (30, 'Стальные поножи')})
+        self.assertEqual(self.judge({'str': 34}), {'state': 'ok', 'lines': []})
+        self.assertEqual(self.judge({'str': 36}), {'state': 'check', 'lines': ['сила: нужно 36, у героя 34–39']})
+        # собственный бонус — причина, только когда без него не хватит наверняка
+        self.assertEqual(self.judge({'str': 36}, own={'str': 10})['lines'], ['сила: нужно 36, у героя 34–39'])
+        self.assertEqual(self.judge({'str': 40}, own={'str': 10})['lines'], ['сила: нужно 40 — хватит только с её собственным бонусом +10'])
+        # не хватит, чьим бы узел ни был: «от 3», а руну ищут на все 8 — с ней хватит наверняка
+        self.assertEqual(self.judge({'str': 42}), {'state': 'no', 'lines': ['сила: нужно 42, у героя не больше 39'],
+                                                   'lacking': {'level': None, 'lacks': {'str': (3, 8)}, 'stops': []}})
+        self.assertEqual(self.judge({}, old={'str': 7}), {'state': 'check', 'lines': ['сила после замены 27–32: «Стальные поножи» требует 30']})
 
 
 class TextTest(unittest.TestCase):
@@ -181,6 +264,24 @@ class TextTest(unittest.TestCase):
         item = itemcopy.identify(cat, itemcopy.parse(text))
         self.assertEqual((item.get('unusable'), item['base'], itemstats.passport(cat, item)['req']), (True, 'Шапка мудреца', {'level': 30, 'dex': 48}))
         self.assertNotIn('unusable', itemcopy.parse(test_itemstats.BODY))
+
+    def test_the_mark_of_what_the_hero_lacks_is_read(self):
+        """Строки из копий автора 31.12.2026. Пометка «(unmet)» у клиента одна на всех языках, как «(augmented)»."""
+        cat = test_itemstats.CAT
+        text = lambda req, *lines: itemcopy.identify(cat, itemcopy.parse('\n'.join((        # noqa: E731
+            'Класс предмета: Перчатки', 'Редкость: Редкий', 'Пророческие подкладки', 'Рукавицы ваал', '--------', req, '--------', 'Уровень предмета: 77', '--------') + lines)))
+        head = ('{ Префикс "Могучие" (Уровень: 2) — Здоровье }', '+122(120-139) к максимуму здоровья')
+        gloves = text('Требуется: Уровень 75, 94 (unmet) Сила, 65 Инт', *head)
+        self.assertEqual(itemstats.required(cat, gloves), ({'level': 75, 'str': 94, 'int': 65}, {'str'}))
+        self.assertEqual(itemstats.passport(cat, gloves)['req'], {'level': 75, 'str': 94, 'int': 65})
+        self.assertEqual(wearcheck.heard(cat, gloves), {'least': {'int': 65}, 'most': {'str': 94}})
+        # простую копию умеет и сайт торговли, а он о герое не знает: пометка — слово игры, а молчание — нет
+        self.assertEqual(wearcheck.heard(cat, text('Требуется: Уровень 75, 94 (unmet) Сила, 65 Инт', head[1])), {'least': {}, 'most': {'str': 94}})
+        self.assertIsNone(wearcheck.heard(cat, text('Требуется: Уровень 75, 65 Инт', head[1])))
+        self.assertIsNone(wearcheck.heard(cat, text('Требуется: Уровень 75', *head)))
+        # у белого предмета заголовков нет ни в какой копии
+        white = itemcopy.parse('Класс предмета: Нательные доспехи\nРедкость: Обычный\nПлащ подпольщика\n--------\nТребуется: Уровень 54, 48 Инт\n--------\nУровень предмета: 60\n')
+        self.assertEqual(wearcheck.heard(cat, white), {'least': {'int': 48}, 'most': {}})
 
 
 LOG = ''.join('2026/11/11 %s 1 a [%s Client 1] %s\n' % row for row in (
@@ -208,11 +309,21 @@ def item(cls, base, req, *lines, head=None):
             % (cls, (head + '\n--------\n') if head else '', base, req, '\n'.join(lines)))
 
 
+def unmet(text):
+    """Тот же предмет в копии героя, которому не хватает силы: игра помечает число."""
+    return re.sub(r'(\d+) Сила', r'\1 (unmet) Сила', text)
+
+
+def plain(text):
+    """Простая копия (Ctrl+C): без заголовков свойств."""
+    return '\n'.join(ln for ln in text.split('\n') if not ln.startswith('{ '))
+
+
 AMBER = item('Амулеты', 'Амулет с янтарём', 'Уровень 1', '+12 к силе (implicit)')
 AZURE = item('Амулеты', 'Лазурный амулет', 'Уровень 1', '+25 к максимуму маны (implicit)')
 GREAVES = item('Сапоги', 'Стальные рифлёные поножи', 'Уровень 1, 21 Сила', '{ Префикс "Массивный" (Уровень: 7) — Здоровье }', '+40(30-49) к максимуму здоровья')
 HEAVY = item('Сапоги', 'Стальные рифлёные поножи', 'Уровень 1, 40 Сила', '{ Префикс "Массивный" (Уровень: 7) — Здоровье }', '+60(50-69) к максимуму здоровья')
-LOCKED = item('Сапоги', 'Стальные рифлёные поножи', 'Уровень 45, 25 Сила', '{ Префикс "Массивный" (Уровень: 7) — Здоровье }', '+60(50-69) к максимуму здоровья',
+LOCKED = item('Сапоги', 'Стальные рифлёные поножи', 'Уровень 45 (unmet), 25 (unmet) Сила', '{ Префикс "Массивный" (Уровень: 7) — Здоровье }', '+60(50-69) к максимуму здоровья',
               head='Вы не можете использовать этот предмет, его параметры не будут учтены')
 
 
@@ -262,7 +373,8 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(([(a, by[a]['value'], by[a]['nodes']) for a in ('str', 'dex', 'int')], h['unset'], h['picks'], h['notes']),
                          ([('str', 12, 1), ('dex', 7, 0), ('int', 15, 0)], ['intelligence12'], {},
                           ['узлов «Характеристика» вне плана без названного атрибута: 1 — не посчитаны']))
-        self.assertEqual(self.answer(GREAVES)['lines'], ['сила: нужно 21, у героя 12'])
+        # посчитано 12, а второй узел мог быть и силой: больше 17 её нет никак
+        self.assertEqual(self.answer(unmet(GREAVES))['lines'], ['сила: нужно 21, у героя не больше 17'])
         # игрок назвал, что взял во втором узле: теперь он считается; выбор лежит в забеге
         self.assertTrue(app.pick({'node': 'intelligence12', 'attr': 'str'}))
         by, h = self.hero()
@@ -276,7 +388,7 @@ class ServerTest(unittest.TestCase):
         self.wear(AMBER, 'slot:amulet:')
         w = self.answer(GREAVES)
         self.assertEqual((w['state'], w['lines'], w['hero']['str']), ('ok', [], {'lo': 29, 'hi': 29}))
-        self.assertEqual(self.answer(HEAVY)['lines'], ['сила: нужно 40, у героя 29'])
+        self.assertEqual(self.answer(unmet(HEAVY))['lines'], ['сила: нужно 40, у героя 29'])
         self.wear(GREAVES, 'slot:boots:')
         w = self.answer(AZURE)
         self.assertEqual((w['state'], w['lines']), ('drop', ['перестанет работать «Стальные рифлёные поножи»: сила 21, останется 17']))
@@ -288,31 +400,107 @@ class ServerTest(unittest.TestCase):
         by, h = self.hero()
         self.assertEqual((by['str']['value'], by['str']['need'], by['str']['by'], by['str']['low'], by['int']['value'], h['picks']),
                          (19, 21, 'Стальные рифлёные поножи', True, 20, {'intelligence11': 'int'}))
-        w = self.answer(HEAVY)
-        self.assertEqual((w['state'], w['lines'], w['hero']['str']), ('check', ['сила: нужно 40, у героя от 21'], {'lo': 21, 'hi': None}))
+        # недостающее дал второй узел, и больше 24 силы у героя нет: сапоги с 40 — «ПОЗЖЕ», а не «НАДЕТЬ» наугад
+        w = self.answer(unmet(HEAVY))
+        self.assertEqual((w['state'], w['lines'], w['hero']['str']), ('no', ['сила: нужно 40, у героя не больше 24'], {'lo': 21, 'hi': 24}))
+        # не хватает от 16, а руну, что закроет, ищут на все 19: с ней хватит наверняка
+        self.assertEqual(([str(x) for x in w['lacking']['lacks']], w['lacking']['short']), (['от 16 силы'], {'str': 19}))
         self.assertIn('сила по счёту 19, а «Стальные рифлёные поножи» требует 21 — в узлах взято не то, что в плане', w['notes'])
         # память забега читается обратно
         app.run.picks = {}
         app.attach_run()
         self.assertEqual(app.run.picks, {'intelligence11': 'int'})
 
-    def test_the_games_own_line_is_learned(self):
+    def test_the_craft_asks_the_same_check(self):
+        """«УЛУЧШИТЬ» обещает, что после шага окно скажет «НАДЕТЬ»: о предмете, которого у героя ещё нет, крафт спрашивает ту же проверку, что стоит
+        у строки окна (Desk.halts), и теми же словами."""
         app = self.app
         if not app.catalog or not app.catalog.get('stats') or not app.tree_geo('tree'):
             self.skipTest('каталог данных игры или дерево не собраны')
-        # игра сама написала «нельзя»: ответ есть, и забег запомнил, что клиент такую строку пишет
-        self.assertFalse(app.run.told)
-        w = self.answer(LOCKED)
-        self.assertEqual((w['state'], w['lines']), ('no', ['с 45 уровня героя (сейчас 1)', 'сила: нужно 25, у героя 12']))
-        self.assertTrue(app.run.told)
-        saved = json.loads((self.root / 'runs' / ('%s.json' % app.run.id)).read_text(encoding='utf-8'))
-        self.assertIs(saved['cannotLine'], True)
-        # теперь молчание игры — тоже ответ: вещь без этой строки надеть можно, о её требованиях молчим
-        w = self.answer(HEAVY)
-        self.assertEqual((w['state'], w['lines']), ('ok', []))
-        app.run.told = False
-        app.attach_run()
-        self.assertTrue(app.run.told)
+        self.assertTrue(app.pick({'node': 'intelligence12', 'attr': 'str'}))
+        self.wear(AMBER, 'slot:amulet:')
+        self.wear(GREAVES, 'slot:boots:')
+        for text, slot, state, lacks, stops in ((AZURE, 'amulet', 'drop', ['4 силы'], ['перестанет работать «Стальные рифлёные поножи»']), (unmet(HEAVY), 'boots', 'no', ['11 силы'], [])):
+            w = self.answer(text)
+            with app.cond:
+                d = app.desk_for('ru')
+                told = d.halts(slot, d.keys[slot], app.copied)
+                self.assertEqual((w['state'], [str(x) for x in told['lacks']], [str(x) for x in told['stops']]), (state, lacks, stops))
+                self.assertEqual((told['level'], str(told)), (None, str(w['lacking'])))
+                # чего не хватило, решило слово: «не в счёт» этой характеристики нет — числа говорит янтарная строка
+                row = next(r for r in app.view()['copy']['rows'] if r['slot'] == slot)
+                self.assertEqual((told['attrs'], [o for o in row['answer']['offs'] if o.get('id') == 'str']), (['str'], []))
+                self.assertIsNone(d.halts(slot, d.keys[slot], d.worn[d.keys[slot]]['item']))        # надетое на своём месте: всего хватает
+                # удачей крафта исход не считается, только когда перестанет работать другое: до уровня самой вещи герой дорастёт
+                self.assertEqual((d.costs(slot, d.keys[slot], app.copied), d.costs(slot, d.keys[slot], d.worn[d.keys[slot]]['item'])), (state == 'drop', False))
+
+    def ready(self):
+        if not self.app.catalog or not self.app.catalog.get('stats') or not self.app.tree_geo('tree'):
+            self.skipTest('каталог данных игры или дерево не собраны')
+        return self.app
+
+    def word(self, text):
+        """(вид ответа окна, причина, проверка надевания) скопированного предмета."""
+        self.assertTrue(self.app.take_copy(text))
+        row = self.app.view()['copy']['rows'][0]
+        return row['answer']['kind'], str(row['answer']['why']), (row['wear']['state'], [str(x) for x in row['wear']['lines']])
+
+    def test_the_silence_of_the_cannot_use_line_proves_nothing(self):
+        """«Вы не можете использовать этот предмет» игра пишет о надетом, что перестало работать. У находки, которой герою не надеть, этой строки
+        нет (три копии автора из трёх) — прежде, увидев её раз, окно звало надеть всё остальное и молчало."""
+        self.ready()
+        self.assertEqual(self.word(LOCKED)[2], ('no', ['с 45 уровня героя (сейчас 1)', 'сила: нужно 25, у героя не больше 17']))
+        for text in (unmet(HEAVY), plain(HEAVY)):
+            kind, why, wear = self.word(text)
+            self.assertEqual((kind, why, wear), ('keep', 'ждёт от 23 силы на другой вещи: слот пуст', ('no', ['сила: нужно 40, у героя не больше 17'])))
+
+    def test_the_game_knows_that_there_is_enough(self):
+        """По счёту силы 12, самое большее 17, а в подробной копии у 40 силы пометки нет: герой их наденет, и ждать нечего — ни окну, ни
+        «Крафту»."""
+        app = self.ready()
+        halts = lambda: (lambda d: d.halts('boots', d.keys['boots'], app.copied))(app.desk_for('ru'))        # noqa: E731
+        with app.cond:
+            self.assertEqual(self.word(plain(HEAVY))[0], 'keep')
+            self.assertEqual([str(x) for x in halts()['lacks']], ['от 23 силы'])
+            self.assertEqual(self.word(HEAVY), ('wear', 'слот пуст', ('ok', [])))
+            self.assertIsNone(halts())
+        # слово о герое помнится, пока он тот же: простая копия ничего не говорит, но 40 силы у него уже видели
+        self.assertEqual(self.word(plain(GREAVES))[2], ('ok', []))
+        # новое слово вернее старого
+        self.assertEqual(self.word(unmet(HEAVY))[2], ('no', ['сила: нужно 40, у героя не больше 17']))
+        self.assertEqual(self.word(HEAVY)[0], 'wear')
+        # герой другой — надел предмет: прежнее слово уже не о нём
+        self.wear(AMBER, 'slot:amulet:')
+        self.assertEqual(self.word(plain(HEAVY))[2], ('no', ['сила: нужно 40, у героя не больше 29']))
+        self.assertEqual(self.word(HEAVY)[2], ('ok', []))
+        # и снял: записи о надетом больше нет. Место отмечено занятым, а чем, программа не видела — сверху неизвестно
+        app.run.worn.clear()
+        app._bump()
+        self.assertEqual(self.word(plain(HEAVY))[2], ('check', ['сила: нужно 40, у героя от 12']))
+        app.run.marks.clear()
+        app._bump()
+        self.assertEqual(self.word(plain(HEAVY))[2], ('no', ['сила: нужно 40, у героя не больше 17']))
+        # и взял узел
+        self.assertEqual(self.word(HEAVY)[2], ('ok', []))
+        app.run.events.append({'type': 'passive', 'op': 'drop', 'id': 'intelligence12', 'ts': app.run.events[-1]['ts'] + 1})
+        app._bump()
+        self.assertEqual(self.word(plain(HEAVY))[2], ('no', ['сила: нужно 40, у героя 12']))
+
+    def test_the_game_knows_that_there_is_not_enough(self):
+        """Опасная сторона: по счёту силы 12, а на деле узел отдан другому, и у 10 силы стоит пометка. Прежде окно звало надеть и молчало."""
+        self.ready()
+        light = HEAVY.replace('40 Сила', '10 Сила')
+        self.assertEqual(self.word(plain(light))[2], ('ok', []))
+        self.assertEqual(self.word(unmet(light)), ('keep', 'ждёт от 1 силы на другой вещи: слот пуст', ('no', ['сила: нужно 10, у героя не больше 9'])))
+
+    def test_what_the_program_does_not_know_does_not_put_the_item_off(self):
+        """Узел мимо плана мог быть и силой: 12–17. Сапоги с 15 силы — «НАДЕТЬ», и под словом сказано, чего программа не знает."""
+        self.ready()
+        text = plain(HEAVY.replace('40 Сила', '15 Сила'))
+        self.assertEqual(self.word(text), ('wear', 'слот пуст', ('check', ['сила: нужно 15, у героя 12–17'])))
+        # игрок назвал узел — догадки нет
+        self.assertTrue(self.app.pick({'node': 'intelligence12', 'attr': 'int'}))
+        self.assertEqual(self.word(text), ('keep', 'ждёт 3 силы на другой вещи: слот пуст', ('no', ['сила: нужно 15, у героя 12'])))
 
 
 if __name__ == '__main__':

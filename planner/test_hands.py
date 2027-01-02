@@ -137,6 +137,9 @@ class FitTest(unittest.TestCase):
     def test_moving_and_empty_hand(self):
         # тот же скипетр из второй руки в оружие: его место освобождается
         self.assertEqual(self.said('main', SCEPTRE, {'main': WAND, 'off': SCEPTRE})[0], 'ok')
+        # и в сравнении он не двоится: там, откуда его берут, его уже нет
+        self.assertIs(self.rules.fit('main', SCEPTRE, {'main': WAND, 'off': SCEPTRE})['gone'], SCEPTRE)
+        self.assertIsNone(self.rules.fit('main', OTHER_SCEPTRE, {'main': WAND, 'off': FOCUS}).get('gone'))
         # скипетр во вторую руку при пустой основной — игра наденет его в основную
         self.assertEqual(self.said('off', SCEPTRE, {'off': FOCUS})[:2], ('no', '«Оружие» пусто — игра наденет туда'))
         # тот же скипетр из оружия во вторую руку: оружие опустеет — тоже нельзя, и сказано, что он уже там
@@ -148,6 +151,15 @@ class FitTest(unittest.TestCase):
         quiver = {'base': 'Колчан охотничьих стрел', 'cls_id': 'Quiver', 'tags': ['quiver']}
         self.assertEqual(self.said('off', quiver, {'main': CROSSBOW})[:2], ('no', 'Колчаны наденутся только с: Луки'))
         self.assertEqual(self.said('off', quiver, {})[:2], ('no', 'Колчаны наденутся только с: Луки'))
+
+    def test_the_worn_one_moves_to_the_other_hand(self):
+        """Жезл рядом со скипетром держат, только когда скипетр во второй руке: надетый в основной туда и перекладывают. Наоборот и с двумя
+        кинжалами — нет: рядом их держат и так."""
+        knife = {'name': 'Нож', 'base': 'Нож', 'cls_id': 'Dagger', 'tags': ['dagger'], 'rarity': 'normal'}
+        for new, main, off, moves in ((WAND, SCEPTRE, FOCUS, True), (WAND, SCEPTRE, None, True), (SCEPTRE, WAND, None, False), (knife, dict(knife), None, False),
+                                      (CROSSBOW, SCEPTRE, None, False), (OTHER_SCEPTRE, SCEPTRE, None, False), (WAND, None, SCEPTRE, False),
+                                      (dict(WAND), WAND, None, False)):
+            self.assertEqual(bool(self.rules.shifts(new, {'main': main, 'off': off})), moves, (new['base'], main and main['base']))
 
     def test_weapons_of_different_kinds(self):
         mace = {'base': 'Булава', 'cls_id': 'One Hand Mace', 'tags': ['mace', 'onehand']}

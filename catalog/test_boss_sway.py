@@ -9,6 +9,7 @@ import math
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 
@@ -104,6 +105,51 @@ class SwayTest(unittest.TestCase):
             self.assertLessEqual(x[..., 2].max(), -S.SKIN + 1e-6)              # пол — ноль, вверх — минус
             self.assertEqual(np.hypot(x[..., 0] + 4.0, x[..., 2] + 15.0).min() < 11.0, inside)
 
+    def test_stiff_cloth_does_not_fold(self):
+        """Закон 2: полоса, которой жёсткость на изгиб дана, провисает меньше, чем без неё, а в пределах bend_allowed_angle жёсткость
+        не держит ничего; закон 1 её не знает — принятые петли прежние."""
+        cloth = dict(strip(3), pins=[0, 1, 2, 3])                              # первая клетка держится целиком: дальше — балка
+        told = lambda stiff, slack=0.0: {'normal_viscosity_multiplier': 0.3, 'bend_stiffness': stiff, 'bend_allowed_angle': slack}
+        low = lambda *a, law=2: S.sway(cloth, still(cloth), np.zeros(3), [], told(*a), FPS, law=law)[20, -1, 2]
+        soft = low(0.0)
+        self.assertLess(low(5000.0), soft - 10.0)                             # вверх — меньше
+        self.assertAlmostEqual(low(5000.0, math.pi), soft, 6)
+        self.assertEqual(low(5000.0, law=1), low(0.0, law=1))
+
+    def test_folds_to_the_animated_shape(self):
+        """bend_to_animation: полоса распрямляется к той форме, которую ей даёт анимация, а не к позе сборки: щупальца Яманры, собранные прямыми, стоят над ней
+        кольцом. Без него жёсткая полоса тянет назад, к прямой."""
+        cloth = strip()
+        way, turn = cloth['pos'][12] - cloth['pos'][0], cloth['pos'][:, 0] / cloth['pos'][12, 0] * 1.6                       # дуга в 1,6 радиана той же длины
+        bow = cloth['pos'][0] + np.outer(np.sin(turn) / 1.6, way) - np.outer((1 - np.cos(turn)) / 1.6 * 60.0, [0.0, 0.0, 1.0]) + cloth['pos'] * [0.0, 1.0, 0.0]
+        goals = np.repeat(bow[None], 60, axis=0)
+        told = {'animation_force_factor': 20.0, 'animation_velocity_factor': 5.0, 'bend_stiffness': 4000.0, 'gravity': 0.001}
+        off = [np.linalg.norm(S.sway(cloth, goals, np.zeros(3), [], dict(told, **own), FPS, law=2)[-1] - bow, axis=1).max() for own in ({}, {'bend_to_animation': True})]
+        self.assertLess(off[1], 0.05 * off[0])
+
+    def test_straighten_has_no_push_of_its_own(self):
+        """Распрямляется к углу позы сборки, а не к ровному; общий толчок — ноль: ткань себя не тащит."""
+        cloth = {'pos': np.array([[0, 0, 0], [10, 0, 0], [5, 8, 3], [5, -6, 0]], float), 'tri': np.array([[0, 1, 2], [1, 0, 3]]), 'pins': [0]}
+        w = S.Weave(cloth)
+        np.testing.assert_allclose(S.straighten(cloth['pos'], w, 0.0), 0.0, atol=1e-9)
+        x = cloth['pos'].copy()
+        x[2, 2] -= 5.0
+        d = S.straighten(x, w, 0.0)
+        np.testing.assert_allclose(d.sum(0), 0.0, atol=1e-9)
+        bent = lambda y: abs(S.angle(y, w.hinge)[0][0] - w.fold[0])
+        self.assertLess(bent(x + d * 0.2), 0.7 * bent(x))
+
+    def test_cloth_goes_below_the_floor_with_the_body(self):
+        """Босс уходит под пол: по закону 2 ткань уходит за ним, по закону 1 остаётся на полу."""
+        cloth = strip(high=-30.0)
+        goals = still(cloth, 40)
+        goals[15:35, :, 2] += 200.0
+        told = {'enclosure_radius': 20.0}
+        for law, sinks in ((1, False), (2, True)):
+            x = S.sway(cloth, goals, np.zeros(3), [], told, FPS, law=law)
+            self.assertEqual(x[30, 4:, 2].min() > 100.0, sinks)
+            self.assertLessEqual(x[8, :, 2].max(), -S.SKIN + 1e-6)
+
     def test_loop_has_no_seam(self):
         """Последний кадр переходит в первый так же плавно, как любой в следующий, — и когда босс за круг ушёл вперёд."""
         cloth = strip()
@@ -137,6 +183,14 @@ class DrapeTest(unittest.TestCase):
         out = S.drape([r] * 12, np.zeros((12, 3)), np.zeros(3), FPS)
         self.assertEqual(len(out), 12)
         np.testing.assert_allclose(out[5], r['mesh']['pos'], atol=1e-9)
+
+    def test_law_comes_with_the_thing(self):
+        """Закон ткани едет в записи вещи (Reader.law); без него — первый."""
+        seen = []
+        with mock.patch.object(S, 'sway', lambda cloth, goals, *a, law=1, **k: seen.append(law) or goals):
+            for r in (self.record(strip(2)), dict(self.record(strip(2)), law=2)):
+                S.drape([r] * 3, np.zeros((3, 3)), np.zeros(3), FPS)
+        self.assertEqual(seen, [1, 2])
 
     def test_same_things_in_every_frame(self):
         a, b = {'key': 1}, {'key': 2}

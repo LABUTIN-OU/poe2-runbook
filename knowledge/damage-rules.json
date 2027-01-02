@@ -1,0 +1,47 @@
+{
+ "note": "Правила поверх счёта урона Path of Building (planner/pobcount.py, pobhost.py): условия боя, которые он принимает, связки умений, проколы, засада и строки игры, каких он не знает (среди них allies — умение, чей бафф игра даёт и союзникам героя, а он — одному герою). Ключ — умение или свойство игры, правило — вид механики. Здесь только данные: названий умений в коде нет.",
+ "heroes": ["attack", "minion", "spell", "command"],
+ "heroesWhy": "attack — бьют оружием, minion — приспешниками, что дерутся сами (звери, призраки, скелеты), command — приспешниками по приказу (джинны), spell — чарами. Удары оружием сверены с 14 боями автора 24.12.2026, приспешники — с 33 героями poe.ninja 29.12.2026: где условия те же, числа равны до 1%. Чары и приказы — 30.12.2026: с девятью сборками poe.ninja (равны до 0,01%), с окном умений игры (Келари 19-го уровня, 4.12.2026) и с боями двух чародеев автора. Чародея, которого новый не открыл, меряет прежний счёт программы (planner/invest.py)",
+ "conditions": [
+  {"name": "enemyIsBoss", "value": "Boss", "why": "урон меряют на том, на что он нужен: на редком и боссе зоны; сопротивления и броня цели — средние для её уровня"},
+  {"name": "flameWallAddedDamage", "value": true, "why": "герой, у которого есть «Стена пламени (Flame Wall)», ставит её на пути снарядов: ставится она за 1 с, стоит от 4,5 с. Без неё условие ничего не даёт"},
+  {"name": "multiplierMinionRage", "value": 30, "why": "приспешники, которым камень поддержки даёт свирепость (Rage), бьют босса без остановки и держат её полной: 30 — обычный предел, больше их собственного счёт не возьмёт. Остальным условие ничего не даёт"}
+ ],
+ "conditionsWhy": "остальные условия — какими их держит сам Path of Building и какими их считал прежний счёт программы: «если недавно не…» выполнено, «если недавно…», «пока…», «против подожжённых…» — нет, пока это не даёт сам герой. У обеих вещей они одни и те же",
+ "combos": [
+  {"kind": "poison-to-necrotic", "skill": "VipersBitePlayer", "part": 1, "extra": {"part": 2, "times": 2},
+   "line": "Targets can be affected by +30 of your Poisons at the same time",
+   "why": "«Укус гадюки (Viper's Bite)»: «all regular Poison on the target is transformed into Necrotic Poison and its duration is refreshed», вторая часть — змей, бьёт дважды и накладывает некротический яд. Проверено на 14 боях автора 24.12.2026"}
+ ],
+ "charged": {
+  "parts": ["Cold-Infused", "Fire-Infused", "Lightning-Infused", "Verisium-Infused"],
+  "why": "часть чар, которой нужен заряд стихии (Infusion): заряды герой подбирает в бою, их меньше, чем применений. Урон героя — по обычной части; сайт poe.ninja показывает её же"
+ },
+ "lasting": {"parts": ["Damage over Time"], "why": "часть умения, которую его же удар накладывает на цель: «Похищение сущности (Essence Drain)», «Разрыв души (Soulrend)». Одно применение даёт и удар, и урон со временем, поэтому они складываются; урон со временем идёт, пока длится или пока герой не наложит его заново. Сверено с боями автора 14.12.2026: по одной сильнейшей части бой выходил длиннее настоящего"},
+ "impale": {
+  "share": 0.3, "most": 20,
+  "burst": {"physical": 0.2, "chaos": 0.6},
+  "wounds": {"most": 20, "each": 0.02, "time": 8},
+  "parts": {"EtherealKnivesPlayer": {"2": "stealth"}},
+  "stealth": ["ShroudPlayer", "BatwingBrumePlayer", "BloodstalkerPlayer"],
+  "necrotic": 30,
+  "state": {"stuck": "ImpalesOnTarget", "extracted": "ImpalesExtracted", "necrotic": "NecroticPoisonsOnTarget"},
+  "why": "подсказки игры «Impale», «Spectral Impale», «Festering Wounds»: прокол хранит 30% физического урона удара до защиты цели, на цели их до 20, удар оружием извлекает один; из отравленной цели — вспышка на 20% (у призрачного 60%, урон хаосом) и гноящаяся рана: 2% к силе яда, до 20 ран по 8 с. Часть 2 «Призрачных ножей (Ethereal Knives)» — только из скрытности; stealth — умения, что её дают по нажатию. Сверено с боями автора: work/damage/fights-2026-12-26"
+ },
+ "ambush": {
+  "stealth": ["ShroudPlayer", "BatwingBrumePlayer", "BloodstalkerPlayer"], "state": "AmbushPercent",
+  "why": "подсказка игры «Ambushing»: из засады — первый удар, которым герой выходит из скрытности"
+ },
+ "lines": [
+  {"line": "#% increased Impale Magnitude", "mods": [{"name": "ImpaleMagnitude", "type": "INC"}]},
+  {"line": "#% reduced Impale Magnitude", "mods": [{"name": "ImpaleMagnitude", "type": "INC", "times": -1}]},
+  {"line": "#% increased Impale Magnitude per Necrotic Poison on target, up to a maximum of #%", "mods": [{"name": "ImpaleMagnitude", "type": "INC", "per": "NecroticPoisonsOnTarget", "most": 2}]},
+  {"line": "#% increased Impale Magnitude per Impale you have extracted in the past 8 seconds, up to #%", "mods": [{"name": "ImpaleMagnitude", "type": "INC", "per": "ImpalesExtracted", "most": 2}]},
+  {"line": "#% Surpassing chance to extract an additional Impale", "mods": [{"name": "ImpaleExtract", "type": "BASE"}]},
+  {"line": "You can apply +# Maximum Impales on targets", "mods": [{"name": "ImpaleMaximum", "type": "BASE"}]},
+  {"line": "#% increased Damage if your Hits have Extracted Impale in the past 8 seconds", "mods": [{"name": "Damage", "type": "INC", "if": "ImpalesExtracted"}]},
+  {"line": "#% increased Magnitude of Poison you inflict per Impale on target", "mods": [{"name": "AilmentMagnitude", "type": "INC", "keywords": ["Poison"], "per": "ImpalesOnTarget"}]},
+  {"ends": " with Ambushing Skills", "per": "AmbushPercent"},
+  {"allies": "FlameWallPlayer", "why": "«Стена пламени (Flame Wall)»: «Any Projectiles fired through the wall by you and Allies deal added Fire damage» — Path of Building даёт её огонь одному герою"}
+ ]
+}

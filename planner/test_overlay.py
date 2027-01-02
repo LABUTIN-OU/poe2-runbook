@@ -997,6 +997,29 @@ class OverlayTest(unittest.TestCase):
         o.step()
         self.assertEqual(self.presser.calls[-1], ('hide',))
 
+    def test_close_takes_the_window_away_at_once(self):
+        """«Закрыть» (F3): окна не видно в ближайшем проходе, хоть страница его ещё рисует — программа ждёт замок. Открыты оба — уходит то, чья копия
+        позже; новая копия снова видна."""
+        o = self.make()
+        o.api.box('list', 200, 1.5)
+        gx, _gy, _gw, _gh = GAME
+        self.app.copied, self.app.copy_cursor, self.app.way = {'at': 10.0}, (10.0, (gx + 300, 900)), {'at': 5.0}
+        o.api.box('answer', 300, 1.5, None, None, 0, None, 10.0, None, 'СЧИТАЮ')
+        o.api.box('way', 600, 1.5, [[0, 0, 900, 600]], None, 0, None, 5.0)
+        o.step()
+        seen = lambda: [bool(o.panes[p].box) for p in ('answer', 'way')]           # noqa: E731
+        self.assertEqual(seen(), [True, True])
+        o.press('shut')
+        o.step()
+        self.assertEqual(seen(), [False, True])
+        o.press('shut')
+        o.step()
+        self.assertEqual(seen(), [False, False])
+        self.app.copied, self.app.copy_cursor = {'at': 20.0}, (20.0, (gx + 300, 900))
+        o.api.box('answer', 300, 1.5, None, None, 0, None, 20.0, None, 'СЧИТАЮ')
+        o.step()
+        self.assertTrue(o.panes['answer'].box)
+
     def test_press_needs_the_windows_and_the_game(self):
         """Окна поверх игры выключены, окна игры ещё не видели или его не видно — ответа на месте нет."""
         o = self.make()

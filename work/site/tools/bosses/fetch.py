@@ -31,11 +31,13 @@ SPEC = {'tables': [
         'InheritsFrom', 'TauntGrantedEffect', 'PoiseThreshold',
         # размер монстра: ObjectSize — размер для столкновений, ModelSizeMultiplier — масштаб модели в % (сколько частей
         # умения вроде «Извержения» попадает по боссу; добавлено 04.12.2026 к дню 1.0)
-        'ObjectSize', 'ModelSizeMultiplier']},
+        'ObjectSize', 'ModelSizeMultiplier',
+        # приручаемые звери героя (часть beasts файла урона; добавлено 30.12.2026)
+        'MonsterCategory', 'NotSpectre', 'ExperienceMultiplier', 'MaximumAttackDistance', 'MainHand_ItemClass']},
     # IsSummoned — «призванный» вид: его атака считается от DefaultMonsterStats.MinionDamage (RULES.md, правило 9; добавлено
     # 26.12.2026 по записям боёв)
     {'name': 'MonsterTypes', 'columns': ['Id', 'Armour', 'Evasion', 'EnergyShieldFromLife', 'DamageSpread',
-                                         'MonsterResistances', 'IsSummoned']},
+                                         'MonsterResistances', 'IsSummoned', 'BaseDamageIgnoresAttackSpeed']},
     {'name': 'MonsterResistances', 'columns': ['Id'] + ['%s%d' % (e, i) for e in ('Fire', 'Cold', 'Lightning', 'Chaos')
                                                        for i in range(1, 6)]},
     {'name': 'DefaultMonsterStats', 'columns': [
@@ -68,6 +70,10 @@ SPEC = {'tables': [
     # уровень приспешника по уровню камня (planner/herodamage.py считает «2 × уровень камня»; таблица — на случай, если
     # в новой версии правило другое; добавлено 04.12.2026 к дню 1.0)
     {'name': 'MinionGemLevelScaling', 'columns': ['GemLevel', 'MinionLevel']},
+    # вид монстра (зверь — Beast), каким зверем становится приручённый и чем он бьёт (часть beasts; добавлено 30.12.2026)
+    {'name': 'MonsterCategories', 'columns': ['Name']},
+    {'name': 'SpectreOverrides', 'columns': ['Monster', 'Spectre']},
+    {'name': 'ItemClasses', 'columns': ['Id']},
 ]}
 
 

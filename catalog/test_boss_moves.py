@@ -211,7 +211,7 @@ class CheckTest(unittest.TestCase):
 # Все карточки, которые изменило правило, на 1.0.1.2.2: страница | удар | верх каждого типа на верхнем уровне, было → стало; «ещё» — кусок
 # рядом с числом
 CHANGED = '''
-arbiter-of-divinity | ao-d-p-wing-flap-combo | physical 1046 + lightning 1703 ещё physical 1245 → physical 1046 + lightning 1703
+arbiter-of-divinity | ao-d-p-wing-flap-combo | physical 1141 + lightning 1956 ещё physical 1358 → physical 1141 + lightning 1956
 blackjaw | fire-breath | physical 270 ещё fire 157 → fire 157
 gozen | sword-rain | physical 1154 → physical 404 ×6
 gressor-kul | wind-blast | physical 1001 → physical 501
@@ -280,9 +280,12 @@ SEEN = (('rust-king', 'sword-rain', (16, 17, 18, 17), True),                    
         ('vermin-lord', 'rolling-slam', (433,), True),                                      # pTb9gPxwR2k
         ('blackjaw', 'fire-breath', (101,), False),                                         # zbWwpYPoW3Y
         ('xyclucian', 'wind-blast', (62,), False),                                          # 4IGDRzQzpPg
-        ('lumerius', 'holy-bolt-cascade', (407,), False))                                   # anFjUawS8nk
+        ('lumerius', 'holy-bolt-cascade', (407,), False),                                   # anFjUawS8nk
+        ('oriana', 'basic-cleave', (340, 331, 316), False),                                 # W5d0x9rrCY4, три волны за 0,27 с
+        ('eldra', 'basic-cleave', (812, 606, 623), False))                                  # RYySm4ATkSY, три волны за 0,2 с
 REPEATS = {'glass-sword-fence': {'beam': 0.1, 'pages': {'jamanra-the-abomination', 'jamanra-the-abomination-map'}},
-           'sword-rain': {'hits': 6, 'pages': {'rust-king', 'gozen'}}}
+           'sword-rain': {'hits': 6, 'pages': {'rust-king', 'gozen'}},
+           'basic-cleave': {'hits': 3, 'pages': {'oriana', 'eldra'}}}
 
 
 @there
@@ -309,8 +312,9 @@ class SavedTest(unittest.TestCase):
             self.assertLessEqual(len(lost), REPEATS.get(key, {}).get('hits', len(lost)), (slug, key))
 
     def test_hits_that_repeat(self):
-        """Ограда бьёт, пока герой её касается, а мечей дождя за полсекунды попадает до шести: у этих карточек, и ни у одной другой, —
-        «≈ 0,1 с» и «за шесть ударов». В файлах этих чисел нет, они с записей боёв."""
+        """Ограда бьёт, пока герой её касается, мечей дождя за полсекунды попадает до шести, а у взмаха Орианы (Oriana) и Эльдры (Eldra)
+        три волны: у этих карточек, и ни у одной другой, — «≈ 0,1 с», «за шесть ударов» и «за три удара». Сколько из них попадает в
+        героя, файлы не говорят, это с записей боёв."""
         for key, want in REPEATS.items():
             pages = {slug for slug, b in self.sec.bosses.items() for a in b['attacks'] if a['key'] == key}
             self.assertEqual(pages, want['pages'], key)
@@ -318,18 +322,23 @@ class SavedTest(unittest.TestCase):
                 a = self.card(slug, key)
                 self.assertEqual((a.get('hits'), a.get('rate'), {e['how'] for e in a['levels'].values()}),
                                  (want.get('hits'), want.get('beam'), {'beam' if 'beam' in want else 'hit'}), slug)
-        for field, value, keys in (('hits', 6, {'sword-rain'}), ('rate', 0.1, {'glass-sword-fence'})):
+        for field, value, keys in (('hits', 6, {'sword-rain'}), ('hits', 3, {'basic-cleave'}), ('rate', 0.1, {'glass-sword-fence'})):
             self.assertEqual({a['key'] for b in self.sec.bosses.values() for a in b['attacks'] if a.get(field) == value}, keys)
 
     def test_the_page_says_it(self):
-        """На каждом языке: у дождя мечей — один удар и все шесть, у ограды — «за попадание» и как часто; проверка раздела согласна."""
+        """На каждом языке: у дождя мечей — один удар и все шесть, у взмаха Орианы — одна волна и все три, у ограды — «за попадание» и
+        как часто; проверка раздела согласна."""
         for lang in self.langs:
             code, w = lang['code'], lambda k, **kw: self.sec.w(lang['code'], k, **kw)
-            self.assertIn('u_hits_6', self.sec.words[code]['words'], code)      # своё слово: недостающее страница взяла бы из английского
+            for own in ('u_hits_6', 'u_hits_3'):                # своё слово: недостающее страница взяла бы из английского
+                self.assertIn(own, self.sec.words[code]['words'], code)
             for slug, key, words in (('rust-king', 'sword-rain', ('22', '130', w('u_hits_6'))),
+                                     ('oriana', 'basic-cleave', ('749', pieces.pages.fmt_int(2247, code), w('u_hits_3'))),
                                      ('jamanra-the-abomination', 'glass-sword-fence', ('18', w('rate', n=pieces.pages.fmt_dec(0.1, code))))):
                 b, out = self.sec.bosses[slug], []
-                page = '<meta http-equiv="Content-Security-Policy" content="">' + self.sec.boss_page(lang, slug, b)['body']
+                body = self.sec.boss_page(lang, slug, b)['body']
+                host = 'https://files.poe2.labutin.gg'             # у страницы с петлями правило разрешает адрес роликов, у прочих его нет (build_site)
+                page = '<meta http-equiv="Content-Security-Policy" content="%s">' % ('img-src %s; media-src %s' % (host, host) if 'hc-frame' in body else '') + body
                 card = dict(re.findall(r'(?s)<article class="hc" id="atk-([^"]+)">(.*?)</article>', page))[key]
                 for word in words:
                     self.assertIn(word.lower(), html.unescape(card).lower(), (code, key))
@@ -340,7 +349,8 @@ class SavedTest(unittest.TestCase):
     def test_the_program_counts_every_sword(self):
         """Программа считает дождь мечей шестью попаданиями сразу: у героя с записи (114 здоровья, 85 энергощита), будь он без брони, шесть
         мечей критом сняли бы 85% запаса, и слово — «за шесть ударов». Ограда бьёт десять раз в секунду: её число — за
-        секунду, и у героя с записи (579 здоровья, 57 энергощита) она снимает 28% — стоять в ней три с половиной секунды."""
+        секунду, и у героя с записи (579 здоровья, 57 энергощита) она снимает 28% — стоять в ней три с половиной секунды. Три волны
+        взмаха Орианы — тоже одна беда: из 5 000 запаса без брони они критом снимают 58%, а не 19%."""
         spec = importlib.util.spec_from_file_location('bossdanger_of_moves', ROOT / 'planner' / 'bossdanger.py')
         bd = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(bd)
@@ -354,6 +364,8 @@ class SavedTest(unittest.TestCase):
             return next(r for r in bd.rows_of(data, data.bosses[slug], level, hero) if r['key'] == key)
         rain = row('rust-king', 'sword-rain', 5, 114, 85)
         self.assertEqual((round(rain['pct']), rain['unit'], data.unit('u_hits_6', data.langs.index('ru'))), (85, 'u_hits_6', 'за шесть ударов'))
+        waves = row('oriana', 'basic-cleave', 63, 3000, 2000)
+        self.assertEqual((round(waves['pct']), waves['unit'], data.unit('u_hits_3', data.langs.index('ru'))), (58, 'u_hits_3', 'за три удара'))
         fence = row('jamanra-the-abomination', 'glass-sword-fence', 31, 579, 57)
         self.assertEqual((round(fence['pct'], 1), fence['unit'], fence['cls']), (28.5, 'u_sec', 'safe'))
         weak = row('jamanra-the-abomination', 'glass-sword-fence', 31, 500)

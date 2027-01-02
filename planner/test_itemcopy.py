@@ -248,6 +248,27 @@ class ParseTest(unittest.TestCase):
         self.assertTrue(itemcopy.same_item(dict(item, at=1), dict(old, at=2)))
         self.assertFalse(itemcopy.same_item(item, dict(old, ilvl=56)))
 
+    def test_an_item_reworked_in_the_game(self):
+        """reworked: редкий узнан по имени, базе и уровню, что бы с ним ни сделали; уникальный — когда сошлись все его броски, а бросается хоть
+        один; волшебный и белый — нет. Простая копия подробную запись не сменит."""
+        mod = lambda text, *r, kind='explicit': {'kind': kind, 'lines': [text], 'ranges': [list(r)]}                      # noqa: E731
+        rare = {'lang': 'ru', 'rarity': 'rare', 'name': 'Сумрачный выступ', 'base': 'Обтёсанная маска', 'base_en': None, 'ilvl': 6, 'advanced': True,
+                'mods': [mod('+27(20-29) к максимуму здоровья', (20, 29))], 'plain': [{'text': 'Качество: +5%'}]}
+        better = dict(rare, plain=[{'text': 'Качество: +20%'}])
+        yes = [better, dict(rare, mods=rare['mods'] + [mod('+14% к сопротивлению огню', kind='rune')]), dict(rare, corrupted=True), dict(rare, mods=[mod('+5 к силе')] + rare['mods'])]
+        no = [dict(better, name='Сумрачный дозор'), dict(better, ilvl=7), dict(better, base='Капюшон ловчего'), dict(better, lang='en'), dict(better, rarity='unique'),
+              dict(better, advanced=False), dict(better, identified=False), dict(better, name=None), dict(rare, mods=[mod('+5 к силе')])]
+        self.assertEqual([itemcopy.reworked(rare, x) for x in yes + no], [True] * len(yes) + [False] * len(no))
+        self.assertFalse(itemcopy.reworked(dict(rare, rarity='magic'), dict(better, rarity='magic')))
+        grip = dict(rare, rarity='unique', name='Хватка тирании', mods=[mod('197(150-200)% увеличение физического урона', (150, 200), kind='unique')])
+        rune = mod('18% увеличение физического урона', kind='rune')
+        self.assertTrue(itemcopy.reworked(grip, dict(grip, mods=[rune] + grip['mods'])))
+        self.assertFalse(itemcopy.reworked(grip, dict(grip, mods=[mod('180(150-200)% увеличение физического урона', (150, 200), kind='unique')])))
+        plain = dict(grip, mods=[mod('Удары наносят урон по площади', kind='unique')])
+        self.assertFalse(itemcopy.reworked(plain, dict(plain, mods=[rune] + plain['mods'])))          # такой же может быть и найден
+        staff = lambda skill: dict(rare, plain=[{'text': skill, 'grant': {'skill': skill}}])        # noqa: E731
+        self.assertEqual([itemcopy.reworked(staff('Chaos Bolt'), staff(x)) for x in ('Chaos Bolt', 'Soulrend')], [True, False])
+
     def test_item_improved_by_orbs_is_the_same_item(self):
         """improved: тот же предмет, улучшенный сферами. Синий — по базе каталога и прежним свойствам (все на месте —
         усиление, царская сфера, сущность только добавляют); редкий и уникальный — по имени; белый и другой уровень
@@ -321,6 +342,18 @@ class ParseTest(unittest.TestCase):
                  '#% физического урона от атак похищается в виде здоровья', [6.5])):
             s = itemcopy.stat_line(line)
             self.assertEqual((s['shape'], s['values']), (shape, values))
+
+
+class BothTest(unittest.TestCase):
+    """Строка свойства, что есть на двух предметах, — одной (was_now)."""
+
+    def test_the_numbers_side_by_side(self):
+        for one, two, want in (('+3 к уровню всех камней умений приспешников', '+2 к уровню всех камней умений приспешников', '+3 → 2 к уровню всех камней умений приспешников'),
+                               ('Добавляет от 8 до 14 физического урона к атакам', 'Добавляет от 9 до 14 физического урона к атакам',
+                                'Добавляет от 8 → 9 до 14 физического урона к атакам'),
+                               ('%86 artmış hasar verir', '%25 artmış hasar verir', '%86 → 25 artmış hasar verir'), ('3.2 здоровья', '4 здоровья', '3.2 → 4 здоровья'),
+                               ('10% увеличение урона', '5% уменьшение урона', '10% увеличение урона → 5% уменьшение урона'), ('10% урона', None, '10% урона')):
+            self.assertEqual(itemcopy.was_now(one, two), want)
 
 
 class CompareTest(unittest.TestCase):
@@ -407,20 +440,23 @@ class ForgeAnswerTest(unittest.TestCase):
     """Ответ окна о базе, из которой рунами куют базу плана (forge_answers): продать её окно не советует."""
     WORDS = 'база для рунной ковки'
 
+    LESS = 'хуже на 8%'
+
     def said(self, kind, why, worn=None, **base):
-        row = {'key': 'body/', 'base': dict({'forge': self.WORDS, 'forgeFrom': ['Full Plate']}, **base), 'answer': {'kind': kind, 'why': why, 'odds': 0.2}}
+        row = {'key': 'body/', 'base': dict({'forge': self.WORDS, 'forgeFrom': ['Full Plate']}, **base),
+               'answer': {'kind': kind, 'why': why, 'said': self.LESS, 'odds': 0.2}}
         itemcopy.forge_answers({'rows': [row, {'key': 'x', 'base': None, 'answer': None}]}, {'body/': {'item': worn}} if worn else {})
         self.assertEqual(row['answer']['odds'], 0.2)
         return row['answer']['kind'], row['answer']['why']
 
     def test_words(self):
         for kind, why, want in (
-                ('sell', 'не лучше надетого · шанс синими сферами 1,2%', ('keep', self.WORDS + ' · не лучше надетого')),
-                ('sell', 'не лучше надетого — ни сейчас, ни с сущностью', ('keep', self.WORDS + ' · не лучше надетого')),
+                ('sell', self.LESS + ' · шанс синими сферами 1,2%', ('keep', self.WORDS + ' · ' + self.LESS)),
+                ('sell', self.LESS + ' · осквернён — изменить нельзя', ('keep', self.WORDS + ' · ' + self.LESS)),
                 ('sell', 'на этом слоте ничего не ищем', ('keep', self.WORDS)),
                 ('keep', 'лучше надетого · надеть пока нельзя', ('keep', self.WORDS + ' · лучше надетого · надеть пока нельзя')),
                 ('wear', 'слот пуст', ('wear', self.WORDS + ' · слот пуст')),
-                ('try', 'сейчас не лучше надетого', ('try', self.WORDS + ' · сейчас не лучше надетого')),
+                ('try', 'сейчас ' + self.LESS, ('try', self.WORDS + ' · сейчас ' + self.LESS)),
                 ('keep', None, ('keep', self.WORDS)),       # причины нет — сказано хоть, кто этот предмет
                 # надетый — блок о надетом, рука «нельзя», сравнить не с чем: ответ не о находке
                 ('worn', None, ('worn', None)), ('no', 'правило рук', ('no', 'правило рук')), ('unknown', None, ('unknown', None))):
@@ -430,10 +466,10 @@ class ForgeAnswerTest(unittest.TestCase):
     def test_the_worn_one_is_forged(self):
         """Надетое само на такой базе: куют его, а вторая не лучше его не нужна — «ПРОДАТЬ» остаётся. Уникальное, осквернённое и
         другую базу не куют — нужна находка."""
-        sell = ('sell', 'не лучше надетого')
+        sell = ('sell', self.LESS)
         for worn, want in (({'base_en': 'Full Plate', 'rarity': 'rare'}, sell), ({'base_en': 'Full Plate', 'rarity': 'rare', 'corrupted': True}, None),
                            ({'base_en': 'Full Plate', 'rarity': 'unique'}, None), ({'base_en': 'Plate Vest', 'rarity': 'rare'}, None)):
-            self.assertEqual(self.said(*sell, worn=worn), want or ('keep', self.WORDS + ' · не лучше надетого'), worn)
+            self.assertEqual(self.said(*sell, worn=worn), want or ('keep', self.WORDS + ' · ' + self.LESS), worn)
             self.assertEqual(self.said('wear', 'лучше надетого', worn=worn), ('wear', self.WORDS + ' · лучше надетого'))
 
 

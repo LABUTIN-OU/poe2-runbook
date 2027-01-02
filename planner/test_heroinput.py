@@ -16,12 +16,14 @@ import os
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import gamedata  # noqa: E402
 import herodamage as hd  # noqa: E402
 import heroinput  # noqa: E402
+import invest  # noqa: E402
 import pinned  # noqa: E402
 
 ROOT = Path(HERE).parent
@@ -81,6 +83,15 @@ class AuthorTest(unittest.TestCase):
         # Келари, воин, пять скелетов, клерик, призрак — 9 видов постоянных призывов («Сборище», узел «за каждый вид»)
         self.assertEqual(self.hin['context']['persistentTypes'], 9)
         self.assertEqual((self.hin['mods']['minion_damage_+%'], self.hin['mods']['minion_skill_gem_level_+']), (164, 3))
+
+    def test_supports_of_a_skill_outside_the_plan(self):
+        # «Обман Келари» — узел Восхождения, среди целей плана его нет: камень поддержки, что вставил в него игрок, программа
+        # держит при умениях не из плана (itemSkills) — в счёт урона он идёт, а само умение остаётся одно
+        fx = self.fx
+        view = dict(fx['view'], itemSkills=[{'title': "Обман Келари (Kelari's Deception)", 'level': 16, 'supports': ['Сосредоточенная область (Concentrated Area)']}])
+        rows = lambda v: [(s['how'], s['supports']) for s in heroinput.hero_input(self.cat, self.gems, v, fx['plan'], fx['events'], fx['worn'], self.values)['skills']     # noqa: E731
+                          if s['gem'] == 'SkillGemAscendancyCommandSandExplodeTeleport']
+        self.assertEqual((rows(fx['view']), rows(view)), ([('ascendancy', [])], [('ascendancy', ['SupportGemConcentratedEffect'])]))
 
     def test_kelari_window_without_fitting(self):
         # окно игры 00:56 (8 105–15 797 «Обмана» и т.д.); подгонки нет: всё из вещей, дерева, поддержек и «Сборища».
@@ -262,6 +273,67 @@ class FightTimeTest(unittest.TestCase):
         self.assertTrue(math.isinf(hd.one_attack(s, x, [], {}, 0.0, 1000.0)['seconds']))
 
 
+class MinionTest(unittest.TestCase):
+    """Кого зовёт умение, скольких и каким уровнем камня. Камни здесь учебные."""
+    GEMS = {'G/Beast': {'name': 'Companion: {0}', 'reserve': {'types': ['Persistent'], 'count': 1}},
+            'G/Ghost': {'name': 'Spectre: {0}', 'reserve': {'types': ['Persistent', 'MultipleReservation']}},
+            'G/Bones': {'name': 'Skeletal Warrior', 'reserve': {'types': ['Persistent', 'MultipleReservation'], 'count': 2}},
+            'G/Bolt': {'name': 'Bolt'}}
+
+    def skills(self, title, level=None, planned=None, **goal):
+        """Умение цели title, чей камень герой взял; level — отмеченный уровень."""
+        parts = [{'have': {'part': 'level', 'title': str(level)}}] if level else []
+        view = {'holders': [{'base': {'have': {'id': 'g', 'title': title}}, 'parts': parts}]}
+        got, _unknown = heroinput.skills_of({}, self.GEMS, view, {'goals': [dict(goal, id='g')]}, (), 20, {}, planned)
+        return got[0]
+
+    def test_whom_the_player_chose(self):
+        for title, whom in (('Компаньон: Чумной жнец (Companion: Plague Harvester)', 'Plague Harvester'), ('Призрак: Подвижник (Spectre: Zealot)', 'Zealot'),
+                            ('Компаньон: {0} (Companion: {0})', '{0}'), ('Скелет-воин (Skeletal Warrior)', None), ('Разряд (Bolt)', None)):
+            self.assertEqual(self.skills(title).get('monster'), whom, title)
+        self.assertEqual([heroinput.chosen(self.GEMS['G/Beast'], x) for x in ('Companion: ', 'Beast')], ['', ''])       # кого — не сказано
+
+    def test_stages_of_the_heros_skills(self):
+        """Ступени защиты копят умения, что у героя есть: числа — по уровню камня, не отмечен — по первому."""
+        gems = dict(self.GEMS, **{'G/Wind': {'name': 'Wind Dancer', 'skills': ['WindDancerPlayer', 'TriggeredWindDancerPlayer']}})
+        cat = {'_stages': {'WindDancerPlayer': [('evasion', 10, 3, {1: 1.5, 10: 1.32, 17: 1.18})]}}
+        level = lambda n: [{'have': {'id': 'l', 'title': str(n), 'part': 'level'}}] if n else []       # noqa: E731
+        for title, n, want in (('Танцующий с ветром (Wind Dancer)', 17, [('evasion', 10, 3, 1.18)]), ('Танцующий с ветром (Wind Dancer)', 12, [('evasion', 10, 3, 1.32)]),
+                               ('Танцующий с ветром (Wind Dancer)', None, [('evasion', 10, 3, 1.5)]), ('Скелет-воин (Skeletal Warrior)', 17, [])):
+            view = {'holders': [{'base': {'have': {'id': 'g', 'title': title}}, 'parts': level(n)}]}
+            self.assertEqual(heroinput.stages(cat, gems, view, {'goals': [{'id': 'g'}]}, ()), want, (title, n))
+        self.assertEqual(heroinput.stages({}, gems, {'holders': []}, {'goals': []}, ()), [])
+
+    def test_a_companion_of_the_hero(self):
+        """Компаньон у героя есть, когда одно из его умений держит зверя при нём (CreatesCompanion): призрак, скелеты и сам камень, которым зверя
+        приручают, — не компаньоны."""
+        gems = dict(self.GEMS, **{'G/Beast': {'name': 'Companion: {0}', 'reserve': {'types': ['Persistent', 'CreatesCompanion']}}, 'G/Tame': {'name': 'Tame Beast'}})
+        for title, have in (('Компаньон: Вепрь (Companion: Boar)', True), ('Призрак (Spectre: Zealot)', False), ('Скелет-воин (Skeletal Warrior)', False),
+                            ('Приручение (Tame Beast)', False)):
+            view = {'holders': [{'base': {'have': {'id': 'g', 'title': title}}, 'parts': []}]}
+            self.assertIs(heroinput.companion({}, gems, view, {'goals': [{'id': 'g'}]}, ()), have, title)
+        self.assertIs(heroinput.companion({}, gems, {'holders': []}, {'goals': []}, ()), False)
+        cat = gamedata.load(ROOT / 'catalog' / 'data')
+        if cat:
+            keeps = {g['name'] for g in cat['gems'].values() if 'CreatesCompanion' in ((g.get('reserve') or {}).get('types') or ())}
+            self.assertTrue({'Companion: {0}', 'Wolf Pack', 'Rhoa Mount'} <= keeps and not {'Tame Beast', 'Spectre: {0}'} & keeps, sorted(keeps))
+
+    def test_how_many_minions(self):
+        """Сколько назвал план — там, где каждый занимает свою цену; не назвал — как ставит игра."""
+        for title, goal, count in (('Bones (Skeletal Warrior)', {}, 2), ('Bones (Skeletal Warrior)', {'minions': 5}, 5), ('Ghost (Spectre: Zealot)', {}, 1),
+                                   ('Beast (Companion: Boar)', {'minions': 5}, 1), ('Bolt (Bolt)', {}, 1)):
+            self.assertEqual(self.skills(title, **goal)['count'], count, (title, goal))
+
+    def test_the_level_of_an_unmarked_gem(self):
+        """Уровень камня — слово игрока; не сказал — уровень по плану, и спрашивают его только тогда."""
+        asked = []
+        plan = lambda goal: asked.append(goal['id']) or 11                             # noqa: E731
+        self.assertEqual(self.skills('Bolt (Bolt)', 7, plan)['levels'], {'own': 7, 'items': 0, 'used': []})
+        self.assertEqual(asked, [])
+        self.assertEqual(self.skills('Bolt (Bolt)', None, plan)['levels'], {'own': None, 'items': 0, 'used': [], 'plan': 11})
+        self.assertEqual(asked, ['g'])
+
+
 # числа героя для счёта ударов боссов (bossdanger.hero_of) — как у test_bossview: на время боя они не влияют
 TOT = {'life': 956, 'es': 551, 'armour': 533, 'res_fire': 25, 'res_cold': 0, 'res_lightning': 52, 'res_chaos': 0}
 CAPS = {'res_fire': 75, 'res_cold': 75, 'res_lightning': 75, 'res_chaos': 75}
@@ -279,6 +351,7 @@ class MapFightTest(unittest.TestCase):
     def setUpClass(cls):
         import tempfile
         import bossdanger
+        import bossfight
         import server
         cls.tmp = tempfile.TemporaryDirectory()
         root = Path(cls.tmp.name)
@@ -300,9 +373,10 @@ class MapFightTest(unittest.TestCase):
         hin = heroinput.hero_input(app.catalog, app.catalog['gems'], fx['view'], fx['plan'], fx['events'], fx['worn'],
                                    tree_values())
         cls.prep = app._damage_hero(cls.data, hin, 'author')
+        cls.fighter = bossfight.Old(cls.data, cls.prep)
         cls.maps = {}
         with app.cond:
-            app._dmg = (('author',), cls.prep)
+            app._dmg, app._fighter = (('author',), cls.prep), cls.fighter
             app._bz_last['ru'] = (bossdanger.hero_of(dict(TOT), dict(CAPS)), cls.bzd, cls.bzd.lang('ru'))
             for m in app.bz_view('ru', 65)['maps']:
                 cls.maps.setdefault(m['map'], []).append(m['fight'])
@@ -356,9 +430,9 @@ class MapFightTest(unittest.TestCase):
     def test_tier_medians(self):
         # тиры шагов карт плана автора (T1 · T6 · T11 · T15, уровни 65 · 70 · 75 · 79): медиана лучшей атаки по боссам
         # карт — 7,9 · 12,4 · 19,2 · 25,9 с (счёт ведущей); босс с вариантами — по дольшему (Гориан — 10,2 с «Траншей»)
-        got = [round(self.app._tier_usual(self.data, self.bzd, self.prep, lv), 1) for lv in (65, 70, 75, 79)]
+        got = [round(self.app._tier_usual(self.data, self.bzd, self.fighter, lv), 1) for lv in (65, 70, 75, 79)]
         self.assertEqual(got, [7.9, 12.4, 19.2, 25.9])
-        rows = {s: sec for sec, s, _a in self.app._tier_boss_best(self.data, self.bzd, self.prep, 65)}
+        rows = {s: sec for sec, s, _a in self.app._tier_boss_best(self.data, self.bzd, self.fighter, 65)}
         self.assertEqual(round(rows['gorian'], 1), 10.2)
 
     def test_campaign_forms_and_pairs(self):
@@ -386,5 +460,11 @@ class MapFightTest(unittest.TestCase):
             app.attach_run()
             app._damage_prep = lambda v, data: self.prep
             z = app.view()['bz']['zone']
+            # Path of Building здесь нет, а призрака героя прежний счёт не видит: сколько бьёт тот — не сказать, и времени нет
+            self.assertEqual([f['time'] for f in z], [None])
+            app._bump()
+            with mock.patch.object(invest.Damage, 'unseen', return_value=False):
+                app._meters = (None, {}, None, (None, None))
+                z = app.view()['bz']['zone']
         self.assertEqual([(f['name'], round(f['time']['best']['seconds'], 1), round(f['time']['ratio'], 2)) for f in z],
                          [('Тецкатль, Пылающий страж', 7.9, 1.0)])

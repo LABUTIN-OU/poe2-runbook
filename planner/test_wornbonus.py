@@ -400,7 +400,7 @@ class CraftCase(tc.NewDeskCase):
         args[3] = dict(args[3], **{slot + '/': {'at': 1.0, 'item': it} for slot, it in items.items()})
         args[4] = dict(args[4], boosts=boosts or {})
         if attrs:
-            args[4].update(attrParts=attrs, attrs={a: heromodel.attr_total(*x) for a, x in attrs.items()})
+            args[4].update(attrParts=attrs, attrs={a: heromodel.attr_total(*x) for a, x in attrs.items()}, attrFree={})
         return craftdesk.Desk(*args, lang='ru')
 
     def thing(self, cls_ru, rarity, name, *mods, base=None, **kw):
@@ -425,17 +425,18 @@ class CraftTest(CraftCase):
     числом, которое получит герой, а «ждать от N» — числом самого предмета."""
 
     def test_totals_of_the_craft_are_the_totals_of_the_hero(self):
-        """Узел «25% … колец и амулетов»: кольцо +35 к здоровью и 41% огня — это +43 и +51, кольцо +40 и 43% — +50 и +53 (53,75)."""
+        """Узел «25% … колец и амулетов»: кольцо +35 к здоровью и 41% огня — это +43 и +51, кольцо +40 и 43% — +50 и +53 (53,75). Сила
+        амулета 18 — 22 (22,5): ещё 44 здоровья."""
         make = self.maker()
         ring, better, amulet = make.ring(), make.ring(life=40, own=25), make.amulet()
         bare = self.desk().totals()[0]
         d = self.dressed(self.NODE, ring=ring, amulet=amulet)
         got = [d.totals(swap)[0] for swap in (None, {'ring/': better}, {'ring/': None})]
-        self.assertEqual([(t['life'] - bare['life'], t['res_fire'] - bare['res_fire']) for t in got], [(43, 51), (50, 53), (0, 0)])
+        self.assertEqual([(t['life'] - bare['life'], t['res_fire'] - bare['res_fire']) for t in got], [(43 + 44, 51), (50 + 44, 53), (44, 0)])
         # пересчёт одной разницы (_totals_from_last) — то же, что счёт целиком, в любом порядке замен
         for swap in ({'ring/': ring}, {'amulet/': None}, {'ring/': better}, {'ring/': better, 'amulet/': None}, {'amulet/': make.amulet(spirit=40)}, None):
             pairs = [(itemstats.passport(self.cat, it), hands.held(self.cat, it.get('cls_id'), key)) for key, it in d.items(swap)]
-            full = {sid: t['total'] for sid, t in heromodel.totals(self.cat, d.hero, pairs).items()}
+            full = {sid: t['total'] for sid, t in heromodel.totals(d.cat, d.hero, pairs).items()}
             self.assertEqual(d.totals(swap)[0], full)
 
     def means(self, d, sid='res_cold'):

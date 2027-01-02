@@ -30,7 +30,8 @@ ROOT, SRC, VERSION, calc, marks, there = base.ROOT, base.SRC, base.VERSION, base
 attack, launch, attacks, spell, BOSS = base.attack, base.launch, base.attacks, power.spell, base.BOSS
 TREE = 'Metadata/Monsters/Test/Tree'
 # Все карточки помощников сцены на 1.0.1.2.2: страница, удар, перезарядка на странице (0 — нет), урон на нижнем уровне страницы —
-# верх каждого типа; «/с» — урон в секунду, после «+» — что стоит рядом в той же карточке. Сверено с записями боёв 25–26.12.2026
+# верх каждого типа; «/с» — урон в секунду, после «+» — что стоит рядом в той же карточке, «×2» — попаданий два, а числа — одного.
+# Сверено с записями боёв 25–26.12.2026, лучи отражения Жеонора (Geonor) и лозы-молоты — 30.12.2026
 KNOWN = '''
 anundr | tail-slam | 12 | physical 563 + chaos 282 physical 282
 anundr | tail-sweep | 0 | chaos 217 physical 217 + physical 433
@@ -40,6 +41,7 @@ beast | blood-volatile | 28 | physical 492/с + physical 68
 beast | huge-tentacle-slam | 0 | physical 1235
 beast | tentacle-strike | 0 | physical 617
 bodach | shadow-arm-intro-slam | 0 | physical 136
+brambleghast | hammer-vine-slam | 30 | chaos 34 physical 51 ×2
 brambleghast | tree-volatile | 32.5 | chaos 66
 captain-hartlin | ghost-cannon-barrage | 12 | fire 131 physical 112
 connal | mourning-wife | 20 | cold 328 physical 421
@@ -48,6 +50,7 @@ devourer | tail-sweep | 0 | physical 23 + chaos 12 physical 12
 diamora | drowning-orb | 0 | cold 141
 diamora-song-of-death | drowning-orb | 0 | cold 255
 draven | wife-apparition | 0 | physical 150
+eldra | geonor-reflection-moonbeams | 45 | cold 1642
 elzarah-the-cobra-lord | sand-arm | 0 | physical 96
 fungus-behemoth | mushroom-explosion | 0 | physical 210 + chaos 130/с
 fungus-behemoth | vine-slam | 0 | physical 433
@@ -67,6 +70,7 @@ olroth | relic-sweeping-beam | 0 | cold 2627 + cold 3649/с
 olroth-origin-of-the-fall | relic-beam-cage | 0 | cold 226
 olroth-origin-of-the-fall | relic-ice-projectiles | 0 | cold 657 + cold 479/с
 olroth-origin-of-the-fall | relic-sweeping-beam | 0 | cold 492 + cold 684/с
+oriana | geonor-reflection-moonbeams | 45 | cold 1543
 phanos | fire-circle | 7 | fire 303/с
 phanos | fire-orb-projectiles | 18 | fire 308
 phanos | rolling-fireball | 7 | fire 103 physical 88 + fire 43/с
@@ -78,6 +82,7 @@ raynor | flamewall-burning-ground | 22.5 | fire 356/с
 remius | fire-circle | 7 | fire 404/с
 remius | fire-orb-projectiles | 18 | fire 410
 remius | rolling-fireball | 7 | fire 138 physical 118 + fire 57/с
+rootgrasp | hammer-vine-slam | 30 | chaos 578 physical 867 ×2
 rootgrasp | tree-volatile | 32.5 | chaos 1088
 rotten-druid | mushroom-explosion | 0 | physical 15 + chaos 10/с
 rotten-druid | vine-slam | 0 | physical 31
@@ -209,6 +214,16 @@ class HitTest(unittest.TestCase):
                 hit = {'name': 'Whip', 'pieces': ['GATreeWhip'], 'launch': start, 'cd': cd}
                 got = attacks(self.OWN, {}, kit, scene(hit, ('Root', ['GATreeRoot'])))[0]
                 self.assertEqual([got[k]['cd'] for k in ('whip', 'root', 'slam')], [cd, 5, 4])
+
+    def test_the_record_says_how_many_times_it_lands(self):
+        """Сколько раз удар попадает в героя (hits) и записку карточки (note) называет запись боя. Числа удара от этого те же — одного
+        попадания; у записи без них карточка о них молчит."""
+        kit = {TREE: [attack('GATreeWhip')]}
+        plain, twice = (attacks(self.OWN, {}, kit, scene(dict({'name': 'Whip', 'pieces': ['GATreeWhip']}, **more)))[0]['whip']
+                        for more in ({}, {'hits': 2, 'note': 'tree.whip.note'}))
+        self.assertEqual((twice['hits'], twice['note']), (2, 'tree.whip.note'))
+        self.assertEqual(twice['levels'], plain['levels'])
+        self.assertFalse({'hits', 'note'} & set(plain))
 
     def test_a_doubt_of_the_helper(self):
         """Стат урона из файла тела помощника, которого формулы не знают: удар этого помощника — без числа, в «Других приёмах», и
@@ -365,13 +380,37 @@ class SavedTest(unittest.TestCase):
 
     @unittest.skipUnless(VERSION == '1.0.1.2.2', 'числа — для 1.0.1.2.2')
     def test_known_hits(self):
-        """«Гремучее растение» — у Жуткого колючника и Душекорня: хаос, раз в 32,5 с; до защит героя он сильнее прочих их ударов."""
+        """«Гремучее растение» — у Жуткого колючника и Душекорня: хаос, раз в 32,5 с; до защит героя сильнее него только лозы-молоты."""
         for slug, level, top in (('brambleghast', '4', 66), ('rootgrasp', '65', 1088), ('rootgrasp', '80', 3393)):
             rows = {a['key']: a for a in self.bosses[slug]['attacks']}
             a = rows['tree-volatile']
             self.assertEqual({t: round(hi) for t, (_lo, hi) in a['levels'][level]['types'].items()}, {'chaos': top}, slug)
             self.assertEqual((a['cd'], a['avoid'], a['gameNames']['ru']), (32.5, 'area', 'Гремучее растение'), slug)
-            self.assertGreater(top, max(calc.total(x['levels'][level]['types']) for k, x in rows.items() if k != 'tree-volatile'))
+            self.assertGreater(top, max(calc.total(x['levels'][level]['types']) for k, x in rows.items()
+                                        if k not in ('tree-volatile', 'hammer-vine-slam')))
+
+    @unittest.skipUnless(VERSION == '1.0.1.2.2', 'числа — для 1.0.1.2.2')
+    def test_the_two_hammer_vines(self):
+        """Лоза-молот Жуткого колючника и Душекорня: приём босса с красной вспышкой, раз в 30 с; уклонение, блок и кувырок не спасают.
+        В середине удар в полтора раза больнее — строки карточки «В центре» и «У края», как у прочих таких ударов, и числа их — одной
+        лозы. Лоз две, и на записи боя попали обе: сильнейшим ударом босса страница и её проверка считают обе."""
+        sec = pieces.pages.Section(ROOT, [{'code': 'ru', 'dir': 'ru/'}, {'code': 'en', 'dir': ''}])
+        for slug, level, centre, edge in (('brambleghast', '4', {'physical': 51, 'chaos': 34}, {'physical': 34, 'chaos': 23}),
+                                          ('rootgrasp', '76', {'physical': 1212, 'chaos': 1406}, {'physical': 808, 'chaos': 937}),
+                                          ('rootgrasp', '80', {'physical': 1363, 'chaos': 1817}, {'physical': 908, 'chaos': 1211})):
+            a = next(a for a in self.bosses[slug]['attacks'] if a['key'] == 'hammer-vine-slam')
+            e = a['levels'][level]
+            self.assertEqual([{t: round(hi) for t, (_lo, hi) in e[k].items()} for k in ('types', 'edge')], [centre, edge], slug)
+            self.assertEqual((a['cd'], a['avoid'], a['def'], a['hits']), (30, 'area', [0, 0, 0], 2), slug)
+            for res in (0, 75):
+                one = sec.taken(e['types'], res)
+                got = sec.danger(a, e, res, 'ru')
+                self.assertEqual(got['rows'], [('r_centre', one), ('r_edge', sec.taken(e['edge'], res))])
+                self.assertEqual((got['top'], got['score'], got['unit']), (one * 2, one * 2, 'u_hits_2'))
+                self.assertAlmostEqual(pieces.check.pain(e, res, a['hits']), one * 2)
+                self.assertAlmostEqual(pieces.check.expected(a, e, 'r_centre', res, 1.3), one)
+                self.assertAlmostEqual(pieces.check.expected(a, e, None, res, 1.3), one * 2)
+            self.assertTrue(all(sec.m(code, a['note']) for code in ('ru', 'en')), slug)
 
     @unittest.skipUnless(VERSION == '1.0.1.2.2', 'числа — для 1.0.1.2.2')
     def test_the_light_of_the_frame(self):
@@ -394,7 +433,8 @@ class SavedTest(unittest.TestCase):
             for a in b['attacks']:
                 if 'scene' in a:
                     e = a['levels'][str(b['levels']['list'][0])]
-                    got.append(' | '.join((slug, a['key'], '%g' % a['cd'], ' + '.join(map(side, [e] + e.get('more', []))))))
+                    times = ' ×%d' % a['hits'] if a.get('hits') else ''
+                    got.append(' | '.join((slug, a['key'], '%g' % a['cd'], ' + '.join(map(side, [e] + e.get('more', []))) + times)))
         helpers = {p for x in self.manual['scene'] for h in x['hits'] for p in h['pieces']}
         got += ['%s | %s | без числа' % (slug, a['key']) for slug, b in self.bosses.items() for a in b['others']
                 if helpers & set(a.get('pieces') or ())]
@@ -404,6 +444,8 @@ class SavedTest(unittest.TestCase):
 @there
 class TablesTest(unittest.TestCase):
     """Сохранённый расчёт — против таблиц игры той же версии (они есть только у автора)."""
+
+    PROVEN = {(slug, 'azmeri-carnivorous-plant-vine-cascade') for slug in ('brambleghast', 'rootgrasp')}
 
     @classmethod
     def setUpClass(cls):
@@ -423,18 +465,26 @@ class TablesTest(unittest.TestCase):
         return out
 
     def test_the_former_hits_are_the_same(self):
-        """Главное: помощники сцены прибавили карточки и не изменили ни одной прежней — ни числа, ни имени, ни ответа «Что спасает»."""
+        """Главное: помощники сцены прибавили карточки и не изменили ни одной прежней — ни числа, ни имени, ни ответа «Что спасает».
+        Ответ сменился только у PROVEN, и только с «не найдено» на «спасает»: красная вспышка тела была ничьей, а она — запуск помощника."""
         plain, now = self.recount({k: v for k, v in self.manual.items() if k != 'scene'}), self.recount(self.manual)
-        added = 0
+        added, proven = 0, set()
         for slug, (was, held, _count) in plain.items():
             mine, mine_held, count = now[slug]
-            self.assertEqual([a for a in mine if 'scene' not in a], was, slug)
+            own = [a for a in mine if 'scene' not in a]
+            for i, (old, new) in enumerate(zip(was, own)):
+                if old['def'] != new['def']:
+                    self.assertEqual((old['def'], new['def']), ([None, None, 0], [1, 1, 0]), (slug, old['key']))
+                    proven.add((slug, old['key']))
+                    own[i] = dict(new, **{'def': old['def']})
+            self.assertEqual(own, was, slug)
             self.assertEqual([a for a in mine_held if 'scene' not in a], held, slug)
             self.assertEqual((count['lost'], count['unplaced']), ([], []), slug)
             new = [a for a in mine + mine_held if 'scene' in a]
             added += len(new)
             self.assertEqual(bool(new), any(mid in x['ids'] for x in self.manual['scene'] for mid in self.bosses[slug]['ids']), slug)
         self.assertGreater(added, 0)
+        self.assertEqual(proven, self.PROVEN)
 
     def test_the_number_is_of_the_helper(self):
         """Число удара на каждом уровне — умения самого помощника: его множитель, его строки уровней."""

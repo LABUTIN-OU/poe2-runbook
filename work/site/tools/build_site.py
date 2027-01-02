@@ -717,6 +717,7 @@ pages.update(emotions.assets(langs))       # its pictures are bytes: assets/emo/
 pages.update(uniques.assets(langs))        # and its pictures: assets/uniq/*.webp
 pages.update(mods.assets(langs))           # and the pictures of «Свойства»: assets/mods/*.webp
 pages['sitemap.xml'] = sitemap(pages)
+pages.update(section.moved_pages(langs, ORIGIN))    # former addresses of bosses that are now a part of another page: they only lead there
 styles = (CSS_HEAD + (SAMPLE / 'mock.css').read_text(encoding='utf-8').rstrip('\n') + '\n'
           + (SRC / 'extra.css').read_text(encoding='utf-8')).replace('\r\n', '\n')
 problems = lint(pages, langs)

@@ -48,7 +48,7 @@ def lost(cat, ways):
     rows = [(s, v) for fam in (cat.get('mods') or {}).values() for m in fam.get('mods') or ()
             for s, v in zip(fam.get('stats') or (), m.get('vals') or ())]
     rows += [(x[0], x[1:]) for page in ((cat.get('craft') or {}).get('pages') or {}).values()
-             for m in (page or {}).get('desecrated') or () for x in m.get('st') or ()]
+             for m in (page or {}).get('desecrated') or () if not m.get('rad') for x in m.get('st') or ()]
     for gid, v in rows:
         if gid in none and len(v) == 2 and all(isinstance(x, (int, float)) for x in v):
             a, b = spans.get(gid) or v

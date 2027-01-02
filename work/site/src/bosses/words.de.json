@@ -40,6 +40,8 @@
   "interlude_1": "erste",
   "interlude_2": "zweite",
   "interlude_3": "dritte",
+  "fight_quest": "Quest-Kampf",
+  "fight_repeat": "Wiederholung",
   "cond_armour": "ohne Rüstung",
   "cond_res": "Widerstände {n}%",
   "t_physical": "physisch",
@@ -101,6 +103,7 @@
   "bio_none": "keine",
   "bio_offatlas": "nicht im Atlas",
   "versions": "Versionen",
+  "phases": "Phasen",
   "res_none": "keine",
   "pct": "{n}%",
   "hero": "Held",
@@ -149,6 +152,7 @@
   "asinia.maps_h": "Auf Karten",
   "asinia.maps": "Dieselbe Asinia begegnet dir auf den Karten {maps} unter dem Namen {name}. Die Angriffe sind dieselben, Schaden und Leben richten sich aber nach der Gebietsstufe der Karte.",
   "kulemak.eyebrow": "Abgrund · Endboss",
+  "damage.changed": "Am 30.12.2026 wurde der Schaden dieses Bosses im Spiel geändert, ohne zu sagen, um wie viel. Die Zahlen unten wurden vorher berechnet: Die Treffer können stärker sein.",
   "kulemak.lead": "Vier Kämpfe hintereinander, und mit jedem wird das Gefäß stärker.",
   "kulemak.green": "Grüner Schwung",
   "kulemak.mine": "Minen",
@@ -156,6 +160,7 @@
   "kulemak.beam": "Dreifacher Augenstrahl",
   "kulemak.beam.hear": "Vor dem Strahl spricht Kulemak vom „ewigen Leid“ oder vom „endlosen Hass“.",
   "kulemak.beam.note": "Schockt: Nach dem ersten Treffer tut jeder weitere mehr weh.",
+  "brambleghast.hammer.note": "Zwei Ranken schlagen fast gleichzeitig auf dieselbe Stelle: Treffen beide, ist der Schaden doppelt so hoch.",
   "kulemak.tele": "Teleportschlag",
   "kulemak.cleave2": "Verstärkter Doppelschwung",
   "kulemak.cold": "Kälteschwung",
@@ -177,6 +182,9 @@
   "essie.statue.note": "Violette Streifen an den Seiten: Sie explodieren nach dem Wutanfall und verursachen danach 20 Sekunden lang Chaosschaden.",
   "veil.name": "Herr des Schleiers",
   "yama.doubles": "Yamas Klone",
-  "yama.doubles.hear": "Vor dem Schlag schreit Yama: „Yama kennt dein Schicksal!“ oder „Du bist nicht würdig!“"
+  "yama.doubles.hear": "Vor dem Schlag schreit Yama: „Yama kennt dein Schicksal!“ oder „Du bist nicht würdig!“",
+  "geonor.count": "Graf",
+  "geonor.wolf": "Graf in Wolfsgestalt",
+  "geonor.putrid": "Verderbter Wolf"
  }
 }

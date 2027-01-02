@@ -68,6 +68,16 @@ def can_add(cat, item):
     return state(cat, item)['add']
 
 
+def spent(cat, name, worn, out=None):
+    """Не даст ли игра вставить name: «Ограничение: N» на героя (правило limit каталога) или одно на семью — «Древнее усиление» (family). worn —
+    названия вставок, что уже стоят у героя ({название: сколько}), out — какая из них уйдёт."""
+    part, have = _part(cat), dict(worn or {})
+    if out in have:
+        have[out] -= 1
+    top, kin = (part.get('limit') or {}).get(name), (part.get('family') or {}).get(name)
+    return bool(top) and (have.get(name) or 0) >= top or bool(kin) and any(n > 0 and (part.get('family') or {}).get(x) == kin for x, n in have.items())
+
+
 def _head(text):
     """Название свойства в строке блока свойств («Гнезда» в «Гнезда: S S»)."""
     cut = itemstats.RE_COLON.split(text or '', maxsplit=1)

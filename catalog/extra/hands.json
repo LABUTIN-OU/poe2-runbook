@@ -245,6 +245,10 @@
    "page": "https://poe.ninja/poe2/builds",
    "read": "2026-12-25",
    "what": "лига Conquerors of Wraeclast, герой с «Колдовской стрельбой (Arcane Archery)»: во втором наборе лук и жезл; «+32 к интеллекту» на жезле сайт считает герою как +16"
+  },
+  "game-skill-bans": {
+   "file": "dat/stat_descriptions.csd; catalog/sources/<версия>/mods.json, uniques-grants.json (rules), skills.json (active_skill.types, weapons)",
+   "what": "local_cannot_be_thrown («Cannot use Projectile Attacks»: Tyranny's Grip и собственное свойство базы Ceremonial Halberd — местное, об атаках этим оружием), your_shield_skills_are_disabled («Cannot use Shield Skills»: The Wailing Wall — в выжимке карточек строки нет, есть в данных Path of Building и свойством UniqueDisableShieldSkills1 в игре), cannot_use_warcries («Cannot use Warcries»: The Empty Roar). Какие умения выключает строка — по меткам умений игры, как у Path of Building (DisableSkill)"
   }
  },
  "classes": {
@@ -840,6 +844,53 @@
    },
    "src": [
     "game-closed-nodes"
+   ]
+  },
+  {
+   "id": "no-projectile-attacks",
+   "stats": [
+    "local_cannot_be_thrown"
+   ],
+   "bans": {
+    "types": [
+     "Attack",
+     "Projectile"
+    ],
+    "local": true
+   },
+   "src": [
+    "game-skill-bans"
+   ]
+  },
+  {
+   "id": "no-shield-skills",
+   "stats": [
+    "your_shield_skills_are_disabled"
+   ],
+   "has": [
+    "The Wailing Wall"
+   ],
+   "bans": {
+    "types": [
+     "ShieldSkill"
+    ]
+   },
+   "src": [
+    "game-skill-bans"
+   ]
+  },
+  {
+   "id": "no-warcries",
+   "stats": [
+    "cannot_use_warcries"
+   ],
+   "bans": {
+    "types": [
+     "Warcry"
+    ]
+   },
+   "src": [
+    "game-skill-bans"
    ]
   }
  ]

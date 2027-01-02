@@ -14,6 +14,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import server  # noqa: E402
 import test_bossview as view  # noqa: E402
 import test_page_ready as pages  # noqa: E402
 
@@ -31,6 +32,13 @@ ROWS = """(() => {
 # слова счёта у складки и у каждой строки внутри неё
 SAID = """(() => { const text = d => d.querySelector('summary .bz-cnt').textContent, all = [...document.querySelectorAll('details.bz')];
   return [all.filter(d => d.dataset.bz === 'zs').map(text)[0], all.filter(d => /^z:w/.test(d.dataset.bz)).map(text)]; })()"""
+
+
+# слова о том, чей урон не посчитан: в «Не в счёте» раскрытых боёв и на месте времени; marks — сколько разметки в них пришло из имён
+WHOSE = """(() => { const all = s => [...document.querySelectorAll(s)], left = all('.bz-def').filter(e => e.firstChild.textContent === 'Не в счёте');
+  const why = all('p.sub').filter(e => e.textContent.includes('не посчитан'));
+  return {left: left.map(e => e.lastChild.innerText.split('\\n')), why: why.map(e => [e.textContent, !!e.closest('details.bz')]),
+          marks: [...left, ...why].filter(e => e.querySelector('i')).length}; })()"""
 
 
 class NoNumbers(view.Desk):
@@ -79,6 +87,62 @@ class BossFoldTest(pages.Pages):
 
     def press(self, bz):
         self.tab.js("document.querySelector('details.bz[data-bz=\"%s\"] > summary').click()" % bz)
+
+    def test_a_boss_without_numbers_is_called_without_its_loot(self):
+        """Боссов на шаге двое, чисел у них нет: в строке «Удары» — имя места, без английского и без добычи. До 26.12.2026 жирным стояло
+        «Ритуал крови: Молоток для перековки, Алый амулет»."""
+        self.enter(('MapRugosa', 70))
+        with self.app.cond:
+            plan, step = self.app.plan, self.app.view()['step']['id']
+            self.addCleanup(plan.__setitem__, 'goals', plan['goals'])
+            plan['goals'] = plan['goals'] + [{'id': 'boss-%d' % n, 'kind': 'boss', 'title': title, 'need': step} for n, title in enumerate((
+                'Ритуал крови (Rite of Blood): Молоток для перековки (Reforging Hammer), Алый амулет (Crimson Amulet)', 'Круги на полях (Crop Circle)'))]
+        self.tab.call('Page.navigate', url='http://127.0.0.1:%d/' % self.port)
+        end, got = time.time() + 60, []
+        while len(got) < 2 and time.time() < end:
+            self.tab.pump(0.05)
+            got = self.tab.js("[...document.querySelectorAll('.bz-off .bz-who')].map(x => x.textContent)")
+        self.assertEqual(got, ['Ритуал крови', 'Круги на полях'])
+
+    def test_whose_damage_is_not_counted(self):
+        """Удара зверя программа не знает. Время боя есть — без кого оно, строкой в «Не в счёте»; нет его — почему, на месте времени: в бою, а
+        у босса карты — под строкой его тира, где была бы складка «Тиры». Имя зверя пишет автор плана — разметкой страницы оно не станет."""
+        self.enter(('MapRugosa', 70))
+        self.wait(lambda g: 'z:syvora' in g['top'])
+        self.press('z:syvora')
+        whom, hit, real = 'программа не знает урона «<i>Зверь</i>»', {'name': 'Удар', 'seconds': 12.0}, server.App._damage_view
+        no = 'Урон героя не посчитан: ' + whom
+
+        def told(time_=None, tier=False, **said):
+            """Блок боссов, каким его прислала бы программа: said — слова, time_ — время всех боёв, tier — это боссы карт."""
+
+            def view_(app, v, lang, rules=None):
+                real(app, v, lang, rules)
+                v['bz'].update(dict({'without': None, 'uncounted': None}, **said))
+                for f in filter(None, [*v['bz']['goals'].values(), *v['bz']['zone']]):
+                    f['time'] = time_
+                    f.update(() if tier else {'map': None})
+            self.enterContext(mock.patch.object(server.App, '_damage_view', view_))
+            with self.app.cond:
+                self.app._bump()
+
+        def read(ready):
+            end = time.time() + 60
+            while not ready(got := self.tab.js(WHOSE)):
+                self.assertLess(time.time(), end, got)
+                self.tab.pump(0.05)
+            return got
+        told(uncounted=no)
+        self.assertEqual(read(lambda g: len(g['why']) > 1), {'left': [], 'why': [[no, True], [no, False]], 'marks': 0})
+        told(uncounted=no, tier=True)
+        self.assertEqual(read(lambda g: len(g['why']) == 1), {'left': [], 'why': [[no, False]], 'marks': 0})
+        told({'best': hit, 'top': [hit]}, without=whom)
+        got = read(lambda g: g['left'])
+        self.assertEqual((len(got['left']), len(got['left'][0]), got['left'][0][-1], got['why'], got['marks']), (1, 2, whom, [], 0))
+        told({'best': hit, 'top': [hit]}, without=whom, unknownSlots=0)
+        self.assertEqual(read(lambda g: g['left'] and len(g['left'][0]) < 2)['left'], [[whom]])
+        told({'best': hit, 'top': [hit]}, unknownSlots=0)
+        self.assertEqual(read(lambda g: not g['left']), {'left': [], 'why': [], 'marks': 0})
 
     def test_temple_bosses_are_one_fold(self):
         """Храм Атзири: одна складка вместо четырнадцати строк. Слово и счёт — по худшему удару каждого босса; раскрыта —
@@ -141,6 +205,43 @@ class BossFoldTest(pages.Pages):
         finally:
             self.tab.call('Page.removeScriptToEvaluateOnNewDocument', identifier=script)
             self.tab.js("localStorage.removeItem('lang')")
+
+    def test_the_line_of_the_window(self):
+        """Окно F2 на карте: «Удар босса убьёт» — одно число, под ним, в той же рамке, — из чего оно. Цвет строки — по числу, «могут» —
+        без цвета; число после округления то же — строка тихая. Картинка принята автором 2026-12-30."""
+        self.tab.call('Page.navigate', url='http://127.0.0.1:%d/' % self.port)
+        end = time.time() + 60
+        while not self.tab.js("typeof cxBoss === 'function' && !!I18N.locale && !!document.querySelector('.goal, .sec, .hrow')"):
+            if time.time() > end:
+                self.fail('страница не открылась')
+            self.tab.pump(0.05)
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static', 'index.html'), encoding='utf-8') as f:
+            page = f.read()
+        old = page[page.index('function bzCmp(row) {'):]
+        old = old[:old.index('\n}\n') + 2]                    # прежний вид живёт внутри страницы, снаружи его не позвать
+        side = lambda risk, one, may: {'risk': risk, 'one': one, 'may': may, 'safe': 129 - one - may}       # noqa: E731
+
+        def told(fn, before, after):
+            x = {'tier': 13, 'total': 129, 'before': side(*before), 'after': side(*after)}
+            return self.tab.js("""((fn, x) => { """ + old + """ const d = document.createElement('div'); d.innerHTML = fn === 'cx' ? cxBoss(x) : bzCmp({bz: x});
+              const box = d.querySelector('.cx-box'), tone = e => ['c-up', 'c-dn', 'cx-pu', 'cx-pd', 'cx-q'].filter(c => e.classList.contains(c)).join(' ');
+              return [box ? 'рамка ' + tone(box) : ''].concat([...d.querySelectorAll('.pline')].map(e =>
+                [...e.children].map(c => c.innerHTML.replace(/<[^>]+>/g, ' ').trim()).filter(Boolean).join(' | ') + ' [' + tone(e) + ']')); })(%s, %s)"""
+                               % (json.dumps(fn), json.dumps(x)))
+        whole = 'Удар босса убьёт Боссы карт T13 | '
+        self.assertEqual(told('cx', (79, 85, 32), (80, 91, 26)), ['рамка c-dn', whole + '79 → 80% | +1% [c-dn]',
+                                                                  'наверняка | 85 → 91 из 129 | +6 [cx-pd cx-q]', 'могут | 32 → 26 из 129 | −6 [cx-q]'])
+        # «наверняка» больше, а одно число меньше: решает оно
+        self.assertEqual(told('cx', (79, 85, 32), (77, 87, 30)), ['рамка c-up', whole + '79 → 77% | −2% [c-up]',
+                                                                  'наверняка | 85 → 87 из 129 | +2 [cx-pd cx-q]', 'могут | 32 → 30 из 129 | −2 [cx-q]'])
+        self.assertEqual(told('cx', (79, 85, 32), (78, 85, 29)), ['рамка c-up', whole + '79 → 78% | −1% [c-up]', 'могут | 32 → 29 из 129 | −3 [cx-q]'])
+        self.assertEqual(told('cx', (79, 85, 32), (79, 84, 33)), ['рамка ', whole + '79 → 79% | = [cx-q]',
+                                                                  'наверняка | 85 → 84 из 129 | −1 [cx-pu cx-q]', 'могут | 32 → 33 из 129 | +1 [cx-q]'])
+        self.assertEqual(told('cx', (79, 85, 32), (78, 85, 32)), ['', whole + '79 → 78% | −1% [c-up]'])       # расшифровка та же — рамки нет
+        # прежний вид сравнения — то же число
+        self.assertEqual(told('bz', (79, 85, 32), (80, 91, 26)), ['', 'Удар босса убьёт 79 → 80% Боссы карт T13 · наверняка 85 → 91 из 129 · могут 32 → 26 | ▼ +1% [c-dn]'])
+        self.assertEqual(told('bz', (79, 85, 32), (78, 85, 29)), ['', 'Удар босса убьёт 79 → 78% Боссы карт T13 · могут 32 → 29 из 129 | ▲ −1% [c-up]'])
+        self.assertEqual(told('bz', (79, 85, 32), (79, 84, 33)), ['', 'Удар босса убьёт 79 → 79% Боссы карт T13 · наверняка 85 → 84 из 129 · могут 32 → 33 | = []'])
 
     def test_words_follow_their_numbers(self):
         """Глагол — по числу убивающих, «удар» и «босс» — по числу, из которого считают; до 1.0.1.7 было «может убить 1 из 1 ударов»."""

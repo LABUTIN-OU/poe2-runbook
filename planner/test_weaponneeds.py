@@ -363,7 +363,7 @@ class HeroTest(unittest.TestCase):
     """Герой: окно F2 и то, что на нём надето."""
     PLACES = {'weapon': 'weapon/', 'offhand': 'offhand/', 'gloves': 'gloves/', 'belt': 'belt/', 'helmet': 'helmet/', 'body': 'body/'}
 
-    def state(self, *nodes, attrs=(), gem=0, **worn):
+    def state(self, *nodes, attrs=(), gem=0, said=None, **worn):
         """Воин (15 силы, 7 ловкости) со взятыми узлами nodes, прибавками attrs ({характеристика: число}), надетым worn и камнем умения
         на интеллекте уровня gem."""
         import heromodel
@@ -373,7 +373,7 @@ class HeroTest(unittest.TestCase):
             view = {'holders': [{'base': {'have': {'id': 'g', 'title': gamedata.pair('Огненный шар', 'Fireball')}},
                                  'parts': [{'have': {'part': 'level', 'title': str(gem)}}]}]} if gem else {}
             return wearcheck.hero_state(CAT, plan(trees=((),)), view, [{'type': 'passive', 'op': 'take', 'id': n} for n in nodes],
-                                        {self.PLACES[k]: {'item': it} for k, it in worn.items()}, self.PLACES, LINES, GEO, cls='Warrior')
+                                        {self.PLACES[k]: {'item': it} for k, it in worn.items()}, self.PLACES, LINES, GEO, cls='Warrior', said=said)
         finally:
             heromodel.reward_flat = real
 
@@ -397,6 +397,16 @@ class HeroTest(unittest.TestCase):
         # не оружие — как есть
         self.assertEqual(self.says(self.state(BLOOD), 'gloves', copy('Перчатки', 'Клёпаные перчатки', 'Уровень 11, 14 Сила')), ('ok', []))
 
+    def test_the_word_of_the_game_is_about_the_printed_number(self):
+        """Пометку «(unmet)» игра ставит у числа подсказки, а требует она другое: узел «на 4% меньше требований» его снижает, «Кровь гиганта» утраивает.
+        «Хватает 100» у героя с таким узлом — 96 силы, а с «Кровью гиганта» о герое не говорит ничего."""
+        def reach(*nodes, **said):
+            got = self.state(*nodes, said=dict({'least': {}, 'most': {}}, **said))['b']['attrs']['str']
+            return got['lo'], got['hi']
+        self.assertEqual((reach(), reach(least={'str': 100}), reach(EASE, least={'str': 100})), ((15, 15), (100, None), (96, None)))
+        self.assertEqual((reach(most={'str': 10}), reach(EASE, most={'str': 10})), ((9, 9), (9, 9)))
+        self.assertEqual((reach(BLOOD, least={'str': 100}), reach(BLOOD, most={'str': 10})), ((15, 15), (15, 15)))
+
     def test_the_worn_weapon(self):
         """Надетое оружие работает — значит, силы у героя не меньше утроенного; снимешь то, что её даёт, — молот встанет."""
         belt = copy('Пояса', 'Плетёный пояс', 'Уровень 1', '+30 к силе')
@@ -410,7 +420,7 @@ class HeroTest(unittest.TestCase):
     def test_nodes_that_ease_all_equipment(self):
         """«Снаряжение и камни умений имеют 4% снижение требований к характеристикам» — обо всём снаряжении, а подсказка пишет число без
         узлов: у семи сохранённых героев с такими узлами на всех 43 требованиях надетого стоят числа баз. Прежде программа снижала их
-        только у оружия с его собственными правилами: доспеху хватало силы, а окно отвечало «НЕ НАДЕТЬ»."""
+        только у оружия с его собственными правилами: доспеху хватало силы, а окно отвечало, что надеть нельзя."""
         full = mail()['req']['str']
         less = attrneed.eased(full, 4)
         body = lambda n: copy('Нательные доспехи', CAT['lang']['ru']['bases'][mail()['name']], 'Уровень %d, %d Сила' % (mail()['req']['level'], n))   # noqa: E731

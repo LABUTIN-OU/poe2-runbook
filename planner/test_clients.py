@@ -92,7 +92,7 @@ class ClientsTest(unittest.TestCase):
                 item = self.read(client.thing(cls, en))
                 got = invest.read(self.cat, item) or {}
                 level = re.search(r'\(Level (\d+)\)', en)
-                want = 'uncut' if level else self.known.get(en, ('other',))[0]
+                want = 'uncut' if level else invest.kind_of(self.cat, en)[0]
                 self.same((item['cls_id'], item.get('base_en'), got.get('en'), got.get('kind'), got.get('level')),
                           (cls, None, en, want, int(level.group(1)) if level else None), client.lang, client.name(en))
         self.told(1000)

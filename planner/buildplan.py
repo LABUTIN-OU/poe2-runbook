@@ -68,6 +68,7 @@ import itemstats
 import jewels
 import places
 import planfiles
+import seek
 import slotwear
 import treeplan
 from i18n import game_name, tr
@@ -78,7 +79,7 @@ MAX_STAGES = 40      # этапов в одном билде
 MAX_STATS = 120      # статов в списке этапа — все три группы вместе (в одной — до 60: planguard.STAT_GROUPS)
 MIN_BASES = 10       # род баз, у которого в игре меньше стольких баз, в выбор не идёт
 KEEP_BACKUPS = 20    # сколько прежних версий файла хранить
-SECTIONS = ('title', 'hero', 'statDefs', 'slots', 'stages', 'goals')    # разделы файла билда, которые правит страница
+SECTIONS = ('title', 'hero', 'statDefs', 'slots', 'stages', 'seek', 'goals')    # разделы файла билда, которые правит страница
 PAYLOAD = SECTIONS       # страница присылает их под теми же именами
 TREES = ('tree', 'atlas', 'ascendancy')    # деревья билда: их версии страница присылает теми же ключами (см. server.tree_section)
 MAX_TITLE = 80       # длина названия билда
@@ -570,10 +571,33 @@ def coin_cells(cat, plan):
 def named_items(cat, goals, slots):
     """Что программа понимает под названиями предметов плана (gamedata.item_reading): [[место, название, чтение]]. Страница сама
     названий не разбирает; о названии, которого здесь нет, — его вписывают сейчас — она спрашивает (POST /api/named)."""
-    takes = {s['id']: gamedata.slot_classes(s) for s in slots}
+    takes = dict({s['id']: gamedata.slot_classes(s) for s in slots}, **{jewels.ID: [jewels.CLASS]})
     seen = dict.fromkeys((g['slot'], g['title'].strip()) for g in goals
                          if g.get('slot') in takes and not g.get('part') and isinstance(g.get('title'), str))
     return [[sid, title, gamedata.item_reading(cat, title, takes[sid])] for sid, title in seen if title]
+
+
+def jewel_facts(cat, lang='ru'):
+    """Что о самоцветах знает игра, для карточки «Самоцветы»: {английское имя уникального или базы: {got — где его берут (словами), lone — у героя
+    такой один, oils — чем намазывают базу: [{en, name — «Русское (English)», lines — что эмоция на ней даёт, словами языка страницы}]}}."""
+    import craftplan        # здесь: карточка нужна только редактору
+    game = craftplan.Game(cat, lang) if cat else None
+    most, out = ((cat or {}).get('jewels') or {}).get('limits') or {}, {}
+    rows = [(en, [en, *(u.get('bases') or ())]) for en, u in ((cat or {}).get('uniques') or {}).items() if u.get('class') == jewels.CLASS]
+    rows += [(b.get('name'), []) for b in ((cat or {}).get('bases') or {}).values() if b.get('class') == jewels.CLASS]
+    for en, names in rows:
+        got = gamedata.jewel_source(cat, en)
+        rec = dict({'got': jewels.got_words(got, True)} if got else {}, **({'lone': True} if any(most.get(x) == 1 for x in names) else {}))
+        oils = {}
+        for r in ((craftplan.page_of(cat, game.base(en)) or {}).get('crafted') or ()) if not names else ():
+            text = i18n.Raw(' '.join(game.text(r).split()))
+            if text not in oils.setdefault(r['emotion'], []):
+                oils[r['emotion']].append(text)
+        if oils:
+            rec['oils'] = [{'en': e, 'name': gamedata.pair(gamedata.client_name(cat, i18n.SOURCE, e), e), 'lines': ls} for e, ls in oils.items()]
+        if rec:
+            out[en] = rec
+    return out
 
 
 def describe_goals(cat, plan, build, route=None, lang='ru'):
@@ -591,11 +615,13 @@ def describe_goals(cat, plan, build, route=None, lang='ru'):
         # закрыл уникальный предмет (places.settled)
         # места, что есть не у всякого плана (places.OPTIONAL: «Монеты» — с узлом «Клинок Просперо» или целями-монетами)
         extra = tuple(pid for pid, want in places.OPTIONAL.items() if want(dict(plan, goals=mine), cat))
-        slots = places.settled(cat, plan, places.derive(cat, mine, plan.get('steps'), extra, places.exceptions(cat, plan)))
+        slots = places.settled(cat, plan, places.derive(cat, mine, plan.get('steps'), extra, places.exceptions(cat, plan), build))
     table = ((cat or {}).get('stats') or {}).get('stats') or {}
     return {
         'goals': mine,
         'slots': slots,
+        # «Ищем» (seek.py) — записями файла: места, самоцветы, герой; периодам мест они уже отданы (slots: wear, seek)
+        'seek': seek.rows(build),
         'hands': places.hand_takes(cat, plan),
         'classes': item_classes(cat, lang),
         'classBases': class_bases(cat, shown=lang),
@@ -604,6 +630,7 @@ def describe_goals(cat, plan, build, route=None, lang='ru'):
         # группы баз из данных игры: любая база класса и любая база класса одного рода — {класс: [{name, spec, n}]}
         'classGroups': gamedata.base_groups(cat)['rows'],
         'named': named_items(cat, mine, slots),
+        'jewelFacts': jewel_facts(cat, lang),
         # места флаконов и оберегов (flaskplaces): у оберегов — откуда ячейки по плану (строка «Ячейки» карточки)
         'flaskPlaces': list(flaskplaces.IDS), 'charmCells': flaskplaces.charm_sources(cat, plan),
         # монеты Просперо (coins): суффиксы для выбора цели (имя игры, строки свойства на языке страницы, с какого уровня
@@ -729,11 +756,11 @@ def check(payload, plan, cat, build=None, route=None, verify=None, geo=None):
     if not isinstance(payload, dict) or not any(k in payload for k in PAYLOAD):
         return {}, [tr('нечего записывать: нет ни одного раздела билда')]
     # свойство игры из нескольких строк — одним id (gamedata.same_stats): в файл встаёт один
-    sub = {k: payload[k] for k in ('stages', 'goals') if k in payload}
+    sub = {k: payload[k] for k in ('stages', 'seek', 'goals') if k in payload}
     sub['statDefs'] = payload['statDefs'] if 'statDefs' in payload else (build or {}).get('statDefs') if isinstance(build, dict) else None
     canon = gamedata.same_stats(cat, sub)
     if canon is not sub:
-        payload = dict(payload, **{k: canon[k] for k in ('stages', 'goals') if k in payload})
+        payload = dict(payload, **{k: canon[k] for k in ('stages', 'seek', 'goals') if k in payload})
     out, problems = {}, []
     if 'stages' in payload:
         # свои списки статов — у слотов билда, какими они станут после этой же правки
@@ -756,6 +783,8 @@ def check(payload, plan, cat, build=None, route=None, verify=None, geo=None):
         if 'statDefs' in payload:
             out['statDefs'], found = gamedata.stat_defs(base_of(cat), payload['statDefs'])
             problems.extend(found)
+    if 'seek' in payload:
+        out['seek'] = check_seek(payload['seek'], plan, cat, problems)
     if any(k in payload for k in ('slots', 'goals')) and not isinstance(build, dict):
         problems.append(tr('%s правятся только у плана из частей (маршрут, билд, личное)') % (
             tr('слоты и цели') if 'slots' in payload else tr('цели')))
@@ -967,6 +996,29 @@ def check_slots(raw, build, cat, problems, goals=None, steps=None):
     return out
 
 
+def check_seek(raw, plan, cat, problems):
+    """Раздел «Ищем» (seek.py) — для файла: записи {slot, from?, stats} по порядку мест и шагов, без повторов и пустых мест. Место — из мест игры,
+    самоцветы или билд целиком; шаг — из маршрута; свойства — из таблицы статов (cat — уже со своими статами и свойствами плана). Пустая запись
+    остаётся только там, где она что-то значит: у места без периодов — «отсюда ищет программа»."""
+    known, order = list(places.IDS) + list(places.OPTIONAL) + [jewels.ID, seek.HERO], slotwear.step_index(plan.get('steps'))
+    table = ((cat or {}).get('stats') or {}).get('stats') or {}
+    if not isinstance(raw, list) or any(
+            not isinstance(r, dict) or r.get('slot') not in known or not isinstance(r.get('stats'), list) or len(r['stats']) > seek.MAX for r in raw):
+        problems.append(tr('«Ищем»: записано не так — обновите страницу'))
+        return []
+    out = []
+    for r in seek.rows({'seek': raw}):
+        name = seek.called(r['slot'])
+        if r.get('from') is not None and r['from'] not in order:
+            problems.append(tr('«Ищем», %s: шага «%s» в маршруте нет') % (name, r['from']))
+        for sid in r['stats']:
+            if sid not in table and not (sid in seek.AIMS and r['slot'] == seek.HERO):
+                problems.append(tr('«Ищем», %s: свойства «%s» нет в данных игры') % (name, sid))
+        if r['stats'] or r.get('from') and r['slot'] in (jewels.ID, seek.HERO):
+            out.append(r)
+    return sorted(out, key=lambda r: (known.index(r['slot']), order.get(r.get('from'), -1)))
+
+
 def _nameless(g, was, goals, slots):
     """Как назвать в отказе цель без названия: стёртое — прежним, а новую — тем, что это и где стоит. Код цели (skill-new) автор нигде
     не видел. goals — присланные цели; slots — {id места: название}."""
@@ -1050,8 +1102,24 @@ def check_goals(raw, build, plan, cat, problems, taken=()):
                     problems.append(tr('цель «%s»: стата «%s» нет в данных игры') % (said, val))
                 else:
                     rec[key] = val
+            elif key == 'place':
+                # гнездо цели-самоцвета; берёт ли его дерево плана, говорит проверка билда (buildcheck.jewel_findings: гнездо можно снять и позже)
+                if val in (None, ''):
+                    continue
+                if not jewels.is_socket(val):
+                    problems.append(tr('цель «%s»: поле «%s» со страницы не правится') % (said, key))
+                else:
+                    rec[key] = val
+            elif key == 'emotion':
+                # эмоция, которой намазывают самоцвет, — из эмоций игры; ложится ли она на этот вид, говорит проверка билда
+                if val in (None, ''):
+                    continue
+                if val not in {r.get('emotion') for r in ((cat or {}).get('jewels') or {}).get('crafted') or ()}:
+                    problems.append(tr('цель «%s»: поле «%s» со страницы не правится') % (said, key))
+                else:
+                    rec[key] = val
             elif key == 'slot':
-                if val not in slots:
+                if val not in slots and val != jewels.ID:
                     problems.append(tr('цель «%s»: слота «%s» в билде нет') % (said, val))
                 else:
                     rec[key] = val
@@ -1111,6 +1179,9 @@ def check_goals(raw, build, plan, cat, problems, taken=()):
             problems.append(tr('цель «%s»: цели по стату нужны слот, стат и число «от»') % name)
         if g.get('rarity') and not (g.get('slot') and not g.get('part')):
             problems.append(tr('цель «%s»: редкость бывает только у предмета слота') % name)
+        # без названия цель самоцвета — ещё не самоцвет: о названии сказано выше, второй причины с именем поля не нужно
+        if g.get('title') and (g.get('slot') == jewels.ID or g.get('place') or g.get('emotion')) and not jewels.is_goal(g):
+            problems.append(tr('цель «%s»: поле «%s» со страницы не правится') % (name, 'place'))
         if g.get('fam') and not coins.is_goal(g):
             problems.append(tr('цель «%s»: суффикс монеты бывает только у монеты') % name)
     # предмет и стат слота стоят в одном из периодов слота (use = шаг начала периода)
@@ -1305,6 +1376,8 @@ def render_sections(text, sections):
         out = splice(out, 'slots', sections['slots'])
     if 'stages' in sections:
         out = splice(out, 'stages', sections['stages'])
+    if 'seek' in sections and (sections['seek'] or 'seek' in json.loads(out)):       # пустого раздела файлу не нужно
+        out = splice(out, 'seek', sections['seek'])
     if 'goals' in sections:
         out = splice_goals(out, sections['goals'])
     return out

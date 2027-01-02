@@ -177,11 +177,18 @@ def phrase_for(cat, lang, key, nums, many=False):
     ячейку для оберегов», но «Имеет 2 ячейки …» (слой when — фразы по порядку игры, каждая со своим условием: пишется первая,
     что числа принимает). nums — числа свойств ключа, какими их пишет игра, со знаком (said_span): число, (от, до) — решает то,
     что дальше от нуля, — или None: не знаем. many — словами для многих, но своего знака: у типа строки на месте числа «N», и он
-    один у ступеней «1» и «2». Слова строки от числа не зависят или ни одного числа нет — None."""
-    rows = (((((cat or {}).get('lang') or {}).get(lang) or {}).get('when')) or {}).get(key)
-    far = [max(x, key=abs) if isinstance(x, (list, tuple)) else x for x in nums or ()]
-    if not rows or all(x is None for x in far):
+    один у ступеней «1» и «2». Строка, что числа не пишет вовсе, а говорит его словами («Улучшает радиус до большого» — ступень 2), —
+    фразой этого числа (слой places). Слова строки от числа не зависят или ни одного числа нет — None."""
+    pack = ((cat or {}).get('lang') or {}).get(lang) or {}
+    rows = (pack.get('when') or {}).get(key)
+    told = () if rows or any('#' in s for s in (pack.get('stats') or {}).get(key) or ()) else ((pack.get('places') or {}).get(key) or {}).items()
+    if not rows and not told:
         return None
+    far = [max(x, key=abs) if isinstance(x, (list, tuple)) else x for x in nums or ()]
+    if all(x is None for x in far):
+        return None
+    if told:
+        return next((phrase for phrase, spots in told if all(isinstance(s, str) for s in spots) and [float(s) for s in spots] == far), None)
     if many:
         far = [x if x is None else min(x, -2) if x < 0 else max(x, 2) for x in far]
     return next((phrase for phrase, when in rows if all(x is None or accepts(c, x) for c, x in zip(when.split(), far))), None)
@@ -232,7 +239,8 @@ def spelling(cat, lang, key, less=None, nums=None, many=False):
 def worded(cat, lang, key, spans, many=False):
     """Строка игры key с числами каталога из памяти — как её пишет клиент языка lang: (написание, [(от, до)]); нет
     написания — None. spans — [(код свойства, от, до)] по порядку строки. У «меньше — лучше» уменьшение — своим написанием и
-    без минуса («15–25% уменьшение …»), прибавка — обычным. Остальные строки — первым написанием, числа как есть; а где слова
+    без минуса («15–25% уменьшение …»), прибавка — обычным; убыль у прочих — тоже словами, если они у строки есть («25% ослабление
+    эффекта малых пассивных умений в радиусе»). Остальные строки — первым написанием, числа как есть; а где слова
     зависят от числа («1 дополнительный заряд», «2 дополнительных заряда») — написанием для них (phrase_for; many — для многих)."""
     pairs = [(lo, hi) for _gid, lo, hi in spans]
     told = {x[0]: said_span(cat, *x) for x in spans}
@@ -246,6 +254,11 @@ def worded(cat, lang, key, spans, many=False):
                 return text, pairs
     if min(ways, default=1) < 0:
         pairs = [said_span(cat, *x) for x in spans]
+    ends = [x for pair in pairs for x in pair]
+    if min(ways, default=1) > 0 and ends and None not in ends and max(ends) <= 0 and min(ends) < 0:
+        text = spelling(cat, lang, key, less=True, nums=told, many=many)
+        if text:
+            return text, [tuple(sorted((0 - lo, 0 - hi))) for lo, hi in pairs]
     text = spelling(cat, lang, key, less=False, nums=told, many=many)
     return (text, pairs) if text else None
 
@@ -905,7 +918,7 @@ def affix_lines(cat):
                 add(key)
         for page in (((cat.get('craft') or {}).get('pages')) or {}).values():
             for m in (page or {}).get('desecrated') or ():
-                for key in m.get('lines') or ():
+                for key in m.get('lines') or () if not m.get('rad') else ():      # строка утерянного — как у семейств выше
                     add(key)
         cat['_affix_lines'] = cache
     return cache
@@ -962,7 +975,7 @@ def plus_stats(cat):
     # строки очернения (их берёт и affix_lines) — формат из страниц крафта
     for page in ((((cat or {}).get('craft') or {}).get('pages')) or {}).values():
         for m in (page or {}).get('desecrated') or ():
-            for key, fmt in zip(m.get('lines') or (), m.get('fmt') or ()):
+            for key, fmt in zip(m.get('lines') or (), m.get('fmt') or ()) if not m.get('rad') else ():
                 for sid in str(key).split():
                     fmts.setdefault(sid, set()).add(str(fmt))
     out = set()
@@ -1286,6 +1299,8 @@ def same_stats(cat, raw):
                     st['slotStats'] = {slot: stat_list(lst) for slot, lst in st['slotStats'].items()}
             stages.append(st)
         out['stages'] = stages
+    if isinstance(raw.get('seek'), list):
+        out['seek'] = [dict(r, stats=stat_list(r['stats'])) if isinstance(r, dict) and 'stats' in r else r for r in raw['seek']]
     if isinstance(raw.get('goals'), list):
         out['goals'] = [goal(g) for g in raw['goals']]
     if isinstance(raw.get('route'), dict) and isinstance(raw['route'].get('goals'), list):
@@ -1472,7 +1487,7 @@ def prop_record(cat, key):
 def stat_places(raw):
     """Где план ссылается на статы: [(место, id стата)] по порядку. Места: списки статов этапов («stage:<этап>»; прежний
     вид — список, новый — группы order / sum / tie; запись — id или {id, cap}) и свои списки слотов этапа
-    («stage:<этап>/<слот>», самоцветы тоже), цели по стату (stat) и «даёт герою» целей (gives) и вариантов награды с
+    («stage:<этап>/<слот>», самоцветы тоже), «Ищем» мест («seek:<место>»), цели по стату (stat) и «даёт герою» целей (gives) и вариантов награды с
     выбором (options[].gives) — местом стоит id цели. raw — план, каким его собирает planfiles.compose (цели маршрута —
     вместе с целями билда), план в рабочем виде (core.norm_plan), файл билда или маршрута, шаблон кампании или разделы,
     присланные страницей: тогда цели маршрута — в route.goals."""
@@ -1502,6 +1517,9 @@ def stat_places(raw):
             stat_list('stage:%s' % st.get('id'), st.get('stats'))
             for slot, lst in (st.get('slotStats') if isinstance(st.get('slotStats'), dict) else {}).items():
                 stat_list('stage:%s/%s' % (st.get('id'), slot), lst)
+    for r in raw.get('seek') if isinstance(raw.get('seek'), list) else ():
+        if isinstance(r, dict):
+            stat_list('seek:%s' % r.get('slot'), r.get('stats'))
     route = raw.get('route') if isinstance(raw.get('route'), dict) else {}
     for goals in (raw.get('goals'), route.get('goals')):
         for g in goals if isinstance(goals, list) else ():
@@ -1937,6 +1955,23 @@ def _grant_says(cat, lang):
     return cache[lang]
 
 
+def _gem_words(cat, lang):
+    """Имена камней умений у клиента lang строчными -> английское имя: слой языка, английские, после них — имена вторых записей того же
+    умения (gemsOther): имя самого камня важнее. И память прочитанных строк «Дарует умение» (grant_lines). Раз на справку и язык."""
+    facts, own = fact_index(cat), (cat.get('lang') or {}).get(lang)
+    got = facts.setdefault('words', {}).get(lang)
+    if got is None or got[0] is not own:
+        local, names = (own or {}).get('gems') or {}, {}
+        for en in facts['gems']:
+            for n in {local.get(en) if lang != 'en' else en, en} - {None, ''}:
+                names.setdefault(n.lower(), en)
+        for en, more in ((own or {}).get('gemsOther') or {}).items():
+            for n in more if en in facts['gems'] else ():
+                names.setdefault(n.lower(), en)
+        got = facts['words'][lang] = (own, names, {})
+    return got[1:]
+
+
 def grant_lines(cat, item):
     """Строки «Дарует умение» в тексте предмета: [(номер строки plain, {skill — английское имя камня, off — строка в
     форме «в левой руке», level — уровень, что пишет игра, или None, max — предел самой вещи из пометки «(Макс. уровень M)»
@@ -1963,42 +1998,48 @@ def grant_lines(cat, item):
     lines = [(i, text) for i, text in lines if form(text) in says or label and text.startswith(label)]
     if not lines:
         return []
-    own, known = (cat.get('lang') or {}).get(lang) or {}, fact_index(cat)['gems']
-    local = own.get('gems') or {}
-    names = {}
-    for en in known:
-        loc = local.get(en) if lang != 'en' else en
-        for n in {loc, en} - {None, ''}:
-            names.setdefault(n.lower(), en)
-    for en, more in (own.get('gemsOther') or {}).items():         # вторые записи — после: имя самого камня важнее
-        for n in more if en in known else ():
-            names.setdefault(n.lower(), en)
-    out = []
+    (names, told), out = _gem_words(cat, lang), []
+    told = told.setdefault((label, off, most), {})      # «Крафт» читает один и тот же щит сотни раз: что говорит строка — раз на строку
     for i, text in lines:
         if form(text) in says:
             out.append((i, {'skill': says[form(text)], 'off': False, 'level': None, 'max': None}))
             continue
-        low = ' '.join(text[len(label):].lower().split()).lstrip(' :：')          # испанское имя бывает с неразрывным пробелом
-        hit = max((n for n in names if n and n in low), key=len, default=None)
-        if hit is None:
-            continue
-        k = low.find(hit)
-        num = re.search(r'\d+', low[:k] + ' ' + low[k + len(hit):])
-        j = low.find(most.lower()) if most else -1
-        top = re.search(r'\d+', low[j + len(most):]) if j >= 0 else None
-        out.append((i, {'skill': names[hit], 'off': bool(off) and text.startswith(off),
-                        'level': int(num.group()) if num else None, 'max': int(top.group()) if top else None}))
+        got = told.get(text, told)          # told — эту строку ещё не читали
+        if got is told:
+            low = ' '.join(text[len(label):].lower().split()).lstrip(' :：')          # испанское имя бывает с неразрывным пробелом
+            hit = max((n for n in names if n and n in low), key=len, default=None)
+            got = None
+            if hit is not None:
+                k = low.find(hit)
+                num = re.search(r'\d+', low[:k] + ' ' + low[k + len(hit):])
+                j = low.find(most.lower()) if most else -1
+                top = re.search(r'\d+', low[j + len(most):]) if j >= 0 else None
+                got = {'skill': names[hit], 'off': bool(off) and text.startswith(off),
+                       'level': int(num.group()) if num else None, 'max': int(top.group()) if top else None}
+            if len(told) > 4000:
+                told.clear()
+            told[text] = got
+        if got is not None:
+            out.append((i, dict(got)))
     return out
 
 
 def item_skill_level(rules, ilvl):
     """Уровень умения, которое даёт предмет такого уровня (rules.itemSkillLevel — младший уровень предмета для уровня
-    умения N): старший из тех, чей младший уровень не выше. None — таблицы нет или уровень не известен."""
+    умения N): старший из тех, чей младший уровень не выше. С 58-го уровня предмета игра даёт то на один больше, то на один меньше, —
+    это тот, что встречается чаще. None — таблицы нет или уровень не известен."""
     table = (rules or {}).get('itemSkillLevel') or []
     if not table or not isinstance(ilvl, int) or isinstance(ilvl, bool):
         return None
     got = [n for n, lo in enumerate(table, 1) if isinstance(lo, int) and lo <= ilvl]
     return got[-1] if got else None
+
+
+def leveled(cat, key):
+    """Есть ли уровень у умения, которое даёт база; key — ключ его камня. «Поднять щит» и «Парирование» уровня не имеют: этими
+    умениями блокируют (active_blocking), требований у них нет, и игра пишет «Дарует умение: Поднять щит» — без числа."""
+    g = ((cat or {}).get('gems') or {}).get(key) or {}
+    return bool(g.get('req')) or 'active_blocking' not in (g.get('tags') or ())
 
 
 def grant_level(cat, item):
@@ -2008,9 +2049,11 @@ def grant_level(cat, item):
     записанной при герое ниже, оно меньше; без пометки — число строки («12 уровня»); строки нет — по уровню предмета
     (item_skill_level). Так стат не зависит от того, когда вещь скопирована: из двух вещей с бо́льшим пределом лучше та,
     у которой он выше (герой дорастёт). У вещи, что дарует несколько умений, — наибольший (по первой строке каждого
-    умения, как item_grants). Вещь ничего не дарует (или каталога нет) — None."""
+    умения, как item_grants). None — вещь ничего не дарует, у её умения нет уровня (строка базы без числа: «Дарует умение:
+    Поднять щит»; строки нет — leveled) или каталога нет."""
     lines = grant_lines(cat, item)
-    if not item_grants(cat, item, lines):
+    mine = item_grants(cat, item, lines)
+    if not mine:
         return None
     levels, seen = [], set()
     for _i, g in lines:
@@ -2022,7 +2065,33 @@ def grant_level(cat, item):
             levels.append(n)
     if levels:
         return max(levels)
-    return item_skill_level((cat or {}).get('rules'), (item or {}).get('ilvl'))
+    if lines:       # без числа пишут и свойство предмета («Дарует умение: Разложение»), а уровень у такого умения есть
+        some = seen.intersection(_grant_says(cat, item.get('lang') or 'ru').values())
+    else:
+        some = any(leveled(cat, key) for key in (basepick.of_item(cat, item) or {}).get('grants') or ())
+    return item_skill_level(cat.get('rules'), item.get('ilvl')) if some else None
+
+
+def grants_now(cat, item):
+    """Умения вещи, у которых есть уровень: [(английское имя камня, уровень сейчас)]. Уровня запись не называет (белая база
+    «Крафта» — у неё нет текста игры) — он по уровню предмета (grant_level). «Поднять щит» и «Парирование» сюда не входят."""
+    rows = [(g['skill'], g.get('level')) for g in (item or {}).get('grants') or () if isinstance(g, dict) and g.get('skill')]
+    if rows and not any(n for _skill, n in rows):
+        top = grant_level(cat, item)
+        rows = [(skill, top) for skill, _n in rows]
+    return [(skill, n) for skill, n in rows if n]
+
+
+def _gem_tails(cat):
+    """Ключ камня умения (конец пути в файлах игры) -> его английское имя. Раз на справку (fact_index)."""
+    facts = fact_index(cat)
+    if 'tails' not in facts:
+        tails = {}
+        for en, g in facts['gems'].items():
+            for t in g.get('keys') or ():
+                tails.setdefault(t, en)
+        facts['tails'] = tails
+    return facts['tails']
 
 
 def item_grants(cat, item, lines=None):
@@ -2038,13 +2107,9 @@ def item_grants(cat, item, lines=None):
             seen.add(g['skill'])
             out.append({'skill': g['skill'], 'title': skill_title(cat, g['skill']), 'level': g['level']})
     if not out and item.get('base_en'):
-        gives, tails = (basepick.of_item(cat, item) or {}).get('grants') or (), {}
-        if gives:                                       # почти всякая база умений не даёт: таблица камней не нужна
-            for en, g in fact_index(cat)['gems'].items():
-                for t in g.get('keys') or ():
-                    tails.setdefault(t, en)
-        for t in gives:
-            en = tails.get(t)
+        gives = (basepick.of_item(cat, item) or {}).get('grants') or ()
+        for t in gives:                                 # почти всякая база умений не даёт: таблица камней не нужна
+            en = _gem_tails(cat).get(t)
             if en and en not in seen:
                 seen.add(en)
                 out.append({'skill': en, 'title': skill_title(cat, en), 'level': None})
@@ -2405,7 +2470,36 @@ def set_opens(g, zone):
         g.pop('opens', None)
 
 
-def with_facts(cat, raw):
+def monster_icon(name, icon, have):
+    """Картинка камня с монстром внутри (name — английское название: «Companion: Plague Harvester»). В игре такой камень — одна
+    заготовка на всех («Companion: {0}») с одной картинкой (icon); есть в папке картинка самого монстра — файл по названию
+    камня, — берут её. have — имена картинок, что лежат в папке."""
+    own = 'skill-' + re.sub(r'[^a-z0-9]+', '-', (name or '').lower()).strip('-')
+    return own if own in have else icon
+
+
+def jewel_source(cat, en):
+    """Где берут самоцвет en (английское имя уникального или базы): {boss: ключ босса каталога, from — его имя} | {from — место} | {forge — из каких
+    баз его перековывают} или {} — он падает обычным предметом или каталог о нём не знает. Правило — catalog/extra/jewels.json (from), рецепты
+    верстака — catalog/extra/craft.json (bench)."""
+    rule = ((((cat or {}).get('jewels') or {}).get('rules') or {}).get('from')) or {}
+    name = lambda x: i18n.ItemName(client_name(cat, i18n.SOURCE, x), x)       # noqa: E731
+    boss, place = (rule.get('boss') or {}).get(en), (rule.get('place') or {}).get(en)
+    parts = (((((cat or {}).get('craft') or {}).get('rules') or {}).get('bench') or {}).get('recipes') or {}).get(en)
+    return ({'boss': boss[0], 'from': name(boss[1])} if boss else {'from': name(place)} if place
+            else {'forge': [name(x) for x in parts]} if parts else {})
+
+
+def jewel_oils(cat, base):
+    """Жидкие эмоции, которыми намазывают самоцвет базы base (английское имя): {эмоция: [id её свойств на этой базе]} — каталог, jewels.crafted."""
+    out = {}
+    for r in ((cat or {}).get('jewels') or {}).get('crafted') or ():
+        if r.get('base') == base:
+            out.setdefault(r['emotion'], []).append(r['id'])
+    return out
+
+
+def with_facts(cat, raw, icons=()):
     """План, в который подставлено то, что о названных в нём вещах знает игра. Автор этого не пишет и изменить
     не может — это справка игры, а не решение билда:
       - умение, названное как камень умения из данных игры: gemFrom — уровень камня, с которого его делают;
@@ -2430,6 +2524,8 @@ def with_facts(cat, raw):
       - предмет, названный уникальным предметом игры («Хватка несмертия (Grasp of Undeath)» — unique_named): unique —
         его английское имя, uniqueNames — имена на всех языках клиента (по ним узнаётся надетый — slotwear.fits), icon —
         его картинка;
+      - самоцвет (jewels.is_goal): lone — у героя он бывает один («Максимум: 1»), got — где его берут (jewel_source), oil и oilName — какие свойства
+        даёт на нём эмоция, которую назвал план (emotion), и её название;
       - предмет, названный группой игры (base_groups: «Скипетры (Sceptre)»): spec — описание её базы («Sceptre»,
         «Helmet int_armour»): копию любой базы этого класса и рода план узнаёт как названную (slotwear.fits);
       - таблица gemLevels (уровень героя для уровня камня) — правило gemHero каталога, если в плане её нет;
@@ -2442,7 +2538,8 @@ def with_facts(cat, raw):
       - умение: sockets — как у него открываются гнёзда (socket_rule: уровнем героя или сферами, с их названиями и
         картинками); persistent — умение постоянное (метка игры: держит дух, его не нажимают);
       - камень поддержки: supLevel — уровень камня (из неогранённого камня поддержки какого уровня его делают);
-      - умение и камень поддержки: gemIcon — имя файла его картинки («skill-contagion», «sup-crater» — icon каталога);
+      - умение и камень поддержки: gemIcon — имя файла его картинки («skill-contagion», «sup-crater» — icon каталога; у камня с
+        монстром внутри — monster_icon; icons — имена картинок, что лежат в папке);
       - камень в гнезде мета-умения, который игра туда пускает (accepts: «Путы времени» в «Богохульстве»), — камень
         умения, а не поддержки: skillGem — с какого уровня его огранивают, opens — с какой зоны падает неогранённый
         камень умения этого уровня (не раньше, чем само мета-умение), levelZones — с какой зоны падает неогранённый
@@ -2463,7 +2560,8 @@ def with_facts(cat, raw):
     for g in goals:
         if not isinstance(g, dict) or not g.get('slot') or g.get('part'):
             continue
-        classes = slot_classes(slots.get(g['slot']))
+        # самоцвет (jewels.is_goal) носят в гнезде дерева: места для него среди слотов нет
+        classes = ['Jewel'] if g['slot'] == 'jewels' else slot_classes(slots.get(g['slot']))
         if not g.get('any'):
             exact, named = named_bases(cat, g.get('title'), classes)
             pick = named[0] if exact else base_at(named, reach.get(g.get('need') or g.get('use'))) or base_at(named)
@@ -2493,6 +2591,22 @@ def with_facts(cat, raw):
             else:
                 g.pop('unique', None)
                 g.pop('uniqueNames', None)
+            most = ((cat.get('jewels') or {}).get('limits') or {}) if g['slot'] == 'jewels' and unique else {}
+            if any(most.get(x) == 1 for x in ([unique[0], *(unique[1].get('bases') or ())] if most else ())):
+                g['lone'] = True            # «Максимум: 1»: такой самоцвет у героя один, в каком бы гнезде ни стоял
+            else:
+                g.pop('lone', None)
+            source = jewel_source(cat, unique[0] if unique else named[0]['name'] if exact else None) if g['slot'] == 'jewels' else {}
+            if source:
+                g['got'] = source           # где его берут: плашка на «Игре», «Поиск экипировки»
+            else:
+                g.pop('got', None)
+            oil = jewel_oils(cat, named[0]['name']).get(g.get('emotion')) if g['slot'] == 'jewels' and exact and g.get('emotion') else None
+            if oil:
+                g['oil'], g['oilName'] = oil, i18n.ItemName(client_name(cat, i18n.SOURCE, g['emotion']), g['emotion'])
+            else:
+                g.pop('oil', None)
+                g.pop('oilName', None)
             if named and not unique and not any(basepick.real(b) for b in named):
                 g['gone'] = True
             else:
@@ -2657,10 +2771,19 @@ def with_facts(cat, raw):
                 g.pop('supLevel', None)
     # картинка камня: название в плане бывает без английской половины («Blazing Glare»), а слова автора стоят после скобок («Кратер (Crater): к боссам»)
     pics = {(x.get('type') == 'support', x.get('name')): x['icon'] for x in (cat.get('gems') or {}).values() if x.get('icon')}
+    shells = [(sup, name.split('{0}', 1), icon) for (sup, name), icon in pics.items() if '{0}' in (name or '')]
+
+    def pic(sup, name):
+        name = name or ''
+        if (sup, name) in pics:
+            return pics[sup, name]
+        shell = next((icon for s, (head, tail), icon in shells
+                      if s == sup and name.startswith(head) and name.endswith(tail) and len(name) > len(head) + len(tail)), None)
+        return shell and monster_icon(name, shell, icons)
     for g in goals:
         if isinstance(g, dict) and g.get('kind') in ('skill', 'support'):
             sup = g['kind'] == 'support' and not g.get('skillGem')
-            icon = pics.get((sup, english(g.get('title')))) or pics.get((sup, title_names(g.get('title'))[1]))
+            icon = pic(sup, english(g.get('title'))) or pic(sup, title_names(g.get('title'))[1])
             if icon:
                 g['gemIcon'] = icon
             else:

@@ -37,7 +37,7 @@ def over(row, x):
 
 # ---------- файл
 
-def read(text, version):
+def read(text, version, bend=False):
     """Испускатели: вместо семи чисел — кривые с ключами (как у лент), цвет — четыре кривые вместе или четырьмя строками под своим
     именем. Кривые приведены к ровной сетке и читаются over."""
     even = np.linspace(0.0, 1.0, ROW + 1)
@@ -48,7 +48,7 @@ def read(text, version):
             w = line.split()
             if not w:
                 continue
-            curve = D.trail_curve([x.strip('"') for x in (w if w[0].isdigit() else w[1:])]) if len(w) > 3 else None
+            curve = D.trail_curve([x.strip('"') for x in (w if w[0].isdigit() else w[1:])], bend) if len(w) > 3 else None
             if curve:
                 rows = np.stack([np.interp(even, *c) for c in curve], 1)
                 if w[0].isdigit():

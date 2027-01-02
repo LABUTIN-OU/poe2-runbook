@@ -22,6 +22,8 @@ datas = [
     (str(ROOT / 'catalog' / 'data' / CURRENT), 'catalog/data/' + CURRENT),
     (str(ROOT / 'catalog' / 'data' / 'current.txt'), 'catalog/data'),
     (str(ROOT / 'knowledge'), 'knowledge'),
+    (str(ROOT / 'pob'), 'pob'),             # счёт урона героя (pobcore.py): архив, две его библиотеки и суммы
+    (str(ROOT / 'planner' / 'pobhost.lua'), '.'),       # и чем программа его спрашивает
 ] + [(str(ROOT / 'plans' / p), 'plans/' + p) for p in PLANS]
 
 a = Analysis(
@@ -32,6 +34,8 @@ a = Analysis(
     excludes=['tkinter', '_tkinter'],
     noarchive=False,
 )
+# lua51.dll зовёт lua-utf8.dll, и PyInstaller кладёт её ещё раз, рядом с библиотеками программы: счёт берёт свою, из pob
+a.binaries = [x for x in a.binaries if x[0].lower() != 'lua51.dll']
 pyz = PYZ(a.pure)
 exe = EXE(
     pyz,
